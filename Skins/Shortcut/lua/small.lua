@@ -10,19 +10,14 @@ local glass  = require( 'glass' )
 -- Forward declarations
 local redraw
 local keyboardEvent
+local selectFolder
 
 local iconPath    = rain:var( '#CURRENTPATH#icons/' )
 local dp          = depot()
 local body        = meter( 'body' )
 local useGlass    = dp:get( 'glass', true )
 local skinFocused = false
-
-
--- Select a folder
 local path = dp:get( 'path' )
-if not path then
-	selectFolder()
-end
 
 
 
@@ -43,6 +38,14 @@ hotkey.keyboard({
 	callback = function( event ) keyboardEvent( event ) end
 })
 
+
+
+function rain:init()
+	-- Select a folder
+	if not path then
+		selectFolder()
+	end
+end
 
 
 function rain:update( cs, dt )

@@ -87,6 +87,11 @@ struct Rain {
 	/// @details Read from Rainmeter.ini (FadeDuration key).
 	int fadeDurationMs = 0;
 
+	/// @brief Lua registry reference to the `rain.args` table.
+	/// @details Created once by loadArgs() from the `Params` option.
+	/// LUA_NOREF when not loaded.
+	int argsRef = LUA_NOREF;
+
 	/// @brief Guards against scheduling init multiple times.
 	/// @details Used to ensure deferred initialization is only queued once.
 	std::atomic<bool> initScheduled{ false };
@@ -149,6 +154,22 @@ struct Rain {
 	 * @return The new update count (raw unsigned long long) after increment.
 	 */
 	unsigned long long incrementAndGetUpdates();
+
+
+
+	/**
+	 * @brief Build the `rain.args` table from the `Params` option.
+	 *
+	 * Reads the `Params` option, parses it (`key=value|key2=value2|flag`)
+	 * and stores the resulting table in the Lua registry (see argsRef).
+	 * The table is always created, and is empty when `Params` is not set.
+	 *
+	 * @pre L and rm must be valid.
+	 * @post argsRef references a Lua table.
+	 *
+	 * @note Must be called once in Initialize(), before any script runs.
+	 */
+	void loadArgs();
 
 
 

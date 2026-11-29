@@ -44,6 +44,7 @@
  * Measure=Plugin
  * Plugin=RainJIT
  * Script=#CURRENTPATH#\myscript.lua
+ * Params=theme=dark|size=200|debug
  *
  * @see https://docs.rainmeter.net
  * @see https://luajit.org
@@ -83,6 +84,7 @@
  * - Initialize high-resolution timer
  * - Configure Lua package paths
  * - Register embedded Lua modules
+ * - Build the `rain.args` table from the `Params` option
  * - Execute embedded and/or configured Lua scripts
  *
  * @param[out] data
@@ -149,6 +151,9 @@ PLUGIN_EXPORT void Initialize( void **data, void *rm ) {
 
 	// Register embedded Lua modules (e.g., meter)
 	Lua::registerModules( rain );
+
+	// Build rain.args from the Params option (must exist before any script runs)
+	rain->loadArgs();
 
 	// Load wrappers functions
 	if ( !Lua::importScript( rain, luaWrapper::main, "embedded:wrapper.lua" ) )

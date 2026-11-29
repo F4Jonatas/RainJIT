@@ -19,6 +19,12 @@
 [align-left]
 	stringAlign = left
 
+[align-left-center]
+	stringAlign = leftCenter
+
+[align-center-center]
+	stringAlign = centerCenter
+
 [bold]
 	stringStyle = bold
 

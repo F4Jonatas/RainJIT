@@ -47,6 +47,7 @@
   - [Method `luacom.StartLog()`](#large_orange_diamond-method-luacomstartlog)
   - [Method `luacom.EndLog()`](#large_orange_diamond-method-luacomendlog)
   - [Method `luacom.GetEnumerator()`](#large_orange_diamond-method-luacomgetenumerator)
+  - [Method `luacom.ReleaseComObject()`]()
 - [Links](#paperclip-links)
 - [License](#scroll-license)
 
@@ -58,7 +59,7 @@
 
 ## Overview
 
-LuaCOM is an add-on library to the [**Lua language**](http://www.lua.org/) that allows Lua programs to use and implement objects that follow **Microsoft Component Object Model (COM)** specification and use the [**ActiveX technology**](https://learn.microsoft.com/en-us/windows/win32/com/activex-controls) for property access and method calls.<br>
+**LuaCOM** is an add-on library to the [**Lua language**](http://www.lua.org/) that allows Lua programs to use and implement objects that follow **Microsoft Component Object Model (COM)** specification and use the [**ActiveX technology**](https://learn.microsoft.com/en-us/windows/win32/com/activex-controls) for property access and method calls.<br>
 
 <br>
 
@@ -74,13 +75,13 @@ If one do not know in advance what is the CLSID or the ProgID of the object of i
 
 ## :green_book: Features
 
-- Dynamic instantiation of COM objects registered in the system registry, via the `CreateObject` method
-- Dynamic access to running COM objects via `GetObject`
+- Dynamic instantiation of COM objects registered in the system registry, via the `luacom.CreateObject` method
+- Dynamic access to running COM objects via `luacom.GetObject`
 - COM method calls as normal Lua function calls and property accesses as normal table field accesses
 - Ability to read type libraries and to generate HTML documentation on-the-fly for COM objects
 - Use of COM objects without type information
 - Type conversion between OLE Automation types and Lua types
-- Object disposal using Lua garbage collection mechanism
+- Object disposal using Lua garbage collection mechanism, plus the new `luacom.ReleaseComObject()` for manual reference control when dealing with non-standard COM servers
 - Implementation of COM interfaces and objects using Lua tables
 - ~Implementation of OLE controls using Lua tables (needs a Lua GUI toolkit that can create in-place windows, like IUP)~
 - Use of COM connection point mechanism for bidirectional communication and event handling
@@ -110,9 +111,6 @@ player.uiMode = "invisible"
 **If there is an already running instance of the object you want, [**`GetObject`**](#large_orange_diamond-method-luacomgetobject) must be used to use it. The following code illustrates this.**
 
 ```lua
--- @see https://github.com/F4Jonatas/RainJIT#large_orange_diamond-method-import
-local luacom = import("luacom")
-
 -- If there is an instance of Word(r) running, it will end it
 -- @see https://learn.microsoft.com/pt-br/office/vba/api/word.application
 local word = luacom.GetObject("Word.Application")
@@ -151,7 +149,7 @@ end
 
 ### :large_orange_diamond: Method `luacom.Connect()`
 
-This method finds the default source interface of the object `luacom_obj`, creates an instance of this interface whose implementation is given by `implementation_table` and creates a connection point between the `luacom_obj` and the implemented source interface. Any calls made by the `luacom_obj` to the source interface implementation will be translated to Lua calls to member function present in the `implementation_table`. If the method succeeds, the LuaCOM instance implemented by `implementation_table`, plus a cookie that identifies the connection, are returned; otherwise, nil is returned.
+This method finds the default source interface of the object `luacom_obj`, creates an instance of this interface whose implementation is given by `implementation_table` and creates a connection point between the `luacom_obj` and the implemented source interface. Any calls made by the `luacom_obj` to the source interface implementation will be translated to Lua calls to member function present in the `implementation_table`. If the method succeeds, the **LuaCOM** instance implemented by `implementation_table`, plus a cookie that identifies the connection, are returned; otherwise, nil is returned.
 
 Notice that, to receive events, it's necessary to have a Windows message loop.
 
@@ -175,7 +173,7 @@ local events_obj = luacom.Connect(luacom, events_handler)
 
 ### :large_orange_diamond: Method `luacom.ImplInterface()`
 
-This method finds the type library associated with the ProgID and tries to find the type information of an interface called `interface_name`. If it does, then creates an object whose implementation is `impl_table`, that is, any method call or property access on this object is translated to calls or access on the members of the table. Then it makes a LuaCOM instance for the implemented interface and returns it.<br>
+This method finds the type library associated with the ProgID and tries to find the type information of an interface called `interface_name`. If it does, then creates an object whose implementation is `impl_table`, that is, any method call or property access on this object is translated to calls or access on the members of the table. Then it makes a **LuaCOM** instance for the implemented interface and returns it.<br>
 If there are any problems in the process (ProgID not found, interface not found, interface isn't a `dispinterface`), the method returns nil.
 
 ```lua
@@ -210,7 +208,7 @@ print( COM.Property )
 
 ### :large_orange_diamond: Method `luacom.ImplInterfaceFromTypelib()`
 
-This method loads the type library whose file path is "typelib_path" and tries to find the type information of an interface called "interface_name". If it does, then creates an object whose implementation is "impl_table", that is, any method call or property access on this object is translated to calls or access on the members of the table. Then it makes a LuaCOM instance for the implemented interface and returns it. If there are any problems in the process (ProgID not found, interface not found, interface isn't a dispinterface), the method returns nil. The "coclass_name" parameter is optional; it is only needed if the resulting LuaCOM instance is to be passed to the methods `Connect`, `AddConnection` or `ExposeObject`. This parameter specifies the Component Object class name to which the interface belongs, as one interface may be used in more than one "coclass".
+This method loads the type library whose file path is "typelib_path" and tries to find the type information of an interface called "interface_name". If it does, then creates an object whose implementation is "impl_table", that is, any method call or property access on this object is translated to calls or access on the members of the table. Then it makes a **LuaCOM** instance for the implemented interface and returns it. If there are any problems in the process (ProgID not found, interface not found, interface isn't a dispinterface), the method returns nil. The "coclass_name" parameter is optional; it is only needed if the resulting **LuaCOM** instance is to be passed to the methods `Connect`, `AddConnection` or `ExposeObject`. This parameter specifies the Component Object class name to which the interface belongs, as one interface may be used in more than one "coclass".
 
 ```lua
 -- @usage luacom.ImplInterfaceFromTypelib(impl_table, typelib_path, interface_name [, coclass_name])
@@ -368,12 +366,12 @@ local function RegisterComponent()
   reginfo.VersionIndependentProgID = "TESTE.Teste"
 
   -- Adds version information
-  reginfo.ProgID = reginfo.VersionIndependentProgID..".1"
-  reginfo.TypeLib = "teste.tlb"
-  reginfo.CoClass = "Teste"
+  reginfo.ProgID        = reginfo.VersionIndependentProgID .. ".1"
+  reginfo.TypeLib       = "teste.tlb"
+  reginfo.CoClass       = "Teste"
   reginfo.ComponentName = "Test Component"
-  reginfo.Arguments = "/Automation"
-  reginfo.ScriptFile = "teste.lua"
+  reginfo.Arguments     = "/Automation"
+  reginfo.ScriptFile    = "teste.lua"
 
   local res = luacom.RegisterObject(reginfo)
   return res
@@ -405,7 +403,7 @@ function UnRegisterComponent()
   reginfo.VersionIndependentProgID = "TESTE.Teste"
 
   -- Adds version information
-  reginfo.ProgID = reginfo.VersionIndependentProgID..".1"
+  reginfo.ProgID  = reginfo.VersionIndependentProgID..".1"
   reginfo.TypeLib = "teste.tlb"
   reginfo.CoClass = "Teste"
 
@@ -421,7 +419,7 @@ end
 ### :large_orange_diamond: Method `luacom.addConnection()`
 
 
-This method connects two LuaCOM instances, setting the server as an event sink for the client, that is, the client will call methods of the server to notify events (following the COM model). This will only work if the client supports connection points of the server's type. If the method succeeds, it returns the cookie that identifies the connection; otherwise, it throws an error.
+This method connects two **LuaCOM** instances, setting the server as an event sink for the client, that is, the client will call methods of the server to notify events (following the COM model). This will only work if the client supports connection points of the server's type. If the method succeeds, it returns the cookie that identifies the connection; otherwise, it throws an error.
 
 ```lua
 -- @usage luacom.addConnection(client, server)
@@ -445,7 +443,7 @@ local cookie = luacom.addConnection(obj, event_obj)
 
 ### :large_orange_diamond: Method `luacom.releaseConnection()`
 
-This method disconnects a LuaCOM instance from an event sink.
+This method disconnects a **LuaCOM** instance from an event sink.
 
 ```lua
 -- @usage luacom.releaseConnection(client, event_sink, cookie)
@@ -462,8 +460,7 @@ function event_sink:KeyPress(keynumber)
 end
 
 local event_obj = luacom.ImplInterface(event_sink, "TEST.Test", "ITestEvents")
-
-local result = luacom.addConnection(obj, event_obj)
+local result    = luacom.addConnection(obj, event_obj)
 luacom.releaseConnection(obj)
 ```
 
@@ -520,9 +517,9 @@ luacom.ShowHelp(obj)
 
 ### :large_orange_diamond: Method `luacom.GetIUnknown()`
 
-This method returns a userdata holding the `IUnknown` interface pointer to the COM object behind `luacom_obj`. It's important to notice that Lua does not duplicates userdata: many calls to `GetIUnknown` for the same LuaCOM instance will return the same userdata. This means that the reference count for the `IUnknown` interface will be incremented only once (that is, the first time the userdata is pushed) and will be decremented only when all the references to that userdata go out of scope (that is, when the userdata suffers garbage collection).
+This method returns a userdata holding the `IUnknown` interface pointer to the COM object behind `luacom_obj`. It's important to notice that Lua does not duplicates userdata: many calls to `GetIUnknown` for the same **LuaCOM** instance will return the same userdata. This means that the reference count for the `IUnknown` interface will be incremented only once (that is, the first time the userdata is pushed) and will be decremented only when all the references to that userdata go out of scope (that is, when the userdata suffers garbage collection).
 
-One possible use for this method is to check whether two LuaCOM instances reference the same COM object.
+One possible use for this method is to check whether two **LuaCOM** instances reference the same COM object.
 
 ```lua
 -- @usage luacom.GetIUnknown(luacom_obj)
@@ -565,7 +562,7 @@ end
 
 ### :large_orange_diamond: Method `luacom.StartLog()`
 
-This methods activates the log facility of LuaCOM, writing to the log file all errors that occurr. If the library was compiled with `VERBOSE` defined, it also logs other informative messages like creation and destruction of LuaCOM internal objects, method calls etc. This can help track down object leaks. The method returns `true` if the log file could be opened, `false` otherwise.
+This methods activates the log facility of LuaCOM, writing to the log file all errors that occurr. If the library was compiled with `VERBOSE` defined, it also logs other informative messages like creation and destruction of **LuaCOM** internal objects, method calls etc. This can help track down object leaks. The method returns `true` if the log file could be opened, `false` otherwise.
 
 ```lua
 -- @usage luacom.StartLog(log_file_name)
@@ -597,7 +594,7 @@ luacom.EndLog()
 
 ### :large_orange_diamond: Method `luacom.GetEnumerator()`
 
-This method returns a COM enumerator for a given LuaCOM instance, if it provides one.<br>
+This method returns a COM enumerator for a given **LuaCOM** instance, if it provides one.<br>
 This is the same as calling the `NewEnum` method, at least for the majority of the objects.<br>
 
 This object is a proxy for a COM object that implements the [**`IEnumVARIANT`**](https://learn.microsoft.com/pt-br/windows/win32/api/oaidl/nn-oaidl-ienumvariant) interface. It translates the calls made to fields of the table to method calls using that interface. Enumerators arise often when dealing with collections.
@@ -626,6 +623,23 @@ while s do
 end
 ```
 
+<br>
+
+### :large_orange_diamond: Method `luacom.ReleaseComObject()`
+
+This method manually releases the reference held by `luacom_obj` to the underlying COM object. It is useful when dealing with non-standard COM servers that do not cooperate correctly with Lua's garbage-collection-driven disposal. Calling this method explicitly decrements the COM reference count, allowing the object to be released deterministically rather than waiting for the next garbage collection cycle. https://github.com/OneLuaPro/luacom
+
+```lua
+-- @usage luacom.ReleaseComObject(obj)
+-- @param (table) obj - LuaCOM instance
+-- @return (nil)
+
+local obj = luacom.CreateObject("Some.NonStandardObject")
+-- ... use the object ...
+luacom.ReleaseComObject(obj)
+obj = nil
+```
+
 ---
 
 <br>
@@ -648,10 +662,10 @@ end
 Licensed under the **GPL v2.0 License**.<br>
 
 > [!NOTE]
-> LuaCOM is used as a third-party library and is distributed under the MIT License.
+> **LuaCOM** is used as a third-party library and is distributed under the MIT License.
 >
-> Copyright © LuaCOM contributors.<br>
-> The original LuaCOM copyright notices and license terms are preserved in the distribution.
+> Copyright © **LuaCOM** contributors.<br>
+> The original **LuaCOM** copyright notices and license terms are preserved in the distribution.
 
 ---
 
@@ -660,7 +674,7 @@ Licensed under the **GPL v2.0 License**.<br>
 
 
 <div align="center">
-  For more information, visit the <b><a href="../../README.md">**RainJIT** documentation</a></b>
+  For more information, visit the <b><a href="../../README.md">RainJIT documentation</a></b>
 </div>
 
 <br>

@@ -156,7 +156,8 @@ Objects become tables with string keys, arrays become sequences, `null` becomes 
 ```lua
 -- @param (string) text - Document text (UTF-8)
 -- @return (table) The decoded root value
--- @return (nil, string) On failure: nil and an error message
+-- @return (table|nil) On failure: nil
+-- @return (nil|string) On failure: error message
 local value, err = JSON.parse(text)
 
 local cfg, err = JSON.parse('{ name: "Rain", list: [1, 2, 3] }')
@@ -186,7 +187,7 @@ Tables whose keys are exactly `1..n` are written as arrays, any other table is w
 -- @param (table) value - Lua table
 -- @param (table) [options] - Writer options (see Table `options`)
 -- @return (nil|string) The JSON text
--- @return (nil|string) On failure: nil and an error message
+-- @return (nil|string) On failure: error message
 local raw = JSON.stringify({ a = 1, b = { 1, 2 } })
 print(raw) -- {"a":1,"b":[1,2]}
 
@@ -220,7 +221,8 @@ Read and parse a **JSON**/**JSON5** file.<br>
 ```lua
 -- @param (string) path - File path (UTF-8)
 -- @return (table) The decoded root value
--- @return (nil, string) On failure: nil and an error message
+-- @return (table|nil) On failure: nil
+-- @return (nil|string) On failure: error message
 local cfg, err = JSON.load("#@#settings.json")
 ```
 
@@ -243,7 +245,7 @@ A trailing newline is added. Missing directories are created automatically and *
 -- @param (any) value - Value to write
 -- @param (table) [options] - Writer options, same as JSON.stringify()
 -- @return (boolean) true on success
--- @return (nil, string) On failure: nil and an error message
+-- @return (nil|string) On failure: error message
 JSON.save("#@#settings.json", { width = 100 }, { pretty = true })
 ```
 
@@ -321,7 +323,7 @@ The original copyright and permission notice has been preserved.
 
 
 <div align="center">
-  For more information, visit the <b><a href="../../README.md">**RainJIT** documentation</a></b>
+  For more information, visit the <b><a href="../../README.md">RainJIT documentation</a></b>
 </div>
 
 <br>

@@ -78,6 +78,7 @@ namespace trident {
 			}
 			ApplyProcessHardening(); // item 8 (idempotent)
 			BlockVbScriptEngine(); // unconditional VBScript block (idempotent)
+			RegisterSkinProtocol(); // skin:// pluggable protocol (idempotent)
 
 			auto it = g_contexts.find( rain );
 			if ( it == g_contexts.end() ) {

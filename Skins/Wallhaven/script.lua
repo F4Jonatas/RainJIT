@@ -203,6 +203,7 @@ local promise = fetch.promiseAll( function( list )
 	front:update( true )
 	dp:set( 'wall-url', thumbs[1].url )
 	meter( 'resolution' ):text( thumbs[1].resolution ):update()
+	-- print( 'Updated' )
 end )
 
 

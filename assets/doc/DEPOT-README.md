@@ -355,7 +355,7 @@ Licensed under the **GPL v2.0 License**.
 <div align="center">
   <b>Depot makes data persistence in Rainmeter as easy as working with Lua tables, but with the durability of disk storage.</b>
   <br>
-  For more information, visit the <b><a href="../../README.md">**RainJIT** documentation</a></b>
+  For more information, visit the <b><a href="../../README.md">RainJIT documentation</a></b>
 </div>
 
 <br>

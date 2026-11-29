@@ -163,6 +163,9 @@
     <ClCompile Include="src\Modules\websocket\websocket_network.cpp">
       <Filter>Modules\websocket</Filter>
     </ClCompile>
+    <ClCompile Include="src\Modules\webview\trident_protocol.cpp">
+      <Filter>Modules\webview</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\utils\filesystem.hpp">

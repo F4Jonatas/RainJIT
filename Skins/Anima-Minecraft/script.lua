@@ -46,8 +46,9 @@ end
 local colors = sunset.getColors()
 local static = meter( 'static' )
 	:add():rectangle( 0, 0, WIDTH, HEIGHT )
-	:lgradient(('240 | %se6 ; 0.0 | %se6 ; 1.0')
-		:format( colors.top, colors.bottom ))
+	:lgradient(
+		('240 | %se6 ; 0.0 | %se6 ; 1.0'):format( colors.top, colors.bottom )
+	)
 
 
 -- Stars
@@ -69,7 +70,7 @@ if sunset.isNight() then
 	for index, area in ipairs( stars ) do
 		local shape = static:add()
 			:ellipse( area[1], area[2], 2 )
-			:fill( 255, 255, 255, 220 )
+			:fill( 255,255,255,220 )
 
 		stars[ index ] = shape
 	end
@@ -138,7 +139,7 @@ local islandBase = meter( 'island' )
 	:add():rectangle( 175,-5,15,5 ):fill( 139,69,19 )
 	:add():rectangle( 190,-5,15,5 ):fill( 139,69,19 )
 
---- Cake in hand
+	--- Cake in hand
 	-- Cake base
 	:add():rectangle( 215,-65,25,20 ):fill( 139,69,19 )
 	-- Cake frosting
@@ -194,7 +195,7 @@ clouds3.anima = anima( clouds3, 3000, 'linear' )
 
 
 
--- @param (int) au - number accumulated Updates
+-- @param (number) au - number accumulated Updates
 -- @param (number) dt - number deltaTime
 function rain:update( au, dt )
 	if islandBase.anima.playState == 'finished' then
@@ -222,7 +223,8 @@ function rain:update( au, dt )
 	-- Activated whenever a certain number of "tick" seconds is accumulated.
 	if math.fmod( au, tick ) == 0 then
 		local colors = sunset.getColors()
-		static:lgradient(('240 | %se6 ; 0.0 | %se6 ; 1.0'):format( colors.top, colors.bottom ))
+		static:lgradient(('240 | %se6 ; 0.0 | %se6 ; 1.0')
+			:format( colors.top, colors.bottom ))
 			:update()
 
 

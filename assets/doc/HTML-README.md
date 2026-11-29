@@ -18,8 +18,8 @@
 
 ## Overview
 
-A lightweight, read‑only HTML parsing module for Lua, built on top of [Google’s **Gumbo** HTML5 parser](https://github.com/google/gumbo-parser).<br>
-Designed for **web scraping** and **DOM querying**, it offers a familiar **jQuery‑like** API with [**CSS selector support**](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Selectors), including attribute operators and basic pseudo‑classes.
+A lightweight, read‑only HTML parsing module for Lua, built on top of [**Google’s Gumbo HTML5 parser**](https://github.com/google/gumbo-parser).<br>
+Designed for **web scraping** and **DOM querying**, with [**CSS selector support**](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Selectors), including [**attribute operators**](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/Attribute_selectors) and basic [**pseudo‑classes**](https://developer.mozilla.org/pt-BR/docs/Web/CSS/Reference/Selectors/Pseudo-classes#%C3%ADndice_de_pseudo-classes_padr%C3%A3o).
 
 <br>
 <br>
@@ -49,42 +49,113 @@ Designed for **web scraping** and **DOM querying**, it offers a familiar **jQuer
 
 ### :large_orange_diamond: Method `html.parse(html_string)`
 
-Parses a string containing HTML and returns an `HtmlDocument` object.
-
-
+Parses a string containing HTML and returns an [**HtmlDocument**](#large_orange_diamond-method-docroot---htmldocument) object.
 
 ```lua
 local doc = html.parse("<html>...</html>")
 ```
 
-### `HtmlDocument`
+<br>
 
-|Method|Description|
-|---|---|
-|`doc:root()`|Returns the root `HtmlNode` of the document.|
-|`doc:find(selector)`|Returns an `HtmlNodeList` of all elements matching the CSS selector (relative to document root).|
 
-### `HtmlNode`
+### :large_orange_diamond: Method `doc:root()` - _HtmlDocument_
 
-|Method|Description|
-|---|---|
-|`node:name()`|Tag name (e.g. `"div"`, `"a"`). Returns `nil` for non‑element nodes.|
-|`node:text()`|Recursively extracts all text inside the node (concatenated).|
-|`node:attr(name)`|Value of the given attribute, or `nil` if not present.|
-|`node:children()`|Returns an `HtmlNodeList` of direct element children.|
-|`node:parent()`|Parent node (as `HtmlNode`) or `nil` if none.|
-|`node:find(selector)`|Returns an `HtmlNodeList` of all descendants matching the selector.|
+Returns the root [**HtmlNode**](#large_orange_diamond-method-nodename---htmlnode) of the document.
 
-### `HtmlNodeList`
+<br>
 
-|Method|Description|
-|---|---|
-|`list:count()`|Number of nodes in the list.|
-|`list:first()`|First node, or `nil` if empty.|
-|`list:last()`|Last node, or `nil` if empty.|
-|`list:eq(index)`|Node at 1‑based `index`, or `nil`.|
-|`list:text()`|Concatenated text of all nodes (recursive).|
-|`list:attr(name)`|Value of the first attribute `name` found in the list, or `nil`.|
+
+### :large_orange_diamond: Method `doc:find()` - _HtmlDocument_
+
+Returns an [**HtmlNodeList**](#large_orange_diamond-method-listcount---htmlnodelist) of all elements matching the CSS selector (relative to document root).
+
+<br>
+
+
+### :large_orange_diamond: Method `node:name()` - _HtmlNode_
+
+Tag name (e.g. `"div"`, `"a"`). Returns `nil` for non‑element nodes.
+
+<br>
+
+
+### :large_orange_diamond: Method `node:text()` - _HtmlNode_
+
+Recursively extracts all text inside the node (concatenated).
+
+<br>
+
+
+### :large_orange_diamond: Method `node:attr()` - _HtmlNode_
+
+Value of the given attribute, or `nil` if not present.
+
+<br>
+
+
+### :large_orange_diamond: Method `node:children()` - _HtmlNode_
+
+Returns an [**HtmlNodeList**](#large_orange_diamond-method-listcount---htmlnodelist) of direct element children.
+
+<br>
+
+
+### :large_orange_diamond: Method `node:parent()` - _HtmlNode_
+
+Parent node (as [**HtmlNode**](#large_orange_diamond-method-nodename---htmlnode)) or `nil` if none.
+
+<br>
+
+
+### :large_orange_diamond: Method `node:find()` - _HtmlNode_
+
+Returns an [**HtmlNodeList**](#large_orange_diamond-method-listcount---htmlnodelist) of all descendants matching the selector.
+
+<br>
+
+
+### :large_orange_diamond: Method `list:count()` - _HtmlNodeList_
+
+Number of nodes in the list.
+
+<br>
+
+
+### :large_orange_diamond: Method `list:first()` - _HtmlNodeList_
+
+First node, or `nil` if empty.
+
+<br>
+
+
+### :large_orange_diamond: Method `list:last()` - _HtmlNodeList_
+
+Last node, or `nil` if empty.
+
+<br>
+
+
+### :large_orange_diamond: Method `list:eq()` - _HtmlNodeList_
+
+Node at 1‑based `index`, or `nil`.
+
+<br>
+
+
+### :large_orange_diamond: Method `list:text()` - _HtmlNodeList_
+
+Concatenated text of all nodes (recursive).
+
+<br>
+
+
+### :large_orange_diamond: Method `list:attr()` - _HtmlNodeList_
+
+Value of the first attribute `name` found in the list, or `nil`.
+
+<br>
+<br>
+
 
 **Note:** Node lists are not iterable by default in Lua, but you can use `count()` and `eq()` in a loop.
 _(Future versions may add `__len` and `__index` for `ipairs` support.)_
@@ -215,8 +286,9 @@ Licensed under the **GPL v2.0 License**.
 
 
 <div align="center">
-  For more information, visit the <b><a href="../../README.md">**RainJIT** documentation</a></b>
+  For more information, visit the <b><a href="../../README.md">RainJIT documentation</a></b>
 </div>
 
 <br>
 <br>
+

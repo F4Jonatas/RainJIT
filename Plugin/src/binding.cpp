@@ -20,6 +20,9 @@
  * rain:bang("!Refresh")
  * print(rain.hwnd)
  *
+ * -- Script arguments (Params option)
+ * print(rain.args.theme)
+ *
  * -- Variable manipulation
  * local path = rain:var("CURRENTPATH")
  * rain:setVar("MyVar", "123")
@@ -629,6 +632,7 @@ static int executeBang( lua_State *L ) {
  * Allows property access on `rain` object in Lua, such as:
  * - `rain.hwnd` : skin window handle
  * - `rain.name` : measure name
+ * - `rain.args` : table parsed from the `Params` option (never nil)
  *
  * If key is not recognized, returns nil.
  *
@@ -663,6 +667,15 @@ static int __index( lua_State *L ) {
 		else
 			lua_pushstring( L, "" );
 
+
+		return 1;
+	}
+	// Script arguments (Params option)
+	else if ( strcmp( key, "args" ) == 0 ) {
+		if ( rain->argsRef != LUA_NOREF )
+			lua_rawgeti( L, LUA_REGISTRYINDEX, rain->argsRef );
+		else
+			lua_newtable( L );
 
 		return 1;
 	}

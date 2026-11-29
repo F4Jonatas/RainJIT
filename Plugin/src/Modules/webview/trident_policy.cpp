@@ -234,6 +234,19 @@ namespace trident {
 			return !path.empty() && path.compare( 0, skin.size(), skin ) == 0;
 		}
 
+		if ( lower.compare( 0, 7, "skin://" ) == 0 ) {
+			// Trusted only when the file really is inside the skin folder (narrower than the ROOTCONFIGPATH the protocol serves).
+			if ( !ctrl->rain )
+				return false;
+			std::wstring skin = FoldPath( ctrl->rain->absPath( L"#CURRENTPATH#" ) );
+			if ( skin.empty() )
+				return false;
+			if ( skin.back() != L'/' )
+				skin += L'/';
+			std::wstring target = FoldPath( SkinUrlToPath( ctrl->rain, url ) );
+			return !target.empty() && target.compare( 0, skin.size(), skin ) == 0;
+		}
+
 		OriginParts cur = ParseOrigin( url, false );
 		if ( !cur.valid )
 			return false;
@@ -426,6 +439,11 @@ namespace trident {
 			return false;
 		if ( lower.compare( 0, 8, "file:///" ) == 0 && LocalFileHasVbScript( url ) )
 			return false;
+		if ( lower.compare( 0, 7, "skin://" ) == 0 ) {
+			SkinUrlParts parts;
+			if ( !ParseSkinUrl( url, parts ) )
+				return false; // the protocol handler scans and confines the file itself
+		}
 
 		if ( !( ctrl.sanitizeFlags & VALIDATE_URLS ) )
 			return true;

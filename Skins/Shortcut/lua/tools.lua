@@ -756,7 +756,7 @@ local function listShellDirectory( dir, subfolder )
 end
 
 
-local iconPath = rain:var( '#CURRENTPATH#icons\\\\' )
+local iconPath = rain:var( '#CURRENTPATH#icons\\' )
 
 
 
@@ -818,9 +818,8 @@ local function listdir( dir, subfolder )
 
 					item.type = 'file'
 					item.ext  = ext
-
-					if ext and not lfs.exists( iconPath .. 'cache\\\\' .. ext .. '.png' ) then
-						ExtractAndSaveAssociatedIcon( filePath, iconPath .. 'cache\\\\' .. ext .. '.png' )
+					if ext and not lfs.exists( iconPath .. 'cache\\' .. ext .. '.png' ) then
+						ExtractAndSaveAssociatedIcon( filePath, iconPath .. 'cache\\' .. ext .. '.png' )
 					end
 				end
 

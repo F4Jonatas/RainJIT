@@ -105,6 +105,7 @@ namespace trident {
 		}
 		if ( lastContext ) {
 			UnblockVbScriptEngine(); // must run on the thread that registered the classes, before OleUninitialize
+			UnregisterSkinProtocol(); // same thread rule as the class objects above
 			UnregisterHiddenWindowClass(); // item 35: all hidden windows are gone; do not leave a class with a stale procedure
 		}
 		if ( lastContext && g_comInitialized && g_comNeedsUninitialize ) {

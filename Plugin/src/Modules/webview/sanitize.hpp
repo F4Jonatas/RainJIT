@@ -84,7 +84,7 @@
  *    ignored before the scheme is inspected.
  *  - `//host`, `\\host\share` and anything that normalises to them are rejected
  *    (protocol-relative URLs resolve to SMB under file://, leaking NTLM hashes).
- *  - Allowed schemes: http, https, ftp, mailto and (Options::allowLocal) `file:///x`.
+ *  - Allowed schemes: http, https, ftp, mailto and (Options::allowLocal) `file:///x` and `skin://x`.
  *    `file://host/...` and `file://///host/...` (UNC) are always rejected.
  *  - http/https/ftp must have a clean authority: no userinfo (`user@host`), a valid
  *    host and a numeric port.
@@ -483,6 +483,19 @@ namespace sanitize {
 				// Only "file:///<path>": an empty host and a path that does not start with
 				// another slash (that would be a UNC path: file://///server/share).
 				if ( rest.compare( 0, 3, "///" ) != 0 || rest.size() < 4 || rest[3] == '/' )
+					return false;
+				return true;
+			}
+
+			if ( scheme == "skin" ) {
+				// Pluggable protocol of the Trident module: "skin://@resources/x" or "skin://folder/x" (see trident_protocol.cpp).
+				if ( !o.allowLocal )
+					return false;
+				if ( rest.compare( 0, 2, "//" ) != 0 || rest.size() < 3 || rest[2] == '/' )
+					return false;
+				const size_t end = rest.find_first_of( "?#", 2 );
+				const std::string path = rest.substr( 2, end == kNpos ? kNpos : end - 2 );
+				if ( path.find( ".." ) != kNpos || path.find( "%2e" ) != kNpos || path.find( "%5c" ) != kNpos )
 					return false;
 				return true;
 			}

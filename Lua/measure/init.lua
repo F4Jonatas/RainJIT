@@ -1,10 +1,9 @@
 
---
+
 -- @author F4Jonatas
 -- @license GPL v2.0 License
 -- @release 2.6.2
 -- @see https://docs.rainmeter.net/manual/measures/
---
 
 local MEASUREEVENTS = {}
 function MEASUREONMESSAGE( target, action )
@@ -13,7 +12,7 @@ function MEASUREONMESSAGE( target, action )
 			type = action
 		}
 
-		MEASUREEVENTS[ target ]( MEASUREEVENTS[ target ..'_OUT' ], response )
+		MEASUREEVENTS[ target ]( MEASUREEVENTS[ target .. '_OUT' ], response )
 	end
 end
 
@@ -44,24 +43,14 @@ local listEvents = {
 
 
 
-local measure = {}
-measure.__index = measure
-measure.EVENTLISTER = {}
+local M = {}
+M.__index = M
+M.EVENTLISTER = {}
 
 
 
-function measure:bang( command, ... )
-	rain:bang(
-		command:match( '^(!)' ) and command or '!'.. command,
-		self.name,
-		...
-	)
-end
-
-
-
-function measure:command( command )
-	rain:bang( '!commandMeasure', self.name, command )
+function M:command( command )
+	rain:bang( 'commandMeasure', self.name, command )
 end
 
 
@@ -80,11 +69,11 @@ end
 	Remove event added
 	Meter:Event( "LeftUp", false )
 --]]
-function measure:event( actions, callback )
+function M:event( actions, callback )
 	if callback == nil then
 		if self.super.EVENTLISTER[ listEvents[ actions ]] then
 			rain:bang(
-				'!commandMeasure',
+				'commandMeasure',
 				self.name,
 				"_G[1].MEASUREONMESSAGE('" .. self.super.EVENTLISTER[ listEvents[ actions ]] .. "','" .. actions .. "')" )
 			return self
@@ -104,7 +93,7 @@ function measure:event( actions, callback )
 
 		self.super.EVENTLISTER[ listEvents[ Action ]] = callID
 		rain:bang(
-			'!setOption',
+			'setOption',
 			self.name,
 			listEvents[ Action ],
 			"!commandMeasure ".. rain.name .." MEASUREONMESSAGE('" .. callID .. "','" .. Action .. "')"
@@ -118,7 +107,7 @@ end
 --[[
 	https://docs.rainmeter.net/manual/lua-scripting/#GetValue
 --]]
-function measure:value()
+function M:value()
 	return rain:var( '[&'..self.name..']' )
 end
 
@@ -127,16 +116,16 @@ end
 --[[
 	!DisableMeasure, !ToggleMeasure
 --]]
-function measure:disable()
-	rain:bang( '!disableMeasure', self.name )
+function M:disable()
+	rain:bang( 'disableMeasure', self.name )
 end
 
 
 
 --[[
 --]]
-function measure:update()
-	rain:bang( '!updateMeasure', self.name )
+function M:update()
+	rain:bang( 'updateMeasure', self.name )
 	return self
 end
 
@@ -144,8 +133,8 @@ end
 
 --[[
 --]]
-function measure:enable()
-	rain:bang( '!enableMeasure', self.name )
+function M:enable()
+	rain:bang( 'enableMeasure', self.name )
 	return self
 end
 
@@ -170,9 +159,9 @@ end
 	Docs:
 		https://docs.rainmeter.net/manual/bangs/#SetOption
 --]]
-function measure:option( option, value )
+function M:option( option, value )
 	if value ~= nil then
-		rain:bang( '!setOption', self.name, option, value )
+		rain:bang( 'setOption', self.name, option, value )
 		return self
 
 	else
@@ -196,10 +185,10 @@ return setmetatable( {}, {
 		local meta = {
 			name = name,
 			type = TYPE,
-			super = measure,
+			super = M,
 			plugin = plugin and plugin:lower():gsub( '((%.dll)?)$', '' ) or nil
 		}
 
-		return setmetatable( meta, measure )
+		return setmetatable( meta, M )
 	end
 })

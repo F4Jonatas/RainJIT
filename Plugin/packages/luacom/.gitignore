@@ -1,3 +1,4 @@
 /doc
 /src/library/*.lua
 /src/test
+/src/bin

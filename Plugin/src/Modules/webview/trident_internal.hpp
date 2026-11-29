@@ -40,6 +40,7 @@
  * | trident_security.cpp | Process hardening, VBScript engine block, security manager, drop filter |
  * | trident_policy.cpp   | Origin trust, navigation guard, VBScript scans                          |
  * | trident_url.cpp      | Location resolution (URL, host:port, paths)                             |
+ * | trident_protocol.cpp | `skin://` pluggable protocol (files under ROOTCONFIGPATH via absPath)    |
  * | trident_lifetime.cpp | Control teardown, deferred close and the re-entrancy guard              |
  * | trident_theme.cpp    | Theme and `data-*` attributes on the <html> element                     |
  * | trident_util.cpp     | Shared state, registry keys, small helpers                              |
@@ -87,7 +88,7 @@
 #define WM_TRIDENT_EVENT ( WM_APP + 2 )
 
 /// Posted to the hidden window when a deferred close can run (see trident_lifetime.cpp).
-#define WM_TRIDENT_FLUSH ( WM_APP + 3 )
+#define WM_TRIDENT_FLUSH ( WM_APP + 4 )
 
 #ifndef DISPID_NEWWINDOW3
 	#define DISPID_NEWWINDOW3 273 ///< DWebBrowserEvents2::NewWindow3 (exdispid.h, Windows XP SP2+).
@@ -215,6 +216,29 @@ namespace trident {
 
 	/// Resolves a URL, host:port or path into a Navigate2 URL.
 	std::wstring ResolveUrl( Rain *rain, const std::string &url, bool &isLocal );
+
+	// -------------------------------------------------------------------------
+	// skin:// protocol (trident_protocol.cpp)
+	// -------------------------------------------------------------------------
+
+	/// A parsed `skin://` URL.
+	struct SkinUrlParts {
+		bool valid = false;
+		bool resources = false; ///< First segment was "@Resources": the path is relative to #@#, otherwise to #ROOTCONFIGPATH#.
+		std::wstring path; ///< Decoded relative path with '\\' separators, never empty when valid.
+	};
+
+	/// Strict parser of `skin://@Resources/x` and `skin://Folder/x`: no "..", drive/stream names, variable syntax or controls.
+	bool ParseSkinUrl( const std::string &url, SkinUrlParts &out );
+
+	/// Absolute (not yet verified) path of a `skin://` URL through Rain::absPath(); empty if the URL is invalid.
+	std::wstring SkinUrlToPath( Rain *rain, const std::string &url );
+
+	/// Registers the `skin` protocol in this process (idempotent, STA thread, after OleInitialize).
+	void RegisterSkinProtocol();
+
+	/// Unregisters the `skin` protocol (same thread, before OleUninitialize).
+	void UnregisterSkinProtocol();
 
 	// -------------------------------------------------------------------------
 	// URL / origin policy (trident_policy.cpp)

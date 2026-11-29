@@ -7,16 +7,195 @@
  * - Lua lifecycle
  * - Update execution
  * - Deferred initialization
+ * - Script arguments (`Params` option → `rain.args`)
  * - Rainmeter interaction
  */
 
+#include <charconv>
 #include <chrono>
+#include <string>
+#include <system_error>
 #include <thread>
+#include <vector>
 
 #include <Includes/rain.hpp>
 #include <utils/strings.hpp>
 #include <utils/util.hpp>
 
+
+
+
+namespace {
+
+	/**
+	 * @brief Trim leading and trailing whitespace of a wide string.
+	 *
+	 * @param[in] s Input string.
+	 * @return Trimmed copy.
+	 */
+	std::wstring trimW( const std::wstring &s ) {
+		const wchar_t *ws = L" \t\r\n";
+		size_t first = s.find_first_not_of( ws );
+
+		if ( first == std::wstring::npos )
+			return L"";
+
+		size_t last = s.find_last_not_of( ws );
+		return s.substr( first, last - first + 1 );
+	}
+
+
+
+	/**
+	 * @brief Push a string value converted to the most appropriate Lua type.
+	 *
+	 * Conversion order (same rules as `rain:var()`):
+	 * 1. Boolean (`true`/`false`, case-insensitive)
+	 * 2. Integer
+	 * 3. Number (floating point)
+	 * 4. String
+	 *
+	 * @param[in,out] L Lua state.
+	 * @param[in] value Value in UTF-16.
+	 *
+	 * @post Exactly one value is pushed onto the Lua stack.
+	 */
+	void pushTypedValue( lua_State *L, const std::wstring &value ) {
+		std::string utf8 = wstring_to_utf8( value );
+
+		/* Boolean */
+		if ( _stricmp( utf8.c_str(), "true" ) == 0 ) {
+			lua_pushboolean( L, 1 );
+			return;
+		}
+		if ( _stricmp( utf8.c_str(), "false" ) == 0 ) {
+			lua_pushboolean( L, 0 );
+			return;
+		}
+
+		/* Integer */
+		long long intVal;
+		auto [ ptr, ec ] = std::from_chars( utf8.data(), utf8.data() + utf8.size(), intVal );
+
+		if ( ec == std::errc() && ptr == utf8.data() + utf8.size() ) {
+			lua_pushinteger( L, static_cast<lua_Integer>( intVal ) );
+			return;
+		}
+
+		/* Float */
+		double floatVal;
+		auto [ ptrf, ecf ] = std::from_chars( utf8.data(), utf8.data() + utf8.size(), floatVal );
+
+		if ( ecf == std::errc() && ptrf == utf8.data() + utf8.size() ) {
+			lua_pushnumber( L, floatVal );
+			return;
+		}
+
+		/* Fallback: string */
+		lua_pushlstring( L, utf8.c_str(), utf8.length() );
+	}
+
+
+
+	/**
+	 * @brief Split the raw `Params` string into `key=value` entries.
+	 *
+	 * Entries are separated by `|`. A literal `|` can be written as `\|`.
+	 * Any other backslash is kept untouched, so Windows paths remain valid.
+	 *
+	 * @param[in] raw Raw `Params` value.
+	 * @return List of non-empty entries (untrimmed).
+	 */
+	std::vector<std::wstring> splitParams( const std::wstring &raw ) {
+		std::vector<std::wstring> entries;
+		std::wstring current;
+
+		for ( size_t i = 0; i < raw.size(); ++i ) {
+			wchar_t c = raw[ i ];
+
+			if ( c == L'\\' && i + 1 < raw.size() && raw[ i + 1 ] == L'|' ) {
+				current += L'|';
+				++i;
+			}
+
+			else if ( c == L'|' ) {
+				entries.push_back( current );
+				current.clear();
+			}
+
+			else
+				current += c;
+		}
+
+		entries.push_back( current );
+		return entries;
+	}
+
+
+
+	/**
+	 * @brief Build and push the `args` table from the raw `Params` string.
+	 *
+	 * Syntax: `key=value|key2=value2|flag`
+	 * - Keys and values are trimmed.
+	 * - Values may be wrapped in double quotes to preserve spaces.
+	 * - An entry without `=` is a flag and becomes `true`.
+	 * - Entries with an empty key are ignored.
+	 * - Values are converted to boolean, integer, number or string.
+	 * - Duplicate keys: the last one wins.
+	 *
+	 * @param[in,out] L Lua state.
+	 * @param[in] raw Raw `Params` value.
+	 *
+	 * @post Exactly one table is pushed onto the Lua stack.
+	 */
+	void pushParams( lua_State *L, const std::wstring &raw ) {
+		lua_newtable( L );
+
+		if ( trimW( raw ).empty() )
+			return;
+
+		for ( const std::wstring &entry : splitParams( raw ) ) {
+			std::wstring item = trimW( entry );
+			if ( item.empty() )
+				continue;
+
+			size_t eq = item.find( L'=' );
+
+			/* Flag without value → true */
+			if ( eq == std::wstring::npos ) {
+				std::string key = wstring_to_utf8( item );
+				lua_pushlstring( L, key.c_str(), key.length() );
+				lua_pushboolean( L, 1 );
+				lua_settable( L, -3 );
+				continue;
+			}
+
+			std::wstring wkey = trimW( item.substr( 0, eq ) );
+			std::wstring wvalue = trimW( item.substr( eq + 1 ) );
+
+			if ( wkey.empty() )
+				continue;
+
+			/* Quoted value: strip quotes and keep content as string */
+			bool quoted = wvalue.size() >= 2 && wvalue.front() == L'"' && wvalue.back() == L'"';
+
+			std::string key = wstring_to_utf8( wkey );
+			lua_pushlstring( L, key.c_str(), key.length() );
+
+			if ( quoted ) {
+				std::string str = wstring_to_utf8( wvalue.substr( 1, wvalue.size() - 2 ) );
+				lua_pushlstring( L, str.c_str(), str.length() );
+			}
+
+			else
+				pushTypedValue( L, wvalue );
+
+			lua_settable( L, -3 );
+		}
+	}
+
+} // namespace
 
 
 
@@ -62,6 +241,31 @@ unsigned long long Rain::incrementAndGetUpdates() {
 		accumulatedUpdates = 0;
 
 	return accumulatedUpdates;
+}
+
+
+
+
+/**
+ * @brief Build the `rain.args` table from the `Params` option.
+ *
+ * The table is stored in the Lua registry and returned by
+ * the `rain.args` property (see binding.cpp).
+ */
+void Rain::loadArgs() {
+	if ( !L || !rm )
+		return;
+
+	// Release previous table (if any)
+	if ( argsRef != LUA_NOREF ) {
+		luaL_unref( L, LUA_REGISTRYINDEX, argsRef );
+		argsRef = LUA_NOREF;
+	}
+
+	std::wstring raw = RmReadString( rm, L"Params", L"" );
+
+	pushParams( L, raw );
+	argsRef = luaL_ref( L, LUA_REGISTRYINDEX ); // pops the table
 }
 
 

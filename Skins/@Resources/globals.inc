@@ -12,6 +12,9 @@
 [hide]
 	hidden = 1
 
+[antialias]
+	antialias = 1
+
 [dynamicvar]
 	dynamicVariables  = 1
 

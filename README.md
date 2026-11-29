@@ -45,6 +45,7 @@
   - [Command with Inline Script](#command-with-inline-script)
 - [Module `rain`](#book-module-rain)
   - [Property read-only](#diamond_shape_with_a_dot_inside-property-read-only)
+    - [Arguments](#option-params)
   - [Method `rain:absPath()`](#large_orange_diamond-method-rainabspath)
   - [Method `rain:formula()`](#large_orange_diamond-method-rainformula)
   - [Method `rain:var()`](#large_orange_diamond-method-rainvar)
@@ -70,6 +71,21 @@
 - [Lifecycle Flowchart](#cyclone-lifecycle-flowchart)
 - [License](#scroll-license)
 - [Links](#paperclip-links)
+  - [Lua Module — LuaFileSystem (lfs)](https://github.com/lunarmodules/luafilesystem)
+  - [Lua Module — WinAPI](https://github.com/stevedonovan/winapi/blob/master/readme.md)
+  - [Lua Module — LuaCOM](./assets/doc/LuaCOM-README.md)
+  - [Lua Module — Hotkey](./assets/doc/HOTKEY-README.md)
+  - [Lua Module — Fetch](./assets/doc/FETCH-README.md)
+  - [Lua Module — Depot](./assets/doc/DEPOT-README.md)
+  - [Lua Module — Trident](./assets/doc/TRIDENT-README.md)
+  - [Lua Module — XML](./assets/doc/XML-README.md)
+  - [Lua Module — HTML](./assets/doc/HTML-README.md)
+  - [Lua Module — WebSocket](./assets/doc/WEBSOCKET-README.md)
+  - [Lua Module — JSON/JSON5](./assets/doc/JSON-README.md)
+  - [Class Module — Glass](./Lua/glass/README.md)
+  - [Class Module — Meter](./Lua/meter/METER-README.md)
+  - [Class Module — Animate](./Lua/meter/ANIMATE-README.md)
+  - [Class Module — Shape](./Lua/meter/SHAPE-README.md)
 - [Contributing](#handshake-contributing)
 - [Monorepo Structure](#file_folder-monorepo-structure)
 
@@ -131,6 +147,7 @@ Install the package [**`RainJIT.rmskin`**](https://github.com/F4Jonatas/RainJIT/
   Measure=Plugin
   Plugin=RainJIT
   Script=script.lua
+  Params=theme=dark|size=200|debug
 
 [MeterText]
   Meter=String
@@ -167,10 +184,50 @@ The global `rain` object provides access to **Rainmeter** functionality from Lua
 
 ### :diamond_shape_with_a_dot_inside: Property _read-only_
 
-| Property    | Type       | Description               |
-| :--         | :--:       | :--                       |
-| `rain.hwnd` | _userdata_ | Window handle of the Skin |
-| `rain.name` | _string_   | Name of the Measure       |
+| Property    | Type       | Description                      |
+| :--         | :--:       | :--                              |
+| `rain.hwnd` | _userdata_ | Window handle of the Skin        |
+| `rain.name` | _string_   | Name of the Measure              |
+| `rain.args` | table      | Arguments from the Params option |
+
+#### Option Params
+
+Passes arguments to the script through the rain.args table. It allows the same script to be reused by more than one Skin.<br> rain.args is always a table (empty when Params is not set), so it is safe to read any key without checking for nil first. It is available anywhere in the script, including the script body, rain:init() and rain:update().
+
+**Syntax: `Params=key=value|key2=value2|flag`**
+
+| Rule           | Description                                                               |
+| :--            | :--                                                                       |
+| Separator      | Entries are separated by `|`                                              |
+| Escape         | Use `|` to write a literal `|` inside a value                             |
+| Flag           | An entry without `=` becomes `true` (`debug` → `rain.args.debug == true`) |
+| Whitespace     | Keys and values are trimmed                                               |
+| Quotes         | `"value"` keeps the content as a `string` (no type conversion)            |
+| Types          | Converted to `boolean` (`true`/`false`), `integer`, `number` or `string`  |
+| Duplicate keys | The last one wins                                                         |
+| Empty keys     | Ignored                                                                   |
+
+```ini
+[RainJIT]
+  Measure=Plugin
+  Plugin=RainJIT
+  Script=#@#shared.lua
+  Params=title="My Skin"|width=300|ratio=1.5|animated=true|debug
+```
+
+```lua
+-- @usage rain.args
+-- @return (table)
+
+function rain:init()
+  print( rain.args.title )    -- "My Skin" (string)
+  print( rain.args.width )    -- 300       (number)
+  print( rain.args.ratio )    -- 1.5       (number)
+  print( rain.args.animated ) -- true      (boolean)
+  print( rain.args.debug )    -- true      (boolean)
+  print( rain.args.missing )  -- nil
+end
+```
 
 <br>
 

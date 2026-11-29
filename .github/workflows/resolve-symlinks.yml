@@ -1,0 +1,58 @@
+name: Resolve symlinks
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Replace symlinks with real files
+        shell: bash
+        run: |
+          set -u
+          fail=0
+          count=0
+
+          while IFS= read -r -d '' link; do
+            target="$(readlink "$link")"
+            target="${target//\\//}"
+
+            if [[ "$target" == *"RainJIT/"* ]]; then
+              # Absolute path from the author's PC: keep only what comes after "RainJIT/"
+              src="$GITHUB_WORKSPACE/${target#*RainJIT/}"
+            elif [[ "$target" == /* || "$target" =~ ^[A-Za-z]:/ ]]; then
+              echo "::error file=$link::Unmapped absolute symlink -> $target"
+              fail=1
+              continue
+            else
+              # Relative symlink
+              src="$(dirname "$link")/$target"
+            fi
+
+            if [ -e "$src" ]; then
+              rm "$link"
+              cp -rL "$src" "$link"
+              count=$((count + 1))
+              echo "OK: $link <- $src"
+            else
+              echo "::error file=$link::Target not found in repo: $src"
+              fail=1
+            fi
+          done < <(find . -path ./.git -prune -o -type l -print0)
+
+          echo "Symlinks replaced: $count"
+          exit $fail
+
+      - name: Upload resolved files
+        uses: actions/upload-artifact@v4
+        with:
+          name: RainJIT-resolved
+          path: |
+            .
+            !.git

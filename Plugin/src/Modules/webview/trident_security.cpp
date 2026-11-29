@@ -234,6 +234,14 @@ namespace trident {
 		bool isSkinUrl( LPCWSTR url ) {
 			if ( !url || m_skinPath.empty() )
 				return false;
+			{
+				// skin:// (pluggable protocol): same privileges as skin files; the protocol itself confines it to ROOTCONFIGPATH.
+				const std::string u = wstring_to_utf8( url );
+				if ( u.size() >= 7 && _strnicmp( u.c_str(), "skin://", 7 ) == 0 ) {
+					SkinUrlParts parts;
+					return ParseSkinUrl( u, parts );
+				}
+			}
 			// Strict parser: decodes %XX, treats '\' as '/', rejects "..", control characters and UNC paths.
 			std::wstring path = FileUrlToFoldedPath( wstring_to_utf8( url ) );
 			return !path.empty() && path.compare( 0, m_skinPath.size(), m_skinPath ) == 0;

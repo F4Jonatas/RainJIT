@@ -23,20 +23,17 @@
 - [Overview](#overview)
 - [Features](#green_book-features)
 - [Quick Example](#jigsaw-quick-example)
-- [Architecture](#architecture)
 - [The IE7 Trident Engine](#the-ie7-trident-engine)
 - [Path Resolution](#path-resolution)
-- [API Reference](#api-reference)
+- [The `skin://` Protocol](#the-skin-protocol)
 - [Theme and Data Attributes](#theme-and-data-attributes)
 - [Event System](#event-system)
 - [JavaScript Bridge](#javascript-bridge)
 - [Link Navigation](#link-navigation)
-- [Transparency](#transparency)
 - [Layout & Padding](#layout--padding)
 - [Sanitization](#sanitization)
 - [Security](#security)
 - [Limitations](#limitations)
-- [Source Layout](#source-layout)
 - [License](#scroll-license)
 
 </details>
@@ -68,6 +65,7 @@ The module is designed for simple desktop UI workloads where low memory usage, f
 - **Show / Hide**: Toggle the popup without destroying it via `browser:show()` / `browser:hide()`
 - **Immediate Events**: Dispatched through a hidden window message, without waiting for the [**Update tick**](https://docs.rainmeter.net/manual/skins/rainmeter-section/#Update)
 - **Path Resolution**: `url`, `navigate()`, and `execScript()` accept **Rainmeter** variables, `./` relative paths, `host:port`, and absolute paths
+- **`skin://` Protocol**: pages can load scripts, styles and images with **Rainmeter** variables, e.g. `<script src="skin://@Resources/js/a.js">`
 - **Live DOM Access**: `browser.document` and `browser.window` expose the COM objects of the page to Lua
 - **Process Hardening**: VBScript and `javascript:` URLs are blocked, ActiveX/downloads/credentials/cookies are denied by default, drops are filtered
 
@@ -741,6 +739,48 @@ When navigating to a `file://` URL, MSHTML resolves relative references (`./img.
 <br>
 
 
+## The `skin://` Protocol
+
+MSHTML loads the sub-resources of a page (`<script src>`, `<link href>`, `<img src>`, ...) by itself, so a **Rainmeter** variable written in the HTML (`<script src="#@#js/a.js">`) is **never expanded**: `#` starts a URL fragment and `@` separates the user info. The module only expands variables in paths given from Lua (`url`, `navigate()`, `execScript()`).
+
+The `skin://` protocol solves this. It is registered inside the process when the first control is created and serves files through the same path resolution as the rest of the module.
+
+| URL                                   | Resolved as                                   |
+| :--:                                  | :--:                                          |
+| `skin://@Resources/js/a.js`           | `#@#js\a.js`                                  |
+| `skin://Main/web/style.css`           | `#ROOTCONFIGPATH#Main\web\style.css`          |
+| `skin://@Resources/img/a%20b.png`     | `#@#img\a b.png` (percent-encoding is decoded) |
+
+- `@Resources` (any case) as first segment selects `#@#`. Any other path is relative to `#ROOTCONFIGPATH#`.
+- `?query` and `#fragment` are ignored.
+- Requires `allow_local` (or `sanitize = false`), exactly like `file://` URLs.
+
+```html
+<link rel="stylesheet" href="skin://@Resources/css/app.css">
+<script src="skin://@Resources/js/legacyScroll.js"></script>
+<img src="skin://Main/img/logo.png">
+```
+
+**What is refused** (logged as `[SECURITY] skin:// blocked ...`, the log lists the requested file, the resolved file, the allowed root and the resolved root):
+
+- `..` segments, drive letters or stream names (`:`), `#`, `[`, `]`, `*`, `?`, `<`, `>`, `"`, `|` and control characters, also when percent-encoded.
+- Files whose real location is outside the allowed root. The root is `#ROOTCONFIGPATH#`; for `@Resources` URLs it is the real target of `#@#`, so a symbolic link or junction used as `@Resources` works. Links inside the served folders that point elsewhere are refused.
+- Script-host files (`.vbs`, `.vbe`, `.wsf`, `.wsh`, `.wsc`, `.hta`, `.htc`, `.sct`), text files that mention VBScript, directories, devices and files above 32 MB.
+
+Files are served with a MIME type derived from the extension (unknown extensions are `application/octet-stream`).
+
+> [!NOTE]
+> `skin://` pages may use `window.external` only when the file is inside the skin folder (`#CURRENTPATH#`).
+
+> [!IMPORTANT]
+> The protocol does not know which skin asked for a file. When several skins that use Trident are loaded, the first one in which the file exists inside its own root answers. Relative URLs inside a page that was itself loaded from `skin://` are not resolved: use full `skin://` URLs there. Pages loaded with `navigate()` or `create{ url }` as `file://` keep resolving relative references as usual.
+
+---
+
+<br>
+<br>
+
+
 ## Sanitization
 
 HTML sanitization is applied to `write()` content before it reaches the browser, and its URL validation also applies to `navigate()` and `create{ url }`. It is a Gumbo-based pipeline controlled per control via the `sanitize` option. `<style>` elements are rebuilt rule by rule (no `@import`, no `filter` / `progid` / `behavior` / `expression`).
@@ -764,7 +804,7 @@ sanitize = { "allow_scripts", "allow_events", "allow_style", "allow_css", "allow
 | `"allow_style"`      | Pass the `style` attribute through entirely (implies `allow_css`).                                                                             |
 | `"allow_css"`        | Keep the `style` attribute but skip dangerous CSS declaration filtering.                                                                       |
 | `"allow_urls"`       | Skip URL validation on `href`/`src`/`action` attributes and on `navigate()` / `create{ url }`. `javascript:`, `vbscript:` and UNC URLs are still refused. |
-| `"allow_local"`      | Permit `file://` URLs (only the skin folder is readable). Needed for local URLs when `sanitize` is not `false`.                                |
+| `"allow_local"`      | Permit `file://` and `skin://` URLs (only the skin folder is readable through `file://`; see [**The `skin://` Protocol**](#the-skin-protocol)). Needed for local URLs when `sanitize` is not `false`. |
 | `"allow_clobbering"` | Keep `id` / `name` values that shadow `document` / `window` / `form` members.                                                                  |
 | `"allow_overlay"`    | Keep `position: fixed` / `sticky` and very large `z-index` values.                                                                             |
 
@@ -785,6 +825,7 @@ Besides the sanitizer, the module applies these protections regardless of the `s
 - **VBScript is always blocked.** The sanitizer drops VBScript `<script>`s, the `language` attribute, `vbscript:` values and the `Content-Script-Type` meta; `write()` with `sanitize = false` is refused when the text mentions VBScript; `navigate()` / links to `vbscript:` URLs and to local files that mention VBScript (or `.vbs`, `.hta`, `.htc`, ...) are blocked; the VBScript engines cannot be instantiated in the process; and a document that still ends up with a VBScript `<script>` is replaced by `about:blank`.
 - **`javascript:` URLs are always blocked.** `javascript:`, `jscript:`, `ecmascript:`, `livescript:` and `mocha:` are refused in `navigate()`, `create{ url }`, clicked links, `location=`, forms, frames and redirects, whatever `sanitize` or `allow_urls` say. The URL is normalized first (entities, whitespace and control characters, `\` as `/`), so `java\tscript:` and `&#106;avascript:` are caught; only the scheme is checked. Refusals are logged as `[SECURITY] ... blocked`.
 - **Navigation policy** on every navigation (see [**Link Navigation**](#link-navigation)).
+- **`skin://` is confined**: only files inside `#ROOTCONFIGPATH#` (or the real target of `#@#`), with traversal, variable syntax, script-host files and VBScript content refused (see [**The `skin://` Protocol**](#the-skin-protocol)).
 - **Popups** are cancelled unless the callback returns `true`; an allowed popup is opened in the default browser, and only for `http://`, `https://` and `mailto:` targets.
 - **Downloads** are cancelled unless `allowDownloads = true` (the event `"filedownload"` still fires).
 - **ActiveX, shell execute and Java** are denied for every URL unless `allowActiveX = true`, so `CreateObject("WScript.Shell")` fails. Skin files only receive a small allowlist.
@@ -908,7 +949,7 @@ Licensed under the **GPL v2.0 License**.
 
 
 <div align="center">
-  For more information, visit the <b><a href="../../README.md">**RainJIT** documentation</a></b>
+  For more information, visit the <b><a href="../../README.md">RainJIT documentation</a></b>
 </div>
 
 <br>

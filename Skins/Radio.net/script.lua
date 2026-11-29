@@ -3,11 +3,15 @@
 -- and artist. The player COM object is created on demand and released
 -- (GC'd) on pause or stop, so it only exists while actually streaming.
 --
+-- The skin may update hundreds of times per second (for animations), so
+-- `rain:update` only forwards to `loadTitle` once every `TICK_INTERVAL`
+-- milliseconds, measured by accumulating `dt`.
+--
 -- The real `player.playState` is the only source of truth for what the
 -- player is doing. The user's *intent* (play or pause) lives in
 -- `desiredState` and is persisted in the depot; `syncState` reconciles the
--- two on every tick, so the skin recovers by itself when the stream dies
--- silently (suspend, hibernate, shutdown/boot, network loss...).
+-- two on every `loadTitle` run, so the skin recovers by itself when the
+-- stream dies silently (suspend, hibernate, shutdown/boot, network loss...).
 --
 -- @author F4Jonatas
 -- @license GPL v2.0 License
@@ -19,6 +23,10 @@ local glass  = require( 'glass' )
 local fetch  = require( 'fetch' )
 local lfs    = require( 'lfs.utils' )
 local luacom = import( 'luacom' )
+
+if rain.args.skin == 'waves' then
+	require( 'waves' )
+end
 
 local dp = depot()
 
@@ -44,18 +52,28 @@ local METER_PLAY = 'controls-play_plause'
 local METER_NEXT = 'controls-next'
 local METER_PREV = 'controls-prev'
 
---- Maximum gap, in seconds, between two update ticks before the skin
+--- Interval, in milliseconds, between two `loadTitle` runs.
+-- @local (number) TICK_INTERVAL
+local TICK_INTERVAL = 1000
+
+--- Maximum gap, in seconds, between two `loadTitle` runs before the skin
 -- assumes the machine was suspended/hibernated. The old stream is dead
 -- after that even if WMPlayer still reports it as playing.
 -- @local (number) SUSPEND_GAP
 local SUSPEND_GAP = 10
 
---- Number of consecutive ticks the player may stay in a non-Playing state
--- (buffering, reconnecting, stopped, ended...) while playback is wanted,
--- before the stream is considered lost. Also covers the initial connection
--- right after the skin loads (e.g. at boot, before the network is up).
+--- Number of consecutive `loadTitle` runs the player may stay in a
+-- non-Playing state (buffering, reconnecting, stopped, ended...) while
+-- playback is wanted, before the stream is considered lost. Also covers
+-- the initial connection right after the skin loads (e.g. at boot, before
+-- the network is up).
 -- @local (number) STALL_TICKS
 local STALL_TICKS = 15
+
+--- Seconds after which an unanswered now-playing request is considered
+-- lost, so a dropped connection can't block new requests forever.
+-- @local (number) FETCH_TIMEOUT
+local FETCH_TIMEOUT = 10
 
 --- Display text for each WMPlayer `playState` that isn't Playing (3).
 -- Playing is handled separately in `loadTitle`, since it shows the live
@@ -96,23 +114,48 @@ local desiredState = dp:get( 'radio-state', 3 )
 -- @local (number) shownState
 local shownState
 
+--- Last text drawn on the `song` meter, to skip redundant redraws.
+-- @local (string) shownText
+local shownText
+
 --- Label shown in the `song` meter while no player exists.
 -- @local (string) idleLabel
 local idleLabel = PLAYSTATE_TEXT[ 2 ]
 
---- Consecutive ticks spent in a non-Playing state while `desiredState` is 3.
+--- Consecutive `loadTitle` runs spent in a non-Playing state while `desiredState` is 3.
 -- @local (number) stallTicks
 local stallTicks = 0
 
---- `os.time()` of the last update tick, used to detect suspend/resume.
+--- `os.time()` of the last `loadTitle` run, used to detect suspend/resume.
 -- @local (number) lastTick
 local lastTick = os.time()
+
+--- Milliseconds accumulated from `dt` since the last `loadTitle` run.
+-- Starts full so the first update runs `loadTitle` immediately.
+-- @local (number) elapsed
+local elapsed = TICK_INTERVAL
+
+--- `os.time()` when the in-flight now-playing request started, or `nil`
+-- when none is pending.
+-- @local (number|nil) fetchStarted
+local fetchStarted
 
 luacom.config.abort_on_error     = false
 luacom.config.abort_on_API_error = false
 
 if dp:get( 'glass', true ) then
 	glass( rain.hwnd, { effect = 'acrylic', corners = 'round' } )
+end
+
+
+
+--- Sets the text of the `song` meter, skipping redundant redraws.
+-- @param (string) text - Text to display.
+local function setSong( text )
+	if text ~= shownText then
+		shownText = text
+		song:text( text ):update()
+	end
 end
 
 
@@ -222,14 +265,14 @@ end
 
 
 --- Reconciles the skin and the script variables with what the player is
--- really doing. Called at the start of every tick by `loadTitle`.
+-- really doing. Called at the start of every `loadTitle` run.
 --
 -- While playback is wanted (`desiredState == 3`), it falls back to paused
 -- and releases the player when:
 --
--- * a suspend/hibernate resume is detected (gap between ticks above `SUSPEND_GAP`);
+-- * a suspend/hibernate resume is detected (gap between runs above `SUSPEND_GAP`);
 -- * the player object is missing;
--- * the player stays out of the Playing state for `STALL_TICKS` ticks.
+-- * the player stays out of the Playing state for `STALL_TICKS` runs.
 --
 -- @return (number|nil) The current `playState`, or `nil` when no player exists.
 local function syncState()
@@ -264,10 +307,19 @@ end
 
 
 
---- Rainmeter lifecycle hook: runs on every update cycle.
--- @param (number) au - Update accumulator.
--- @param (number) dt - Delta time.
+--- Rainmeter lifecycle hook: runs on every update cycle, which may be
+-- hundreds of times per second. Accumulates `dt` and only runs
+-- `loadTitle` once every `TICK_INTERVAL` milliseconds.
+--
+-- The accumulator resets to zero (instead of subtracting the interval) so
+-- a long stall, such as a suspend, does not trigger a burst of catch-up runs.
+-- @param (number) au - Accumulated updates (unused).
+-- @param (number) dt - Delta time, in seconds, since the last update.
 function rain:update( au, dt )
+	elapsed = elapsed + ( dt * 1000 )
+
+	if elapsed < TICK_INTERVAL then return end
+	elapsed = 0
 	loadTitle()
 end
 
@@ -292,7 +344,7 @@ end
 -- Restores the station info (title, cover, next/prev affordance) without
 -- creating the player. The player is only created here if the previous
 -- session was playing (including after a shutdown/boot); `syncState` then
--- validates the real state on the following ticks. Otherwise it stays
+-- validates the real state on the following runs. Otherwise it stays
 -- uncreated until the person presses play.
 function rain:init()
 	if desiredState == 3 then
@@ -312,31 +364,44 @@ next:event( 'leftdown', click )
 prev:event( 'leftdown', click )
 
 --- Syncs the state and displays the matching text for the `song` meter.
--- Called once per update tick.
+-- Runs once every `TICK_INTERVAL` milliseconds (see `rain:update`).
 --
 -- Text is driven by the real WMPlayer `playState` (Playing, Buffering,
 -- Reconnecting, etc.). Only Playing triggers the now-playing fetch;
 -- every other state shows a fixed label. When no player exists (nothing
 -- in use), the idle label and station name are shown without touching
 -- the COM object.
+--
+-- A new request is not started while the previous one is still pending
+-- (or until `FETCH_TIMEOUT` passes), and a response that arrives after
+-- the station changed or playback stopped is discarded.
 function loadTitle()
 	local playState = syncState()
 
 	if not playState then
-		song:text( idleLabel ..'\n'.. ( radioTitle or '' ) ):update()
+		setSong( idleLabel ..'\n'.. ( radioTitle or '' ) )
 		return
 	end
 
 	if playState ~= 3 then
-		song:text( PLAYSTATE_TEXT[ playState ] or 'Unknown' ):update()
+		setSong( PLAYSTATE_TEXT[ playState ] or 'Unknown' )
 		return
 	end
 
+	if fetchStarted and os.time() - fetchStarted < FETCH_TIMEOUT then
+		return
+	end
+
+	local station = iRadio
+	fetchStarted  = os.time()
+
 	-- It needs to be an asynchronous method. Otherwise, the entire Rainmeter process will freeze for a moment.
-	fetch.async( 'https://api.radio.de/stations/now-playing?stationIds='.. radio[ iRadio ] )
+	fetch.async( 'https://api.radio.de/stations/now-playing?stationIds='.. radio[ station ] )
 		:send( function( self, response )
-			-- The player may have been released while the request was in flight.
-			if desiredState ~= 3 or not player then return end
+			fetchStarted = nil
+
+			-- The player may have been released, or the station changed, while the request was in flight.
+			if desiredState ~= 3 or not player or station ~= iRadio then return end
 
 			if not response.ok then
 				error( 'Failed to fetch radio.net data.\nError: '.. response.error )
@@ -350,9 +415,9 @@ function loadTitle()
 				if #data > 0 then
 					local music  = data[1].title:match( '%s*-%s*(.*)$' )
 					local artist = data[1].title:match( '^(.*)%s*-%s*' )
-					song:text( music ..'\n'.. artist ):update()
+					setSong( music ..'\n'.. artist )
 				else
-					song:text( 'Listening\n'.. ( radioTitle or '' ) ):update()
+					setSong( 'Listening\n'.. ( radioTitle or '' ) )
 				end
 			end
 		end )
@@ -361,22 +426,24 @@ end
 
 
 --- Downloads (and caches) the station's cover art and applies its
--- brand colours to the skin's background gradient.
+-- brand colours to the skin's background gradient. The cover is only
+-- requested when it isn't already cached on disk.
 -- @param (table) data - Station details payload from `loadRadio()`'s request.
 local function downloadCover( data )
 	local picture = '#CURRENTPATH#icons/'.. radio[ iRadio ] ..'.png'
-	local request = fetch( data.logo100x100 )
 
 	if not lfs.exists( rain:var( picture ) ) then
-		request:save( picture )
+		fetch( data.logo100x100 ):save( picture )
 	end
 
 	meter( 'image' ):image( radio[ iRadio ] ):update()
 
-	body:lgradient(( '240 | %s40 ; 0.0 | %s40 ; 1.0' ):format(
-		data.strikingColor1:gsub( '^#', '' ),
-		data.strikingColor2 == '' and 'ffffff' or data.strikingColor2:gsub( '^#', '' )
-	)):update()
+	if rain.args.skin == 'defalt' then
+		body:lgradient(( '240 | %s40 ; 0.0 | %s40 ; 1.0' ):format(
+			data.strikingColor1:gsub( '^#', '' ),
+			data.strikingColor2 == '' and 'ffffff' or data.strikingColor2:gsub( '^#', '' )
+		)):update()
+	end
 end
 
 
