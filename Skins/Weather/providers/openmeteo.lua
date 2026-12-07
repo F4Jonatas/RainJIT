@@ -1,3 +1,14 @@
+--- Open-Meteo weather provider.
+-- Data source: Open-Meteo.com, licensed under CC BY 4.0.
+-- The free API is restricted to non-commercial use and requires visible
+-- attribution wherever the data is displayed (see `M.attribution`).
+-- See NOTICE.md for details.
+-- @module providers.openmeteo
+-- @author F4Jonatas
+-- @copyright F4Jonatas
+-- @license GPL v2.0 License
+-- @see https://open-meteo.com/en/licence
+-- @see https://open-meteo.com/en/terms
 
 local fetch = require( 'fetch' )
 local time  = require( 'datetime.date' )
@@ -5,6 +16,22 @@ local time  = require( 'datetime.date' )
 local M = { name = 'openmeteo' }
 
 
+--- Attribution required by the CC BY 4.0 data license.
+-- @table attribution
+-- @field text Credit shown next to the data.
+-- @field url  Link to the data source.
+-- @field note License and modification notice (tooltip).
+M.attribution = {
+	text = 'Weather data by Open-Meteo.com',
+	url  = 'https://open-meteo.com/',
+	note = 'Licensed under CC BY 4.0 (creativecommons.org/licenses/by/4.0). Modified: values rounded, conditions mapped and translated.',
+}
+
+
+--- Builds the request URL.
+-- @param table cfg Provider configuration.
+-- @return string Request URL.
+-- @local
 local function url( cfg )
 	return 'https://api.open-meteo.com/v1/forecast?' ..
 		'latitude='   .. ( cfg.latitude  or -22.8039 ) ..
@@ -15,6 +42,12 @@ local function url( cfg )
 end
 
 
+--- Maps a WMO weather code to text, phrase and icon name.
+-- @param int     code  WMO weather code.
+-- @param boolean isDay Whether it is daytime.
+-- @param string  dt    Date string (YYYY-MM-DD).
+-- @return table Fields: text, phrase, icon, date.
+-- @local
 local function mapWeather( code, isDay, dt )
 	local dict = {
 		[0]  = { text='Clear',              phrase='Clear sky',                    icon = isDay and 'clear-day'         or 'clear-night' },
@@ -61,6 +94,10 @@ local function mapWeather( code, isDay, dt )
 end
 
 
+--- Fetches current weather and a 4-day forecast.
+-- @param table cfg Provider configuration.
+-- @return table List of day entries (index 1 = today).
+-- @raise Error if the request or JSON parsing fails.
 function M.fetch( cfg )
 	local res = fetch( url( cfg ) )
 	if not res.ok then

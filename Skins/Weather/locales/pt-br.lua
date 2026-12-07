@@ -1,3 +1,10 @@
+--- Brazilian Portuguese (pt-BR) translation table for RainJIT-Weather.
+-- Maps English source strings to localized strings.
+-- @module i18n.pt-br
+-- @author F4Jonatas
+-- @copyright F4Jonatas
+-- @license GPL v2.0 License
+
 return {
 	Today = 'Hoje',
 

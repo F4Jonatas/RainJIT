@@ -120,7 +120,7 @@ I found myself needing simple Windows features, such as a [**MessageBox**](https
 - **Embedded Scripts**: Execute inline Lua code or load external Lua files
 - **UTF-8/UTF-16 Support**: Robust encoding handling for international text
 - **Thread-Safe**: Safe for use in **Rainmeter** main thread
-- **Extensible Modules**: Built-in modules for HTTP requests, hotkeys, and persistent storage
+- **Extensible Modules**: [**Built-in modules**](#paperclip-links) for HTTP requests, hotkeys, and persistent storage
 
 <br>
 
@@ -130,7 +130,7 @@ I found myself needing simple Windows features, such as a [**MessageBox**](https
 Install the package [**`RainJIT.rmskin`**](https://github.com/F4Jonatas/RainJIT/releases/latest)<br>
 
 > [!IMPORTANT]
-> After installation, it is highly recommended to move the [**Lua folder**](#file-locations) to the Rainmeter [**@Vault folder**](https://docs.rainmeter.net/manual/distributing-skins/vault-folder/); this gives you access to all installed Skins, preventing file duplication.
+> After installation, it is highly recommended to move the [**Lua folder**](#file-locations) to the **Rainmeter** [**@Vault folder**](https://docs.rainmeter.net/manual/distributing-skins/vault-folder/); this gives you access to all installed Skins, preventing file duplication.
 
 
 

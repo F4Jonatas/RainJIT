@@ -1,6 +1,6 @@
 .qodo
 .vs
-.ai/*
+.agents/*
 *.vcxproj.user
 *zip
 

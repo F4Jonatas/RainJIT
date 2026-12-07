@@ -1,9 +1,32 @@
+--- OpenWeatherMap weather provider.
+-- Data source: OpenWeather, provided under CC BY-SA 4.0 / ODbL on the
+-- Free, Startup and Developer subscriptions. Attribution to OpenWeather
+-- is required wherever the data is displayed (see `M.attribution`).
+-- See NOTICE.md for details.
+-- @module providers.openweathermap
+-- @author F4Jonatas
+-- @copyright F4Jonatas
+-- @license GPL v2.0 License
+-- @see https://openweathermap.org/guide
+
 local fetch = require( 'fetch' )
 
 local M = { name = 'openweathermap' }
 
 
--- Códigos OWM -> nomes descritivos (mesmo conjunto que o openmeteo)
+--- Attribution required by the CC BY-SA 4.0 / ODbL data license.
+-- @table attribution
+-- @field text Credit shown next to the data.
+-- @field url  Link to the data source.
+-- @field note License and modification notice (tooltip).
+M.attribution = {
+	text = 'Weather data by OpenWeather',
+	url  = 'https://openweathermap.org/',
+	note = 'Licensed under CC BY-SA 4.0 / ODbL. Modified: values rounded, aggregated per day, conditions mapped and translated.',
+}
+
+
+-- OWM icon codes -> descriptive names (same set used by openmeteo)
 local iconMap = {
 	['01d']='clear-day',         ['01n']='clear-night',
 	['02d']='partly-cloudy-day', ['02n']='partly-cloudy-night',
@@ -17,9 +40,14 @@ local iconMap = {
 }
 
 
+--- Builds the request query string.
+-- @param table cfg Provider configuration.
+-- @return string Query string.
+-- @raise Error if the API key is not set.
+-- @local
 local function query( cfg )
 	if not cfg.apikey or cfg.apikey == '' then
-		error( 'OpenWeatherMap: "apikey" não definida no depot.' )
+		error( 'OpenWeatherMap: "apikey" is not set in the depot.' )
 	end
 
 	return 'lat=' .. ( cfg.latitude  or -22.8039 ) ..
@@ -30,11 +58,15 @@ local function query( cfg )
 end
 
 
+--- Fetches current weather and a 4-day forecast.
+-- @param table cfg Provider configuration.
+-- @return table List of day entries (index 1 = today).
+-- @raise Error if a request fails or the API key is missing.
 function M.fetch( cfg )
 	local q      = query( cfg )
 	local result = {}
 
-	-- Clima atual
+	-- Current weather
 	local curRes = fetch( 'https://api.openweathermap.org/data/2.5/weather?' .. q )
 	if not curRes.ok then
 		error( 'OpenWeatherMap: failed to fetch current weather.' )
@@ -52,7 +84,7 @@ function M.fetch( cfg )
 		phrase      = cur.weather[1].description:gsub( '^%l', string.upper )
 	})
 
-	-- Previsão 5d/3h
+	-- 5 day / 3 hour forecast
 	local fcRes = fetch( 'https://api.openweathermap.org/data/2.5/forecast?' .. q )
 	if not fcRes.ok then
 		error( 'OpenWeatherMap: failed to fetch forecast.' )
@@ -84,7 +116,7 @@ function M.fetch( cfg )
 				if item.main.temp_min < b.min then b.min = item.main.temp_min end
 			end
 
-			-- Prefere ícone/texto do período diurno (até 15h)
+			-- Prefer the daytime icon/text (up to 15h)
 			if hour <= 15 then
 				local b = buckets[ #buckets ]
 				b.icon   = iconMap[ item.weather[1].icon ] or 'unknown'

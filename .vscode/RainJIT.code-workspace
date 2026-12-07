@@ -1,7 +1,7 @@
 {
 	"folders": [
 		{
-			"name": "RainJIT - root",
+			"name": "RainJIT",
 			"path": "../"
 		},
 		{
@@ -53,6 +53,18 @@
 			"**/Plugin/src/packages": true,
 		},
 
+		"files.exclude": {
+			"**/.git"        : true,
+			"**/.obsidian"   : true,
+			"**/Plugin/build": true,
+			"**/.qodo"       : true,
+			"**/.vs"         : true,
+			"thumbs.db"      : true,
+			"*.aps"          : true,
+			"desktop.ini"    : true,
+			"*.zip"          : true
+		},
+
 		"files.associations": {
 			"*.rc": "c",
 			"*.hta": "html",
@@ -74,7 +86,7 @@
 			"@Resources": "tools",
 			"@Resources/depot": "database",
 			"vault": "obsidian",
-			"Skins": "interface",
+			"assets/doc": "markdown",
 			"Skins/Anima-Minecraft": "layout",
 			"Skins/Battery": "layout",
 			"Skins/Bundle": "layout",
@@ -89,7 +101,68 @@
 			"Skins/Weather": "layout"
 		},
 
+		"material-icon-theme.folders.customClones": [
+			{
+				"name": "root-folder",
+				"base": "home",
+				"color": "deep-orange-500",
+				"lightColor": "orange-500",
+				"rootFolderNames": ["RainJIT"]
+			},
+			{
+				"name": "web-folder",
+				"base": "plugin",
+				"color": "pink-900",
+				"lightColor": "pink-900",
+				"folderNames": ["Plugin"],
+				"rootFolderNames": ["Plugin"]
+			},
+			{
+				"name": "dax-folder",
+				"base": "context",
+				"color": "brown-500",
+				"lightColor": "brown-500",
+				"folderNames": ["Skins"],
+				"rootFolderNames": ["SKINs"]
+			},
+			{
+				"name": "obsidian-folder",
+				"base": "obsidian",
+				"color": "deep-purple-500",
+				"lightColor": "purple-500",
+				"folderNames": ["Obsidian"],
+				"rootFolderNames": ["Obsidian"]
+			},
+			{
+				"name": "lua-folder",
+				"base": "lua",
+				"color": "blue-800",
+				"lightColor": "blue-800",
+				"folderNames": ["Lua"],
+				"rootFolderNames": ["Lua"]
+			},
+			{
+				"name": "ideia-folder",
+				"base": "skills",
+				"color": "yellow-800",
+				"lightColor": "yellow-800",
+				"folderNames": ["Inspirations","Inspiration"]
+			}
+		],
+
 		"material-icon-theme.files.customClones": [
+			{
+				"name": "canvas-obsidian",
+				"base": "graphql",
+				"color": "deep-purple-500",
+				"lightColor": "purple-500"
+			},
+			{
+				"name": "js-module",
+				"base": "javascript",
+				"color": "darkorange",
+				"fileExtensions": [ "mjs" ]
+			},
 			{
 				"name": "i18n-file",
 				"base": "i18n",
@@ -97,18 +170,6 @@
 				"fileNames": ["cspell.json"]
 			}
 		],
-
-		"files.exclude": {
-			"**/.git"        : true,
-			"**/.obsidian"   : true,
-			"**/Plugin/build": true,
-			"**/.qodo"       : true,
-			"**/.vs"         : true,
-			"thumbs.db"      : true,
-			"*.aps"          : true,
-			"desktop.ini"    : true,
-			"*.zip"          : true
-		},
 
 		"terminal.integrated.defaultProfile.windows": "MSVC Developer Command Prompt",
 		"terminal.integrated.profiles.windows": {

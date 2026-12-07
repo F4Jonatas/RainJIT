@@ -15,7 +15,6 @@
 
 
 
-
 ## Overview
 
 A lightweight, read‑only HTML parsing module for Lua, built on top of [**Google’s Gumbo HTML5 parser**](https://github.com/google/gumbo-parser).<br>
@@ -49,7 +48,7 @@ Designed for **web scraping** and **DOM querying**, with [**CSS selector support
 
 ### :large_orange_diamond: Method `html.parse(html_string)`
 
-Parses a string containing HTML and returns an [**HtmlDocument**](#large_orange_diamond-method-docroot---htmldocument) object.
+Parses a string containing HTML and returns an [**HtmlDocument**](#large_orange_diamond-method-docroot---htmldocument) object.
 
 ```lua
 local doc = html.parse("<html>...</html>")
@@ -60,21 +59,21 @@ local doc = html.parse("<html>...</html>")
 
 ### :large_orange_diamond: Method `doc:root()` - _HtmlDocument_
 
-Returns the root [**HtmlNode**](#large_orange_diamond-method-nodename---htmlnode) of the document.
+Returns the root [**HtmlNode**](#large_orange_diamond-method-nodename---htmlnode) of the document.
 
 <br>
 
 
 ### :large_orange_diamond: Method `doc:find()` - _HtmlDocument_
 
-Returns an [**HtmlNodeList**](#large_orange_diamond-method-listcount---htmlnodelist) of all elements matching the CSS selector (relative to document root).
+Returns an [**HtmlNodeList**](#large_orange_diamond-method-listcount---htmlnodelist) of all elements matching the CSS selector (relative to document root).
 
 <br>
 
 
 ### :large_orange_diamond: Method `node:name()` - _HtmlNode_
 
-Tag name (e.g. `"div"`, `"a"`). Returns `nil` for non‑element nodes.
+Tag name (e.g. `"div"`, `"a"`). Returns `nil` for non‑element nodes.
 
 <br>
 
@@ -88,28 +87,28 @@ Recursively extracts all text inside the node (concatenated).
 
 ### :large_orange_diamond: Method `node:attr()` - _HtmlNode_
 
-Value of the given attribute, or `nil` if not present.
+Value of the given attribute, or `nil` if not present.
 
 <br>
 
 
 ### :large_orange_diamond: Method `node:children()` - _HtmlNode_
 
-Returns an [**HtmlNodeList**](#large_orange_diamond-method-listcount---htmlnodelist) of direct element children.
+Returns an [**HtmlNodeList**](#large_orange_diamond-method-listcount---htmlnodelist) of direct element children.
 
 <br>
 
 
 ### :large_orange_diamond: Method `node:parent()` - _HtmlNode_
 
-Parent node (as [**HtmlNode**](#large_orange_diamond-method-nodename---htmlnode)) or `nil` if none.
+Parent node (as [**HtmlNode**](#large_orange_diamond-method-nodename---htmlnode)) or `nil` if none.
 
 <br>
 
 
 ### :large_orange_diamond: Method `node:find()` - _HtmlNode_
 
-Returns an [**HtmlNodeList**](#large_orange_diamond-method-listcount---htmlnodelist) of all descendants matching the selector.
+Returns an [**HtmlNodeList**](#large_orange_diamond-method-listcount---htmlnodelist) of all descendants matching the selector.
 
 <br>
 
@@ -123,21 +122,21 @@ Number of nodes in the list.
 
 ### :large_orange_diamond: Method `list:first()` - _HtmlNodeList_
 
-First node, or `nil` if empty.
+First node, or `nil` if empty.
 
 <br>
 
 
 ### :large_orange_diamond: Method `list:last()` - _HtmlNodeList_
 
-Last node, or `nil` if empty.
+Last node, or `nil` if empty.
 
 <br>
 
 
 ### :large_orange_diamond: Method `list:eq()` - _HtmlNodeList_
 
-Node at 1‑based `index`, or `nil`.
+Node at 1‑based `index`, or `nil`.
 
 <br>
 
@@ -151,67 +150,80 @@ Concatenated text of all nodes (recursive).
 
 ### :large_orange_diamond: Method `list:attr()` - _HtmlNodeList_
 
-Value of the first attribute `name` found in the list, or `nil`.
+Value of the first attribute `name` found in the list, or `nil`.
+
+<br>
+
+
+> [!NOTE]
+> Node lists are not iterable by default in Lua, but you can use `count()` and `eq()` in a loop.<br>
+> (Future versions may add `__len` and `__index` for `ipairs` support.)
+
+
+---
 
 <br>
 <br>
 
-
-**Note:** Node lists are not iterable by default in Lua, but you can use `count()` and `eq()` in a loop.
-_(Future versions may add `__len` and `__index` for `ipairs` support.)_
 
 ## Supported CSS Selectors
 
 ### Basic selectors
 
-|Example|Description|
-|---|---|
-|`div`|All `<div>` elements.|
-|`#main`|Element with id `"main"`.|
-|`.active`|Elements with class `"active"`.|
-|`div.box`|`<div>` with class `"box"`.|
-|`div#main.active`|`<div id="main" class="active">`.|
+| Example           | Description                       |
+| :--               | :--                               |
+| `div`             | All `<div>` elements.             |
+| `#main`           | Element with id `"main"`.         |
+| `.active`         | Elements with class `"active"`.   |
+| `div.box`         | `<div>` with class `"box"`.       |
+| `div#main.active` | `<div id="main" class="active">`. |
+
 
 ### Attribute selectors
 
-|Example|Description|
-|---|---|
-|`a[href]`|`<a>` with an `href` attribute.|
-|`input[type="text"]`|Attribute equals `"text"`.|
-|`a[href^="https"]`|`href` starts with `"https"`.|
-|`a[href$=".pdf"]`|`href` ends with `".pdf"`.|
-|`a[href*="example"]`|`href` contains `"example"`.|
+| Example              | Description                     |
+| :--                  | :--                             |
+| `a[href]`            | `<a>` with an `href` attribute. |
+| `input[type="text"]` | Attribute equals `"text"`.      |
+| `a[href^="https"]`   | `href` starts with `"https"`.   |
+| `a[href$=".pdf"]`    | `href` ends with `".pdf"`.      |
+| `a[href*="example"]` | `href` contains `"example"`.    |
+
 
 ### Pseudo‑classes
 
-|Example|Description|
-|---|---|
-|`p:first-child`|`<p>` that is the first child of its parent.|
-|`p:last-child`|`<p>` that is the last child.|
-|`div:empty`|`<div>` with no children (including text nodes).|
+| Example         | Description                                      |
+| :--             | :--                                              |
+| `p:first-child` | `<p>` that is the first child of its parent.     |
+| `p:last-child`  | `<p>` that is the last child.                    |
+| `div:empty`     | `<div>` with no children (including text nodes). |
+
 
 ### Combinators
 
-|Example|Description|
-|---|---|
-|`div a`|Any `<a>` descendant of a `<div>`.|
-|`div > a`|`<a>` that is a direct child of a `<div>`.|
-|`div, a`|All `<div>` and all `<a>` elements (union).|
+| Example   | Description                                 |
+| :--       | :--                                         |
+| `div a`   | Any `<a>` descendant of a `<div>`.          |
+| `div > a` | `<a>` that is a direct child of a `<div>`.  |
+| `div, a`  | All `<div>` and all `<a>` elements (union). |
 
+---
+
+<br>
 <br>
 
 
 ## Limitations
 
-- **Read‑only** – No methods to modify the DOM. Use for scraping only.
+- **Read‑only** – No methods to modify the DOM. Use for scraping only.
 - **No support for**:
-  - Pseudo‑classes: `:nth-child`, `:not`, `:has`, `:contains`, etc.
-  - Attribute operators: `~=`, `|=`.
-  - Combinators: `+` (adjacent sibling), `~` (general sibling).
-  - Selector specificity or `:is()` / `:where()`.
-- **Whitespace sensitivity** – Selectors should not contain extra spaces inside attribute brackets or around combinators (e.g., `div > a` works, but `div> a` may fail). Use spaces consistently.
+  - Pseudo‑classes: `:nth-child`, `:not`, `:has`, `:contains`, etc.
+  - Attribute operators: `~=`, `|=`.
+  - Combinators: `+` (adjacent sibling), `~` (general sibling).
+  - Selector specificity or `:is()` / `:where()`.
+- **Whitespace sensitivity** – Selectors should not contain extra spaces inside attribute brackets or around combinators (e.g., `div > a` works, but `div> a` may fail). Use spaces consistently.
 - **No XPath support**.
-- **Memory** – The entire DOM is kept in memory until the `HtmlDocument` is garbage collected. For huge documents, consider streaming parsers.
+- **Memory** – The entire DOM is kept in memory until the `HtmlDocument` is garbage collected. For huge documents, consider streaming parsers.
 
 <br>
 
@@ -220,7 +232,7 @@ _(Future versions may add `__len` and `__index` for `ipairs` support.)_
 
 ```lua
 local html = require("html")
-local doc = html.parse([[
+local doc  = html.parse([[
 <html>
 <body>
   <div id="content">
@@ -241,29 +253,35 @@ print("Found " .. links:count() .. " links")
 -- Extract each link's href and text
 for i = 1, links:count() do
   local link = links:eq(i)
-  print(link:attr("href"), link:text())
+  print( link:attr("href"), link:text())
 end
 
 -- Get the first heading text
 local heading = doc:find("h1"):first()
-print(heading:text())  -- "News"
+print( heading:text())  -- "News"
 
 -- Direct child selector
 local direct_children = doc:root():find("body > div")
-print(direct_children:count())  -- 1
+print( direct_children:count())  -- 1
 ```
 
+---
+
+<br>
 <br>
 
 
 ## Technical Notes
 
-- **Parsing** – Gumbo produces a read‑only tree. This module wraps it in lightweight userdata objects.
-- **Selector matching** – Implements a recursive descent matcher.
-  Results are automatically **deduplicated** to avoid duplicates caused by multiple matching paths.
-- **Performance** – For small to medium documents (up to a few MB) it is very fast. For huge pages, consider limiting selector complexity.
-- **Garbage collection** – The underlying `GumboOutput` is freed when the `HtmlDocument` is collected. Node and node list objects hold only references to the document and raw pointers to tree nodes.
+- **Parsing** – Gumbo produces a read‑only tree. This module wraps it in lightweight userdata objects.
+- **Selector matching** – Implements a recursive descent matcher.
+  Results are automatically **deduplicated** to avoid duplicates caused by multiple matching paths.
+- **Performance** – For small to medium documents (up to a few MB) it is very fast. For huge pages, consider limiting selector complexity.
+- **Garbage collection** – The underlying `GumboOutput` is freed when the `HtmlDocument` is collected. Node and node list objects hold only references to the document and raw pointers to tree nodes.
 
+---
+
+<br>
 <br>
 
 
@@ -277,7 +295,6 @@ Licensed under the **GPL v2.0 License**.
 > Copyright 2010 Google Inc.
 >
 > The Gumbo source code and its original license are available in the accompanying third-party license notices.
-
 
 ---
 

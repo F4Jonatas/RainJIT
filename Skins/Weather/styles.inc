@@ -1,3 +1,8 @@
+; RainJIT-Weather — shared meter styles.
+; @author    F4Jonatas
+; @copyright F4Jonatas
+; @license   GPL v2.0 License
+
 
 [icons]
 	imagePath  = #ROOTCONFIGPATH#Weather\images\WeatherIcons\
