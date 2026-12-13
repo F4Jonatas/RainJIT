@@ -38,6 +38,47 @@ Designed for **web scraping** and **DOM querying**, with [**CSS selector support
 - **Deduplicated results** – no duplicate nodes in query outputs.
 - **Zero modification** – the DOM is immutable, perfect for scraping.
 
+<br>
+<br>
+
+
+## :jigsaw: Quick Example
+
+```lua
+local html = require("html")
+local doc  = html.parse([[
+<html>
+<body>
+  <div id="content">
+    <h1>News</h1>
+    <ul class="items">
+      <li><a href="/a.html">First</a></li>
+      <li><a href="/b.html">Second</a></li>
+    </ul>
+  </div>
+</body>
+</html>
+]])
+
+-- Find all links inside the items list
+local links = doc:find("ul.items li a")
+print("Found " .. links:count() .. " links")
+
+-- Extract each link's href and text
+for i = 1, links:count() do
+  local link = links:eq(i)
+  print( link:attr("href"), link:text())
+end
+
+-- Get the first heading text
+local heading = doc:find("h1"):first()
+print( heading:text())  -- "News"
+
+-- Direct child selector
+local direct_children = doc:root():find("body > div")
+print( direct_children:count())  -- 1
+```
+
 ---
 
 <br>
@@ -225,46 +266,6 @@ Value of the first attribute `name` found in the list, or `nil`.
 - **No XPath support**.
 - **Memory** – The entire DOM is kept in memory until the `HtmlDocument` is garbage collected. For huge documents, consider streaming parsers.
 
-<br>
-
-
-## Example: Web Scraping
-
-```lua
-local html = require("html")
-local doc  = html.parse([[
-<html>
-<body>
-  <div id="content">
-    <h1>News</h1>
-    <ul class="items">
-      <li><a href="/a.html">First</a></li>
-      <li><a href="/b.html">Second</a></li>
-    </ul>
-  </div>
-</body>
-</html>
-]])
-
--- Find all links inside the items list
-local links = doc:find("ul.items li a")
-print("Found " .. links:count() .. " links")
-
--- Extract each link's href and text
-for i = 1, links:count() do
-  local link = links:eq(i)
-  print( link:attr("href"), link:text())
-end
-
--- Get the first heading text
-local heading = doc:find("h1"):first()
-print( heading:text())  -- "News"
-
--- Direct child selector
-local direct_children = doc:root():find("body > div")
-print( direct_children:count())  -- 1
-```
-
 ---
 
 <br>
@@ -273,7 +274,7 @@ print( direct_children:count())  -- 1
 
 ## Technical Notes
 
-- **Parsing** – Gumbo produces a read‑only tree. This module wraps it in lightweight userdata objects.
+- **Parsing** – **Gumbo** produces a read‑only tree. This module wraps it in lightweight userdata objects.
 - **Selector matching** – Implements a recursive descent matcher.
   Results are automatically **deduplicated** to avoid duplicates caused by multiple matching paths.
 - **Performance** – For small to medium documents (up to a few MB) it is very fast. For huge pages, consider limiting selector complexity.
@@ -294,7 +295,7 @@ Licensed under the **GPL v2.0 License**.
 >
 > Copyright 2010 Google Inc.
 >
-> The Gumbo source code and its original license are available in the accompanying third-party license notices.
+> The **Gumbo** source code and its original license are available in the accompanying third-party license notices.
 
 ---
 

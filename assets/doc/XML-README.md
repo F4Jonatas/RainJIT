@@ -598,9 +598,9 @@ local doc = xml.parse(str, {
 })
 ```
 
-| Option | Type | Default | Description |
-|---|---|---|---|
-| `cache` | `boolean` | `false` | Pre-compiles and caches XPath queries. Speeds up repeated queries on the same document. |
+| Option       | Type      | Default | Description                                                                                                         |
+| :--          | :--       | :--     | :--                                                                                                                 |
+| `cache`      | `boolean` | `false` | Pre-compiles and caches XPath queries. Speeds up repeated queries on the same document.                             |
 | `parse_full` | `boolean` | `false` | Enables pugixml's `parse_full` flag set, which preserves processing instructions, declarations, and doc-type nodes. |
 
 ---
@@ -722,12 +722,12 @@ print("total length:", #data.text)
 
 ### Common pitfalls
 
-| Symptom | Likely cause |
-|---|---|
-| `attribute("x")` returns `""` but the attribute exists in the file | The live feed differs from a cached/copied sample; verify with `attributes()` and print the raw text. |
-| `select_single` returns `nil` for an existing element | XPath prefix mismatch; use `local-name()` or verify the exact tag name with `node:name()`. |
-| All node methods return `""` or `nil` | The `Document` was garbage-collected; keep a reference to `doc` alive for as long as you use its nodes. |
-| `parse` returns `nil` with an offset error | The input has a BOM, is HTML (not XML), or is truncated; try `parse_html` for lenient parsing. |
+| Symptom                                                            | Likely cause                                                                                            |
+| :--                                                                | :--                                                                                                     |
+| `attribute("x")` returns `""` but the attribute exists in the file | The live feed differs from a cached/copied sample; verify with `attributes()` and print the raw text.   |
+| `select_single` returns `nil` for an existing element              | XPath prefix mismatch; use `local-name()` or verify the exact tag name with `node:name()`.              |
+| All node methods return `""` or `nil`                              | The `Document` was garbage-collected; keep a reference to `doc` alive for as long as you use its nodes. |
+| `parse` returns `nil` with an offset error                         | The input has a BOM, is HTML (not XML), or is truncated; try `parse_html` for lenient parsing.          |
 
 ---
 
@@ -895,12 +895,12 @@ end
 
 ## Dependencies
 
-| Dependency | Role |
-|---|---|
-| [pugixml](https://pugixml.org/) ≥ 1.13 | DOM parsing engine and XPath 1.0 evaluation |
-| LuaJIT / Lua 5.1 | Scripting runtime |
-| `utils/strings.hpp` | UTF-8 ↔ UTF-16 conversion for Rainmeter APIs |
-| `Includes/rain.hpp` | Rainmeter plugin interface |
+| Dependency                             | Role                                         |
+| :--                                    | :--                                          |
+| [pugixml](https://pugixml.org/) ≥ 1.13 | DOM parsing engine and XPath 1.0 evaluation  |
+| LuaJIT / Lua 5.1                       | Scripting runtime                            |
+| `utils/strings.hpp`                    | UTF-8 ↔ UTF-16 conversion for Rainmeter APIs |
+| `Includes/rain.hpp`                    | Rainmeter plugin interface                   |
 
 ---
 

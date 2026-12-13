@@ -266,14 +266,14 @@ local ws = server:connection(3)
 
 ## :large_orange_diamond: Status Methods
 
-| Method                | Returns                                                                                          |
-| :--                   | :--                                                                                              |
-| `server:host()`       | The configured listening address.                                                                |
-| `server:port()`       | The port actually in use, or `nil` until the server is listening.                                |
-| `server:url()`        | `"ws://127.0.0.1:8765"`, or `nil` until the server is listening.                                 |
-| `server:running()`    | `true` while the server is listening.                                                            |
-| `server:connections()`| Number of open connections.                                                                      |
-| `server:dropped()`    | Number of `message`/`ping`/`pong`/`drain` events discarded because Lua could not keep up.        |
+| Method                | Returns                                                                                   |
+| :--                   | :--                                                                                       |
+| `server:host()`       | The configured listening address.                                                         |
+| `server:port()`       | The port actually in use, or `nil` until the server is listening.                         |
+| `server:url()`        | `"ws://127.0.0.1:8765"`, or `nil` until the server is listening.                          |
+| `server:running()`    | `true` while the server is listening.                                                     |
+| `server:connections()`| Number of open connections.                                                               |
+| `server:dropped()`    | Number of `message`/`ping`/`pong`/`drain` events discarded because Lua could not keep up. |
 
 ---
 
@@ -319,13 +319,13 @@ It **returns immediately**: the TCP connect and the handshake run on the client 
 
 ## :large_orange_diamond: Client Object
 
-| Method                          | Description                                                                                                  |
-| :--                             | :--                                                                                                          |
-| `client:send(data [, binary])`  | Queues a message. Text by default, `true` for binary. Returns `true` if queued, `false` while the client is not open (connecting, reconnecting, closing or closed). |
+| Method                            | Description                                                                                                     |
+| :--                               | :--                                                                                                             |
+| `client:send(data [, binary])`    | Queues a message. Text by default, `true` for binary. Returns `true` if queued, `false` while the client is not open (connecting, reconnecting, closing or closed). |
 | `client:close([code [, reason]])` | Starts a clean close (same codes as [`ws:close()`](#method-wsclose)). Returns `true` if accepted. While the client is still connecting or waiting to reconnect, it gives up **silently**: no callback runs. A requested close is never followed by a reconnection. |
-| `client:on(event, callback)`    | Registers, replaces (or, with `nil`, removes) a callback. Event names are case‑insensitive. Returns the client. |
-| `client:isOpen()`               | `true` while the handshake is done and the connection is not closing.                                         |
-| `client:url()`                  | The URL given to `websocket.connect()`.                                                                       |
+| `client:on(event, callback)`      | Registers, replaces (or, with `nil`, removes) a callback. Event names are case‑insensitive. Returns the client. |
+| `client:isOpen()`                 | `true` while the handshake is done and the connection is not closing.                                           |
+| `client:url()`                    | The URL given to `websocket.connect()`.                                                                         |
 
 ```lua
 client:send("hello")
@@ -413,12 +413,12 @@ How it behaves:
 
 ### :diamond_shape_with_a_dot_inside: Other client options
 
-| Option            | Default   | Description                                                                                           |
-| :--               | :--:      | :--                                                                                                   |
-| `maxPayload`      | `1048576` | Largest message accepted from the server (bytes). A bigger one closes the connection with code `1009`. |
-| `maxBackpressure` | `1048576` | Maximum data waiting to be sent. Above it, new messages are dropped until `drain` fires. `0` = unlimited. |
+| Option            | Default   | Description                                                                                                     |
+| :--               | :--:      | :--                                                                                                             |
+| `maxPayload`      | `1048576` | Largest message accepted from the server (bytes). A bigger one closes the connection with code `1009`.          |
+| `maxBackpressure` | `1048576` | Maximum data waiting to be sent. Above it, new messages are dropped until `drain` fires. `0` = unlimited.       |
 | `idleTimeout`     | `0`       | Seconds of silence after which the connection is dropped (`0`–`960`). `0` (default) never drops a quiet server. |
-| `sendPings`       | `true`    | With `idleTimeout` set, ping a silent server at half of it, so a live but quiet server stays connected. |
+| `sendPings`       | `true`    | With `idleTimeout` set, ping a silent server at half of it, so a live but quiet server stays connected.         |
 
 `tls` is **not supported** (`nil, err`). `compression` is ignored, with a warning in the Rainmeter log.
 
@@ -429,16 +429,16 @@ How it behaves:
 
 Same rules as the server events: callbacks run on the Rainmeter thread, an error inside one is logged and does not stop the client, and `message`, `ping`, `pong`, `drain` and `reconnecting` are only delivered when a handler is registered. **Every callback receives the client object as its first argument.**
 
-| Event          | Callback signature                         | When                                                                                    |
-| :--            | :--                                        | :--                                                                                     |
-| `open`         | `function(client, protocol)`               | The handshake succeeded. `protocol` is the subprotocol chosen by the server, or `nil`.   |
-| `message`      | `function(client, data, isBinary)`         | A complete message arrived.                                                             |
-| `close`        | `function(client, code, reason)`           | An established connection ended (see the close codes under Events).                            |
-| `drain`        | `function(client)`                         | A slow connection that had messages dropped has caught up.                              |
-| `ping`         | `function(client, payload)`                | The server sent a ping (the pong is answered automatically).                            |
-| `pong`         | `function(client, payload)`                | The server answered a ping.                                                             |
-| `error`        | `function(client, message)`                | A connection attempt failed (see below), or the client thread failed.                   |
-| `reconnecting` | `function(client, attempt, delay)`         | A new attempt is scheduled: its number and the wait in milliseconds.                    |
+| Event          | Callback signature                 | When                                                                                   |
+| :--            | :--                                | :--                                                                                    |
+| `open`         | `function(client, protocol)`       | The handshake succeeded. `protocol` is the subprotocol chosen by the server, or `nil`. |
+| `message`      | `function(client, data, isBinary)` | A complete message arrived.                                                            |
+| `close`        | `function(client, code, reason)`   | An established connection ended (see the close codes under Events).                    |
+| `drain`        | `function(client)`                 | A slow connection that had messages dropped has caught up.                             |
+| `ping`         | `function(client, payload)`        | The server sent a ping (the pong is answered automatically).                           |
+| `pong`         | `function(client, payload)`        | The server answered a ping.                                                            |
+| `error`        | `function(client, message)`        | A connection attempt failed (see below), or the client thread failed.                  |
+| `reconnecting` | `function(client, attempt, delay)` | A new attempt is scheduled: its number and the wait in milliseconds.                   |
 
 Typical `error` messages: `Could not connect to host:port (error N)`, `Connecting to host:port timed out`, `The handshake timed out`, `The server rejected the connection: HTTP/1.1 401 Unauthorized`, `Could not resolve the host "…"`.
 
@@ -493,11 +493,11 @@ Accepted forms: an exact path (`"/ws"`), a prefix (`"/chat/*"`) or `"/*"`. Other
 
 The `auth` field accepts `table` and **is not required**. Without it, anyone who can reach the port can connect.
 
-| Field     | Type     | Description                                                                                  |
-| :--       | :--:     | :--                                                                                          |
-| `type`    | _string_ | **Required.** `"header"`, `"query"` or `"protocol"`.                                         |
+| Field     | Type     | Description                                                                                   |
+| :--       | :--:     | :--                                                                                           |
+| `type`    | _string_ | **Required.** `"header"`, `"query"` or `"protocol"`.                                          |
 | `name`    | _string_ | Header name or query parameter. **Required** for `header` and `query`, unused for `protocol`. |
-| `secret`  | _string_ | The accepted password.                                                                       |
+| `secret`  | _string_ | The accepted password.                                                                        |
 | `secrets` | _table_  | A list of accepted passwords. Use it with, or instead of, `secret`. At least one is required. |
 
 ```lua
@@ -506,11 +506,11 @@ auth = { type = "query",    name = "token",     secrets = { "client-a", "client-
 auth = { type = "protocol", secret = "my-password" }
 ```
 
-| `type`       | Where the client sends the password                | Browsers                                              |
-| :--          | :--                                                | :--                                                   |
-| `"header"`   | A custom request header (`X-App-Key: my-password`) | **Not possible**: the browser WebSocket API cannot set headers. Use it with Node, mobile apps, scripts, … |
-| `"query"`    | A URL parameter (`ws://host:8765/?token=my-password`) | Works. The URL may end up in logs — prefer short‑lived or revocable secrets. |
-| `"protocol"` | An entry of `Sec-WebSocket-Protocol` (`new WebSocket(url, ["my-password"])`) | Works.                         |
+| `type`       | Where the client sends the password                                          | Browsers                                                                                                  |
+| :--          | :--                                                                          | :--                                                                                                       |
+| `"header"`   | A custom request header (`X-App-Key: my-password`)                           | **Not possible**: the browser WebSocket API cannot set headers. Use it with Node, mobile apps, scripts, … |
+| `"query"`    | A URL parameter (`ws://host:8765/?token=my-password`)                        | Works. The URL may end up in logs — prefer short‑lived or revocable secrets.                              |
+| `"protocol"` | An entry of `Sec-WebSocket-Protocol` (`new WebSocket(url, ["my-password"])`) | Works.                                                                                                    |
 
 Details:
 - The check happens **before** the connection becomes a WebSocket. A wrong or missing credential gets `401 Unauthorized`.
@@ -569,10 +569,10 @@ Beyond the limit, new connections get `503 Service Unavailable`.
 
 ### :diamond_shape_with_a_dot_inside: Unsupported options
 
-| Option        | Behavior                                                                       |
-| :--           | :--                                                                            |
-| `tls`         | **Not supported** (ws only). `websocket.server()` returns `nil, err`.           |
-| `compression` | Not supported. `true` is ignored, with a warning in the Rainmeter log.          |
+| Option        | Behavior                                                               |
+| :--           | :--                                                                    |
+| `tls`         | **Not supported** (ws only). `websocket.server()` returns `nil, err`.  |
+| `compression` | Not supported. `true` is ignored, with a warning in the Rainmeter log. |
 
 ---
 
@@ -596,13 +596,13 @@ Callbacks can be passed in the options table or registered later with [`server:o
 
 **Close codes** reported by `close`:
 
-| Code   | Meaning                                                                   |
-| :--:   | :--                                                                       |
-| `1000` | Normal close, or the code sent by the client / chosen with `ws:close()`.  |
-| `1001` | The server was stopped.                                                   |
-| `1005` | The client closed without a code.                                         |
+| Code   | Meaning                                                                      |
+| :--:   | :--                                                                          |
+| `1000` | Normal close, or the code sent by the client / chosen with `ws:close()`.     |
+| `1001` | The server was stopped.                                                      |
+| `1005` | The client closed without a code.                                            |
 | `1006` | Abnormal: the connection dropped, timed out or failed without a close frame. |
-| other  | Whatever the client sent (`1002`, `1007`, `1009`, `3000`–`4999`, …).      |
+| other  | Whatever the client sent (`1002`, `1007`, `1009`, `3000`–`4999`, …).         |
 
 > [!NOTE]
 > `message`, `ping`, `pong` and `drain` are only delivered when a handler is registered for them.
@@ -727,20 +727,20 @@ A client that does not finish the handshake within 10 seconds is dropped.
 
 **Frames — the server closes the connection when the client:**
 
-| Code   | Violation                                                                     |
-| :--:   | :--                                                                           |
+| Code   | Violation                                                                                                                             |
+| :--:   | :--                                                                                                                                   |
 | `1002` | Sends an unmasked frame, uses RSV bits or reserved opcodes, breaks fragmentation rules, or sends an invalid control frame/close code. |
-| `1007` | Sends text that is not valid UTF‑8.                                           |
-| `1009` | Sends a message bigger than `maxPayload`.                                     |
+| `1007` | Sends text that is not valid UTF‑8.                                                                                                   |
+| `1009` | Sends a message bigger than `maxPayload`.                                                                                             |
 
 **Client side:**
 
-| Rule                                                                                                   |
-| :--                                                                                                    |
-| The handshake must answer `101`, with a valid `Sec-WebSocket-Accept`; any other status is reported as `The server rejected the connection: <status line>`. |
-| The server must not select an extension (none is offered) or a subprotocol that was not offered.        |
+| Rule                                                                                                                                                                         |
+| :--                                                                                                                                                                          |
+| The handshake must answer `101`, with a valid `Sec-WebSocket-Accept`; any other status is reported as `The server rejected the connection: <status line>`.                   |
+| The server must not select an extension (none is offered) or a subprotocol that was not offered.                                                                             |
 | Frames sent by the client are **masked**, as the protocol requires; frames received from the server must **not** be masked (otherwise the connection is closed with `1002`). |
-| The close codes `1002`, `1007` and `1009` apply to what the server sends, just as they do for clients of a server. |
+| The close codes `1002`, `1007` and `1009` apply to what the server sends, just as they do for clients of a server.                                                           |
 
 ---
 
@@ -831,7 +831,7 @@ Retries follow the fixed backoff sequence, the same for every client.
 <br>
 
 
-## License
+## :scroll: License
 
 Licensed under the **GPL v2.0 License**.
 

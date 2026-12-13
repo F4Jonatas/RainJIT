@@ -19,6 +19,8 @@
 	],
 
 	"settings": {
+		"chat.disableAIFeatures": false,
+
 		/*
 		 * Sidebar Config
 		 */

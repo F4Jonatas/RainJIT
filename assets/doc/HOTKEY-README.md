@@ -763,7 +763,7 @@ If needed, implement it in Lua.
 <br>
 
 
-## License
+## :scroll: License
 
 Licensed under the **GPL v2.0 License**.
 

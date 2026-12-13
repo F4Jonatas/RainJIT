@@ -188,7 +188,9 @@ The global `rain` object provides access to **Rainmeter** functionality from Lua
 | :--         | :--:       | :--                              |
 | `rain.hwnd` | _userdata_ | Window handle of the Skin        |
 | `rain.name` | _string_   | Name of the Measure              |
-| `rain.args` | table      | Arguments from the Params option |
+| `rain.args` | _table_    | Arguments from the Params option |
+
+<br>
 
 #### Option Params
 
@@ -198,8 +200,8 @@ Passes arguments to the script through the rain.args table. It allows the same s
 
 | Rule           | Description                                                               |
 | :--            | :--                                                                       |
-| Separator      | Entries are separated by `|`                                              |
-| Escape         | Use `|` to write a literal `|` inside a value                             |
+| Separator      | Entries are separated by `\|`                                             |
+| Escape         | Use `\|` to write a literal `\|` inside a value                           |
 | Flag           | An entry without `=` becomes `true` (`debug` → `rain.args.debug == true`) |
 | Whitespace     | Keys and values are trimmed                                               |
 | Quotes         | `"value"` keeps the content as a `string` (no type conversion)            |

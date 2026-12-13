@@ -156,19 +156,121 @@ The options table can be passed to any fetch function (`fetch.get`, `fetch.post`
 
 ### :diamond_shape_with_a_dot_inside: Property `method`
 
-The HTTP method to use **for** `fetch.async`. [**You can specify any allowed method**](#globe_with_meridians-http-method-semantics).<br>
+The HTTP method used by `fetch.async`. [**Any supported method can be specified**](#globe_with_meridians-http-method-semantics).<br>
+
 Values: (`"GET"`|`"POST"`|`"PUT"`|`"PATCH"`|`"DELETE"`|`"HEAD"`|`"OPTIONS"`)<br>
 Default: `"GET"`.
 
 > [!NOTE]
-> `method` is only read by `fetch.async`. The synchronous helpers (`fetch.get`, `fetch.post`, ...) always use the method in their own name.
+> The `method` field is only read by `fetch.async`. [**Synchronous helper functions**](#large_orange_diamond-api-fetch---sync), such as `fetch.get` and `fetch.post`, always use the method indicated in their own names.
+
+<br>
+
+
+### :diamond_shape_with_a_dot_inside: Property `headers`
+
+A key-value table of [**HTTP headers**](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers) to include in the request. Header names are case‑insensitive per the HTTP specification, but they are sent as provided. Header names are also matched case‑insensitively when the module decides whether to add its own defaults (`User-Agent`, `Accept`, `Accept-Encoding`).
+
+> [!NOTE]
+> **Default headers (WinHTTP):** unless you provide your own, the request is sent with `User-Agent: RainJIT/1.0`, `Accept: */*` and `Accept-Encoding: identity`.
+
+```lua
+-- Example
+local myHeaders = {
+  ["User-Agent"] = "MyApp/1.0",
+  ["X-Custom"] = "value"
+}
+
+fetch( 'https://...', { headers = myHeaders })
+```
+
+<br>
+
+
+### :diamond_shape_with_a_dot_inside: Property `body`
+
+Request body data. Can be a plain text string or binary data (e.g., file contents).<br>
+Used only with methods that support a body (`POST`, `PUT`, `PATCH`). Ignored by the `wininet` driver.
+
+> [!NOTE]
+> The `body` field, when provided, is sent as-is. For textual data, ensure that the appropriate encoding (e.g., UTF-8) is used; binary data (such as that obtained from reading files) is handled transparently.
+
+<br>
+
+
+### :diamond_shape_with_a_dot_inside: Property `timeout`
+
+Overall request timeout in milliseconds.<br>
+If a phase‑specific timeout is not set, this value is used as a fallback for that phase, and it is also used as the total deadline of the request. The minimum effective value is 1000 ms.<br>
+
+Default: `30000`
+
+> [!IMPORTANT]
+> All timeout values are in milliseconds. A phase‑specific timeout that is zero or omitted falls back to `timeout`. If the resulting phase value is below 1000 ms, a built‑in default is used instead and a warning is written to the [**Rainmeter Log**](https://docs.rainmeter.net/manual/user-interface/about/#LogTab)<br><p>
+> WinHTTP only:
+>   - DNS 5 s
+>   - connect 10 s
+>   - send 30 s
+>   - receive 60 s
+><br>
+>
+> This configuration also imposes an overall time limit, measured from the start of the request until the response headers arrive. This encompasses DNS lookup, connection establishment, TLS negotiation, sending the request, and waiting for the response. If the limit is reached, the blocking call is interrupted, and the request is terminated with a status of `-1` and the error message `error = "Total operation timeout exceeded"`.<br>
+> This limit does not apply to reading the response body; therefore, a download will not be interrupted simply because it takes a long time. Instead, a separate receive timeout applies to each individual read operation.
+
+```lua
+--- Custom Timeout Configuration
+-- Fine-tuned timeouts for a slow API
+
+local response = fetch.get("https://slow-api.example.com/data", {
+  dnsTimeout = 3000,        -- 3s for DNS
+  connectTimeout = 5000,    -- 5s for connection
+  sendTimeout = 10000,      -- 10s to send request
+  receiveTimeout = 30000,   -- 30s to receive response
+  timeout = 45000           -- Overall 45s limit
+})
+```
+
+<br>
+
+
+### :diamond_shape_with_a_dot_inside: Property `dnsTimeout`
+
+Timeout for DNS resolution in milliseconds.<br>
+If zero or omitted, falls back to the value of timeout.
+
+Default: `0` — _uses `timeout`_
+
+<br>
+
+
+### :diamond_shape_with_a_dot_inside: Property `connectTimeout`
+
+Timeout for establishing the TCP connection (and the TLS handshake for HTTPS) in milliseconds. Falls back to `timeout` if zero.
+
+Default: `0` — _uses `timeout`_
+
+<br>
+
+
+### :diamond_shape_with_a_dot_inside: Property `sendTimeout`
+
+Timeout for sending the request data in milliseconds. Falls back to `timeout` if zero.
+
+Default: `0` — _uses `timeout`_
+
+<br>
+
+
+### :diamond_shape_with_a_dot_inside: Property `receiveTimeout`
+
+Timeout for receiving the response data in milliseconds. Falls back to `timeout` if zero.
+
+Default: `0` — _uses `timeout`_
+
+<br>
 
 
 > [!NOTE]
-> All timeout values are in milliseconds. A phase‑specific timeout that is zero or omitted falls back to `timeout`. If the resulting phase value is below 1000 ms, a built‑in default is used instead (WinHTTP only): DNS 5 s, connect 10 s, send 30 s, receive 60 s.<br><br>
-> `timeout` itself is clamped to a minimum of 1000 ms (`timeout = 0` becomes 1000 ms, and a warning is written to the [**Rainmeter Log**](https://docs.rainmeter.net/manual/user-interface/about/#LogTab)). It also acts as a **total deadline** from the start of the request until the response headers arrive (DNS, connect, TLS, send and waiting for the response). When it expires, the blocked call is interrupted immediately and the request ends with status `-1` and `error = "Total operation timeout exceeded"`. Reading the body is **not** limited by it — large downloads are never cut off for taking long; there the receive timeout applies to every individual read.<br><br>
-> The `body` field, when provided, is sent as‑is. For textual data, ensure proper encoding (e.g., UTF‑8) is used; binary data (e.g., from file reads) is handled transparently.<br><br>
-> **Default headers (WinHTTP):** unless you provide your own, the request is sent with `User-Agent: RainJIT/1.0`, `Accept: */*` and `Accept-Encoding: identity`. Header names are compared case‑insensitively, so `user-agent` replaces the default `User-Agent` instead of being sent twice.<br><br>
 > **URL handling (WinHTTP):** a URL without a scheme is treated as `http://`, and `//host/path` becomes `http://host/path`. Credentials in the URL (`https://user:pass@host/`) are sent as **Basic** authentication. An invalid URL returns status `-3`.<br><br>
 > **Redirects (WinHTTP):** with `followRedirects = true` redirects are followed, but a secure (`https`) request is never silently downgraded to `http`.<br><br>
 > **Proxy (WinHTTP):** the proxy configured for the current Windows user (including PAC scripts and auto‑detection) is used; older systems fall back to the machine‑wide WinHTTP proxy.<br><br>
@@ -185,119 +287,6 @@ Default: `"GET"`.
     </td>
   </tr>
 
-  <tr>
-    <td align="center" nowrap="nowrap">
-      <h5><code>headers</code></h5>
-    </td>
-    <td rowspan="2">
-      <p>A key–value table of HTTP headers to include in the request. Header names are case‑insensitive per the HTTP specification, but they are sent as provided. Header names are also matched case‑insensitively when the module decides whether to add its own defaults (<code>User-Agent</code>, <code>Accept</code>, <code>Accept-Encoding</code>).</p>
-    </td>
-  </tr>
-  <tr>
-    <td nowrap="nowrap">
-      <b>Type:</b> <code>table</code>
-      <br>
-      <b>Default:</b> <code>{}</code>
-      <br>
-      <b>Example:</b> <pre>{ ["User-Agent"] = "MyApp/1.0", ["X-Custom"] = "value" }</pre>
-    </td>
-  </tr>
-
-  <tr>
-    <td align="center" nowrap="nowrap">
-      <h5><code>body</code></h5>
-    </td>
-    <td rowspan="2">
-      <p>Request body data. Can be a plain text string or binary data (e.g., file contents).<br>Used only with methods that support a body (<code>POST</code>, <code>PUT</code>, <code>PATCH</code>). Ignored by the <code>wininet</code> driver.</p>
-    </td>
-  </tr>
-  <tr>
-    <td nowrap="nowrap">
-      <b>Type:</b> <code>string</code>
-      <br>
-      <b>Default:</b> <code>nil</code>
-    </td>
-  </tr>
-
-  <tr>
-    <td align="center" nowrap="nowrap">
-      <h5><code>timeout</code></h5>
-    </td>
-    <td rowspan="2">
-      <p>Overall request timeout in milliseconds. If a phase‑specific timeout (see below) is not set, this value is used as a fallback for that phase, and it is also used as the total deadline of the request. The minimum effective value is 1000 ms.</p>
-    </td>
-  </tr>
-  <tr>
-    <td nowrap="nowrap">
-      <b>Type:</b> <code>integer</code>
-      <br>
-      <b>Default:</b> <code>30000</code>
-    </td>
-  </tr>
-
-  <tr>
-    <td align="center" nowrap="nowrap">
-      <h5><code>dnsTimeout</code></h5>
-    </td>
-    <td rowspan="2">
-      <p>Timeout for DNS resolution in milliseconds.<br>If zero or omitted, falls back to the value of timeout.</p>
-    </td>
-  </tr>
-  <tr>
-    <td nowrap="nowrap">
-      <b>Type:</b> <code>integer</code>
-      <br>
-      <b>Default:</b> <code>0</code> (uses <code>timeout</code>)
-    </td>
-  </tr>
-
-  <tr>
-    <td align="center" nowrap="nowrap">
-      <h5><code>connectTimeout</code></h5>
-    </td>
-    <td rowspan="2">
-      <p>Timeout for establishing the TCP connection (and the TLS handshake for HTTPS) in milliseconds. Falls back to <code>timeout</code> if zero.</p>
-    </td>
-  </tr>
-  <tr>
-    <td nowrap="nowrap">
-      <b>Type:</b> <code>integer</code>
-      <br>
-      <b>Default:</b> <code>0</code> (uses <code>timeout</code>)
-    </td>
-  </tr>
-
-  <tr>
-    <td align="center" nowrap="nowrap">
-      <h5><code>sendTimeout</code></h5>
-    </td>
-    <td rowspan="2">
-      <p>Timeout for sending the request data in milliseconds. Falls back to <code>timeout</code> if zero.</p>
-    </td>
-  </tr>
-  <tr>
-    <td nowrap="nowrap">
-      <b>Type:</b> <code>integer</code>
-      <br>
-      <b>Default:</b> <code>0</code>(uses <code>timeout</code>)
-    </td>
-  </tr>
-
-  <tr>
-    <td align="center" nowrap="nowrap">
-      <h5><code>receiveTimeout</code></h5>
-    </td>
-    <td rowspan="2">
-      <p>Timeout for receiving the response data in milliseconds. Falls back to <code>timeout</code> if zero.</p>
-    </td>
-  </tr>
-  <tr>
-    <td nowrap="nowrap">
-      <b>Type:</b> <code>integer</code>
-      <br>
-      <b>Default:</b> <code>0</code> (uses <code>timeout</code>)
-    </td>
-  </tr>
 
   <tr>
     <td align="center" nowrap="nowrap">
@@ -832,23 +821,6 @@ for name, url in pairs(urls) do
     end
   end)
 end
-```
-
-<br>
-
-
-### 2. Custom Timeout Configuration
-
-```lua
--- Fine-tuned timeouts for a slow API
-
-local response = fetch.get("https://slow-api.example.com/data", {
-  dnsTimeout = 3000,        -- 3s for DNS
-  connectTimeout = 5000,    -- 5s for connection
-  sendTimeout = 10000,      -- 10s to send request
-  receiveTimeout = 30000,   -- 30s to receive response
-  timeout = 45000           -- Overall 45s limit
-})
 ```
 
 <br>

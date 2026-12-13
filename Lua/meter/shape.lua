@@ -669,12 +669,12 @@ function M:strokewidth( width )
 
 	if value then
 		self.content = self.content:lower():gsub( '%s*strokewidth%s*(%d+)%s*',
-			'StrokeWidth '.. width )
+			'strokeWidth '.. width )
 
 	else
 		self.content = self.content ..
 		( self.content:find( '|$' ) and '' or '|' ) ..
-		'StrokeWidth '.. width
+		'strokeWidth '.. width
 
 	end
 

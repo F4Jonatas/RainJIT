@@ -18,6 +18,7 @@
 #include <array>
 #include <string>
 #include <string_view>
+#include <regex>
 
 
 #include "strings.hpp"
@@ -165,16 +166,41 @@ namespace util {
 	 * The detection algorithm:
 	 *
 	 * 1. Trims leading and trailing whitespace characters.
-	 * 2. Returns **true** if the trimmed string is enclosed in parentheses:
-	 *    `( ... )`.
-	 * 3. Otherwise checks if the string contains any Rainmeter math operators:
-	 *    `+ - * / % ^`.
+	 *
+	 * 2. **Hard reject — any occurrence of `:`**:
+	 *    Rainmeter's formula grammar never uses `:`. This single check
+	 *    rules out the most common false positives:
+	 *    - URLs          (e.g. `https://9to5mac.com/feed/`)
+	 *    - Full timestamps (e.g. `2024-01-15:12:30:45.123`)
+	 *    - Windows paths  (e.g. `C:\Users\...`)
+	 *
+	 * 3. **Date pattern reject — `Y-M-D`**:
+	 *    If, after optionally stripping one layer of surrounding
+	 *    parentheses, the content matches `YYYY-M-D` (year 4 digits,
+	 *    month/day 1–2 digits), it is treated as a literal date and
+	 *    **not** as a formula. This covers `2024-1-5`, `2024-01-15`,
+	 *    and `(2024-01-15)` alike. Dates that include a time component
+	 *    (`Y-M-D:H:M:S.Ms`) are already handled by step 2.
+	 *
+	 * 4. Returns **true** if the trimmed string is enclosed in parentheses:
+	 *    `( ... )` (Rainmeter golden rule).
+	 *
+	 * 5. Otherwise checks if the string contains any Rainmeter math operators:
+	 *    `+ - * / % ^`, requiring a plausible operand on at least one side.
+	 *    A `/` adjacent to another `/` is ignored, since `//` is not a
+	 *    valid division in a Rainmeter formula.
 	 *
 	 * This heuristic covers the majority of Rainmeter formula patterns such as:
 	 *
 	 * - `(2+3)`
 	 * - `(#Var# * 5)`
 	 * - `10 + 20`
+	 *
+	 * while rejecting common literal patterns such as:
+	 *
+	 * - `https://9to5mac.com/feed/`     (contains `:`)
+	 * - `2024-01-15:12:30:45.123`       (contains `:`)
+	 * - `2024-01-15` / `(2024-01-15)`   (date pattern)
 	 *
 	 * The function does **not guarantee** that the expression is a valid
 	 * Rainmeter formula; it only detects patterns commonly used for formulas.
@@ -190,9 +216,17 @@ namespace util {
 	 * helps decide whether the expression should be evaluated by the
 	 * Rainmeter formula engine.
 	 *
+	 * @note
+	 * This implementation requires `#include <regex>` for the date-pattern
+	 * check.
+	 *
 	 * @warning
-	 * This function uses heuristics and may produce false positives in rare
-	 * cases where a literal string contains math operators.
+	 * This function uses heuristics and may still produce false positives
+	 * in rare cases where a literal string resembles a formula, or false
+	 * negatives when a legitimate formula happens to look like a date
+	 * (e.g. `2024-1-1` is treated as a literal, not as `2024 - 1 - 1`).
+	 * It is strongly recommended to treat a failure in the formula engine
+	 * as "not a formula" and keep the original string as a fallback.
 	 *
 	 * @example
 	 * @code{.cpp}
@@ -213,27 +247,62 @@ namespace util {
 
 		size_t end = v.find_last_not_of( ws );
 
-		// Case 1: String is enclosed in parentheses (Rainmeter golden rule)
+		// Case 0: Hard reject — strings containing ':' are never Rainmeter
+		// formulas. This single check rules out URLs ("https://..."),
+		// full timestamps ("Y-M-D:H:M:S.Ms"), and Windows paths ("C:\...").
+		if ( v.find( L':', start ) != std::wstring::npos )
+			return false;
+
+		// Case 1: Date pattern reject — "Y-M-D" (year 4 digits, month/day
+		// 1–2 digits). Surrounding parentheses, if any, are stripped first
+		// so that "(2024-01-15)" is also preserved as a literal.
+		{
+			std::wstring core = v.substr( start, end - start + 1 );
+
+			if ( core.size() >= 3 && core.front() == L'(' && core.back() == L')' ) {
+				core = core.substr( 1, core.size() - 2 );
+
+				size_t cs = core.find_first_not_of( ws );
+				size_t ce = core.find_last_not_of( ws );
+				core = ( cs == std::wstring::npos )
+						? std::wstring()
+						: core.substr( cs, ce - cs + 1 );
+			}
+
+			static const std::wregex datePattern( L"\\d{4}-\\d{1,2}-\\d{1,2}" );
+			if ( std::regex_match( core, datePattern ) )
+				return false;
+		}
+
+		// Case 2: String is enclosed in parentheses (Rainmeter golden rule).
 		if ( end - start + 1 >= 3 && v[start] == L'(' && v[end] == L')' )
 			return true;
 
+		// Case 3: String is not enclosed in parentheses. Check operators more
+		// carefully, in a mathematical context.
+		auto isDigit = []( wchar_t c ) { return c >= L'0' && c <= L'9'; };
 
-		// Case 2: String is not enclosed in parentheses. Check operators more carefully
 		size_t opPos = v.find_first_of( L"+-*/%^", start );
-		while ( opPos != std::wstring::npos ) {
-			// Check the characteristic prior to the operator
-			wchar_t prevChar = ( opPos > start ) ? v[opPos - 1] : L'\0';
-			bool validPrev = ( prevChar == L' ' ) || isdigit( prevChar ) || prevChar == L')' || prevChar == L'#';
+		while ( opPos != std::wstring::npos && opPos <= end ) {
+			const wchar_t prevChar = ( opPos > start ) ? v[opPos - 1] : L'\0';
+			const wchar_t nextChar = ( opPos + 1 <= end ) ? v[opPos + 1] : L'\0';
 
-			// Check the next character after the operator
-			wchar_t nextChar = ( opPos + 1 <= end ) ? v[opPos + 1] : L'\0';
-			bool validNext = ( nextChar == L' ' ) || isdigit( nextChar ) || nextChar == L'(' || nextChar == L'#';
+			// "//" is not a valid division in a Rainmeter formula.
+			const bool doubleSlash = ( prevChar == L'/' ) || ( nextChar == L'/' );
 
-			// If the operator appears to be in a mathematical context, it returns true
-			if ( validPrev || validNext )
-				return true;
+			if ( !doubleSlash ) {
+				const bool validPrev =
+					( prevChar == L' ' ) || isDigit( prevChar ) ||
+					prevChar == L')' || prevChar == L'#';
 
-			// Looking for the next one
+				const bool validNext =
+					( nextChar == L' ' ) || isDigit( nextChar ) ||
+					nextChar == L'(' || nextChar == L'#';
+
+				if ( validPrev || validNext )
+					return true;
+			}
+
 			opPos = v.find_first_of( L"+-*/%^", opPos + 1 );
 		}
 
