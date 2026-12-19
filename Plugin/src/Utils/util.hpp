@@ -185,10 +185,24 @@ namespace util {
 	 * 4. Returns **true** if the trimmed string is enclosed in parentheses:
 	 *    `( ... )` (Rainmeter golden rule).
 	 *
-	 * 5. Otherwise checks if the string contains any Rainmeter math operators:
-	 *    `+ - * / % ^`, requiring a plausible operand on at least one side.
-	 *    A `/` adjacent to another `/` is ignored, since `//` is not a
-	 *    valid division in a Rainmeter formula.
+	 * 5. Otherwise builds a whitespace-free copy of the trimmed string and
+	 *    checks it for Rainmeter math operators: `+ - * / % ^`. A `/`
+	 *    adjacent to another `/` is ignored, since `//` is not a valid
+	 *    division in a Rainmeter formula. **Both** sides of an operator
+	 *    must be plausible operands: the left side must end with a digit,
+	 *    `)`, `#`, or `]`; the right side must start with a digit, `(`,
+	 *    `#`, `[`, or a unary sign followed by a digit. This bidirectional
+	 *    check is what rejects identifiers such as `Jade +18%`, where the
+	 *    old one-sided check accepted the `+` (digit on the right) and the
+	 *    `%` (digit on the left). `%` is only treated as a modulo operator
+	 *    when both sides are present; a trailing `%` (e.g. `18%`) is a
+	 *    percent suffix, not a formula operator.
+	 *
+	 * 6. The whitespace-free copy is internal only. The original string is
+	 *    never modified, so the caller can still evaluate it as-is when
+	 *    the function returns `true`. Whitespace inside `[Section Name]`
+	 *    references or quoted strings is preserved in the original and
+	 *    only removed in the temporary copy used for validation.
 	 *
 	 * This heuristic covers the majority of Rainmeter formula patterns such as:
 	 *
@@ -201,6 +215,8 @@ namespace util {
 	 * - `https://9to5mac.com/feed/`     (contains `:`)
 	 * - `2024-01-15:12:30:45.123`       (contains `:`)
 	 * - `2024-01-15` / `(2024-01-15)`   (date pattern)
+	 * - `Jade +18%`                     (identifier, not an operand)
+	 * - `100%`                          (`%` without a right operand)
 	 *
 	 * The function does **not guarantee** that the expression is a valid
 	 * Rainmeter formula; it only detects patterns commonly used for formulas.
@@ -219,6 +235,16 @@ namespace util {
 	 * @note
 	 * This implementation requires `#include <regex>` for the date-pattern
 	 * check.
+	 *
+	 * @note
+	 * The operator check is performed on a whitespace-free copy of the
+	 * trimmed input. The original string is never modified, so callers
+	 * that evaluate formulas can pass `v` unchanged. Note that quoted
+	 * strings (e.g. `"a b"` in IfCondition) and section names containing
+	 * spaces (`[My Measure]`) are only preserved in the original; the
+	 * validation copy strips their spaces, which is acceptable for
+	 * detection but means such literals should not be treated as formulas
+	 * solely on the strength of this function's return value.
 	 *
 	 * @warning
 	 * This function uses heuristics and may still produce false positives
@@ -278,32 +304,71 @@ namespace util {
 		if ( end - start + 1 >= 3 && v[start] == L'(' && v[end] == L')' )
 			return true;
 
-		// Case 3: String is not enclosed in parentheses. Check operators more
-		// carefully, in a mathematical context.
+		// Case 3: String is not enclosed in parentheses. Validation is
+		// performed on a whitespace-free copy so that spaces cannot act
+		// as false "operand" evidence around operators. The original `v`
+		// is left untouched for the caller.
+		std::wstring normalized;
+		normalized.reserve( end - start + 1 );
+		for ( size_t i = start; i <= end; ++i ) {
+			const wchar_t c = v[i];
+			if ( c != L' ' && c != L'\t' && c != L'\n' &&
+			     c != L'\r' && c != L'\f' && c != L'\v' ) {
+				normalized.push_back( c );
+			}
+		}
+
 		auto isDigit = []( wchar_t c ) { return c >= L'0' && c <= L'9'; };
 
-		size_t opPos = v.find_first_of( L"+-*/%^", start );
-		while ( opPos != std::wstring::npos && opPos <= end ) {
-			const wchar_t prevChar = ( opPos > start ) ? v[opPos - 1] : L'\0';
-			const wchar_t nextChar = ( opPos + 1 <= end ) ? v[opPos + 1] : L'\0';
+		// Valid end of a token to the left of an operator: digit, ')',
+		// '#', or ']'. Letters are deliberately excluded: they cannot be
+		// told apart from plain identifiers like "Jade" without a full
+		// tokenizer.
+		auto isValidLeftOperandEnd = [&]( wchar_t c ) {
+			return isDigit( c ) || c == L')' || c == L'#' || c == L']';
+		};
+
+		// Valid start of a token to the right of an operator: digit,
+		// '(', '#', '[', or a unary sign followed by a digit.
+		auto isValidRightOperandStart = [&]( size_t pos ) {
+			if ( pos >= normalized.size() )
+				return false;
+			const wchar_t c = normalized[pos];
+			if ( isDigit( c ) || c == L'(' || c == L'#' || c == L'[' )
+				return true;
+			if ( ( c == L'-' || c == L'+' ) && pos + 1 < normalized.size() &&
+			     isDigit( normalized[pos + 1] ) ) {
+				return true;
+			}
+			return false;
+		};
+
+		size_t opPos = normalized.find_first_of( L"+-*/%^" );
+		while ( opPos != std::wstring::npos ) {
+			const wchar_t prevChar = ( opPos > 0 ) ? normalized[opPos - 1] : L'\0';
+			const wchar_t nextChar = ( opPos + 1 < normalized.size() )
+			                         ? normalized[opPos + 1] : L'\0';
 
 			// "//" is not a valid division in a Rainmeter formula.
 			const bool doubleSlash = ( prevChar == L'/' ) || ( nextChar == L'/' );
 
 			if ( !doubleSlash ) {
-				const bool validPrev =
-					( prevChar == L' ' ) || isDigit( prevChar ) ||
-					prevChar == L')' || prevChar == L'#';
+				const bool leftOk = isValidLeftOperandEnd( prevChar );
+				const bool rightOk = isValidRightOperandStart( opPos + 1 );
 
-				const bool validNext =
-					( nextChar == L' ' ) || isDigit( nextChar ) ||
-					nextChar == L'(' || nextChar == L'#';
-
-				if ( validPrev || validNext )
+				// Both sides must be plausible operands. The old OR
+				// logic accepted "Jade +18%" because the digit on the
+				// right satisfied the check even though the left side
+				// was a plain identifier.
+				//
+				// For '%', both sides are also required: a trailing '%'
+				// such as "18%" is a percent suffix, not a modulo
+				// operator.
+				if ( leftOk && rightOk )
 					return true;
 			}
 
-			opPos = v.find_first_of( L"+-*/%^", opPos + 1 );
+			opPos = normalized.find_first_of( L"+-*/%^", opPos + 1 );
 		}
 
 		return false;

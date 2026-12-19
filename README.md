@@ -106,7 +106,7 @@ This plugin acts as a seamless bridge between the **Rainmeter** Skins and the po
 ## :dart: Motivation
 
 Initially, my intention was to try to create a plugin to run C scripts without needing to compile them, and the [**TinyCC**](https://bellard.org/tcc/) offers this functionality.<br>
-I found myself needing simple Windows features, such as a [**MessageBox**](https://learn.microsoft.com/pt-br/windows/win32/api/winuser/nf-winuser-messagebox). However, this approach diverges from typical **Rainmeter** [**community**](https://forum.rainmeter.net/) practices and I opted to use [**LuaJIT**](https://luajit.org/) which also allows execution of C code without compilation and has slightly better performance than traditional Lua.
+I found myself needing simple Windows features, such as a [**MessageBox**](https://learn.microsoft.com/pt-br/windows/win32/api/winuser/nf-winuser-messagebox). However, this approach diverges from typical [**Rainmeter community**](https://forum.rainmeter.net/) practices and I opted to use [**LuaJIT**](https://luajit.org/) which also allows execution of C code without compilation and has slightly better performance than traditional Lua.
 
 
 <br>

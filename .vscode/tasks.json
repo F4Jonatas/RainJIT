@@ -89,6 +89,24 @@
 			"group": {
 				"kind": "test"
 			}
+		},
+		{
+			"label": "Show Rainmeter Crashes",
+			"type": "shell",
+			"command": "powershell",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy", "Bypass",
+				"-File", "${workspaceFolder}/.vscode/scripts/show-crashes.ps1",
+				"-ProcessName", "Rainmeter.exe"
+			],
+			"group": "build",
+			"presentation": {
+				"reveal": "always",
+				"panel": "dedicated",
+				"clear": true
+			},
+			"problemMatcher": []
 		}
 	],
 	"inputs": [
