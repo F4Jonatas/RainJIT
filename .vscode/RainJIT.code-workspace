@@ -15,7 +15,7 @@
 		{
 			"name": "Lua",
 			"path": "../Lua"
-		}
+		},
 	],
 
 	"settings": {
@@ -76,6 +76,7 @@
 		"material-icon-theme.files.associations": {
 			"*.vcxproj.user": "visualstudio",
 			"tasks.json": "vscode",
+			"settings.json": "vscode",
 			"extensions.json": "vscode",
 			"*.filters": "visualstudio",
 			"packages.config": "nuget",
@@ -125,7 +126,7 @@
 				"color": "brown-500",
 				"lightColor": "brown-500",
 				"folderNames": ["Skins"],
-				"rootFolderNames": ["SKINs"]
+				"rootFolderNames": ["Skins"]
 			},
 			{
 				"name": "obsidian-folder",

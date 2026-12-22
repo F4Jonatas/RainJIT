@@ -16,27 +16,32 @@
 namespace luaWrapper {
 
 	/**
-	 * @brief Console and basic utilities Lua script.
-	 *
-	 * Overrides global Lua `print` function to redirect output
-	 * to Rainmeter log using `!Log` bang.
-	 *
-	 * @details
-	 * The overridden print function:
-	 * - Converts all arguments to strings
-	 * - Joins them with tab characters
-	 * - Sends to Rainmeter log at Debug level
-	 *
-	 * @example
-	 * @code{.lua}
-	 * print("Hello", "RainJIT", 123, {x = 1})
-	 * -- Output in Rainmeter log (Debug level):
-	 * -- Hello RainJIT 123 table: 0x...
-	 * @endcode
-	 *
-	 * @note The original Lua print function is replaced.
-	 */
-	static const char *main = R"lua(
+	* @brief Console and basic utilities Lua script.
+	*
+	* Overrides global Lua `print` function to redirect output
+	* to Rainmeter log using `!Log` bang.
+	*
+	* @details
+	* The overridden print function:
+	* - Converts all arguments to strings
+	* - Joins them with tab characters
+	* - Sends to Rainmeter log at Debug level
+	*
+	* @example
+	* @code{.lua}
+	* print("Hello", "RainJIT", 123, {x = 1})
+	* -- Output in Rainmeter log (Debug level):
+	* -- Hello RainJIT 123 table: 0x...
+	* @endcode
+	*
+	* @note The original Lua print function is replaced.
+	* @note Messages are passed as **separate bang arguments** to
+	*       `rain:bang('!Log', message, level)` so the C++ binding
+	*       applies the correct Rainmeter quoting (including magic
+	*       quotes for embedded `"`). Do NOT concatenate into a
+	*       single string — that bypasses quoting (CASE 1).
+	*/
+static const char *main = R"lua(
 	--- Override global print() to log to Rainmeter
 	local function FORMATER( ... )
 		local messages = {}
@@ -47,11 +52,11 @@ namespace luaWrapper {
 			table.insert( messages, tostring( v ))
 		end
 
-		return table.concat( messages, '    ' ):gsub( '"', '”' )
+		return table.concat( messages, '    ' ) -- :gsub( '"', '”' )
 	end
 
 	local function LOGRAR( level, ... )
-		rain:bang( '!Log "' .. FORMATER( ... ) .. '" ' .. level )
+		rain:bang( '!Log', FORMATER( ... ), level )
 	end
 
 	print = setmetatable(

@@ -1,8 +1,13 @@
---[[
-	Author: F4Jonatas
-	Version: 1.1.0
-	https://forum.rainmeter.net/viewtopic.php?t=26402
---]]
+--- cor.lua
+-- Color conversion utilities (HSL to RGB).
+--
+-- @module cor
+-- @author F4Jonatas
+-- @copyright F4Jonatas
+-- @release 1.1.0
+-- @license GPL v2.0 License
+-- @see https://forum.rainmeter.net/viewtopic.php?t=26402
+
 
 --https://github.com/luapower/color/blob/master/color.lua
 --https://github.com/EmmanuelOga/columns/blob/master/utils/color.lua

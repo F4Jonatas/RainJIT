@@ -1,9 +1,0 @@
-test/*
-!test/*.lua
-!test/webexample
-test/webexample/*.dll
-.vscode/settings.json
-/build/
-misc/out/
-misc/luajit/
-misc/lua-5.1.5/

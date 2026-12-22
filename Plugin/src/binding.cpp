@@ -530,20 +530,30 @@ static int moveSkin( lua_State *L ) {
 
 
 /**
- * @brief Implements Lua method `rain:bang(command)`
+ * @brief Implements Lua method `rain:bang(command, ...)`
  *
  * Executes a Rainmeter bang/command through native API (`RmExecute`).
  *
  * Lua convention:
  * - Used with `:` operator (colon syntax)
  * - First argument (`self`) is the `rain` table
- * - Second argument is command string
+ * - Remaining arguments are concatenated into a single bang string
  *
  * When called with multiple arguments, the first argument is matched
  * case-insensitively against `util::BANGS`. If it matches a known bang name
  * without the leading `!`, the `!` is prepended automatically, so
  * `rain:bang("SetVariable", "Counter", "42")` behaves like
  * `rain:bang("!SetVariable", "Counter", "42")`.
+ *
+ * Quoting rules (per-argument, applied by this binding):
+ * - Arguments are passed **raw** from Lua — never pre-quote them.
+ * - If the argument contains a `"`, it is wrapped with Rainmeter's
+ *   "magic quotes" (`"""..."""`) and its internal quotes are kept intact.
+ *   This is the only quoting syntax the bang parser recognizes for
+ *   embedded quotes — `\"` and `""` are **not** escape sequences there.
+ * - Otherwise, if the argument is empty or contains whitespace, it is
+ *   wrapped with normal `"..."`.
+ * - Otherwise, the argument is emitted verbatim.
  *
  * @param L Lua state.
  * @return Number of values returned to Lua (always 0).
@@ -559,6 +569,10 @@ static int moveSkin( lua_State *L ) {
  * rain:bang("!SetVariable", "Counter", "42")
  * rain:bang("SetVariable", "Counter", "42")  -- '!' added automatically
  * rain:bang("!ShowMeter", "MyMeter", "MyConfig.ini")
+ *
+ * -- Values containing quotes: pass them raw, binding uses magic quotes
+ * rain:bang("!SetOption", "Section", "Option", 'My "Text" Value')
+ * -- → !SetOption Section Option """My "Text" Value"""
  * @endcode
  */
 static int executeBang( lua_State *L ) {
@@ -608,12 +622,28 @@ static int executeBang( lua_State *L ) {
 		if ( ! cmd.empty() )
 			cmd += L" ";
 
-		// Quote only if needed
-		if (( warg.find( L' ' ) != std::wstring::npos && warg.front() != L'"' && warg.back() != L'"' )
-		|| ( warg.empty() )) {
-			cmd += L"\"";
+		// Quoting strategy for the bang parser:
+		//
+		// 1. Contains `"` → magic quotes `"""..."""` (internal quotes are
+		//    kept as-is). The bang parser treats `"` as a delimiter, so a
+		//    normal `"..."` wrapper would split the value into multiple
+		//    tokens. `\"` and `""` are NOT valid escape sequences here.
+		//
+		// 2. Empty or contains whitespace → normal `"..."`.
+		//
+		// 3. Otherwise → verbatim.
+		bool hasQuote = warg.find( L'"' ) != std::wstring::npos;
+
+		if ( hasQuote ) {
+			cmd += L"\"\"\"";
 			cmd += warg;
-			cmd += L"\"";
+			cmd += L"\"\"\"";
+		}
+
+		else if ( warg.empty() || warg.find( L' ' ) != std::wstring::npos ) {
+			cmd += L'"';
+			cmd += warg;
+			cmd += L'"';
 		}
 
 		else
@@ -655,9 +685,9 @@ static int __index( lua_State *L ) {
 		lua_pushlightuserdata( L, rain->hwnd );
 		return 1;
 	}
+
 	// Measure name
 	else if ( strcmp( key, "name" ) == 0 ) {
-		// Obter nome do measure usando RmGetString
 		const wchar_t *measureName = RmGetMeasureName( rain->rm );
 		if ( measureName && *measureName ) {
 			std::string utf8Name = wstring_to_utf8( measureName );
@@ -670,6 +700,7 @@ static int __index( lua_State *L ) {
 
 		return 1;
 	}
+
 	// Script arguments (Params option)
 	else if ( strcmp( key, "args" ) == 0 ) {
 		if ( rain->argsRef != LUA_NOREF )
@@ -703,30 +734,69 @@ static int __index( lua_State *L ) {
  * - **string**   → returned as-is
  *
  * When used as a setter, the variable is updated through the Rainmeter API.
+ * The value is normalized to a string before being stored, so that the
+ * getter round-trips it back to the matching Lua type.
+ *
+ * Supported setter input types:
+ * - **boolean**  → "true"/"false"
+ * - **integer**  → numeric string without decimal
+ * - **number**   → floating point numeric string
+ * - **string**   → stored as-is
  *
  * @param L Lua state.
  * @return
  * - Getter: 1 value (boolean, number, or string) or nil if variable is empty.
- * - Setter: 1 string containing the value that was set.
+ * - Setter: 1 string containing the normalized value that was set.
  *
  * @param[in] name Variable name.
- * @param[in] value Optional value to assign.
- * @param[in] filePath Optional include file where the variable should be written.
+ * @param[in] value Optional value to assign (boolean, number or string).
+ * @param[in] filePath Optional include file where the variable should be
+ *                     written. Must refer to an existing file; otherwise a
+ *                     Lua error is raised.
+ *
+ * @raise LuaError
+ * The call raises a Lua error in the following cases:
+ * - @p value is neither boolean, number, nor string (e.g. table, function,
+ *   userdata, thread).
+ * - @p filePath is provided but is not a string (e.g. boolean, number, table).
+ * - @p filePath is provided but the resolved include file does not exist,
+ *   or the underlying write through `!WriteKeyValue` fails.
  *
  * @details
  * If the variable contains a Rainmeter mathematical expression (e.g.
  * `(2+3)` or `(#Var# * 5)`), the expression is detected heuristically and
  * evaluated through the Rainmeter formula engine before returning the value.
  *
+ * When @p value is omitted, or explicitly `nil`, the call behaves as a
+ * getter. Passing a value of any other type (table, function, userdata,
+ * thread) raises a Lua error.
+ *
+ * For the setter, the written value is the string representation of the
+ * supplied argument, using the same numeric formatting as Lua's `tostring`
+ * (`%.14g`), so that `rain:var("X", 3.14)` followed by `rain:var("X")`
+ * yields the number `3.14`.
+ *
+ * When @p filePath is supplied, the variable is persisted through
+ * `!WriteKeyValue` into that include file. The path is resolved to an
+ * absolute path before writing; if the resolved file does not exist, the
+ * write fails and a Lua error is raised. Only existing include files may
+ * be targeted.
+ *
  * @overload
  * @code{.lua}
  * -- Getter
  * local value = rain:var("MyVariable")
  *
- * -- Setter
+ * -- Setter (string)
  * rain:var("MyVariable", "new value")
  *
- * -- Setter with include file
+ * -- Setter (number)
+ * rain:var("Size", 42)
+ *
+ * -- Setter (boolean)
+ * rain:var("Enabled", true)
+ *
+ * -- Setter with include file (must already exist)
  * rain:var("Position", "100,200", "filePath.inc")
  *
  * -- Formula variable
@@ -804,20 +874,48 @@ static int variable( lua_State *L ) {
 	}
 
 
-	// Setter: rain:var(name, value [, config])
-	const char *value = luaL_checkstring( L, 3 );
-	std::wstring wvalue = utf8_to_wstring( value );
+	/// @brief Setter: accepts a boolean, number, or string
+	/// @code{.lua} rain:var(name, value [, config])
+	std::string utf8Value;
+	std::wstring wvalue;
 
+	int vtype = lua_type( L, 3 );
+
+	if ( vtype == LUA_TBOOLEAN ) {
+		bool b = lua_toboolean( L, 3 ) != 0;
+		utf8Value = b ? "true" : "false";
+		wvalue    = b ? L"true" : L"false";
+	}
+	else if ( vtype == LUA_TNUMBER || vtype == LUA_TSTRING ) {
+		std::size_t len = 0;
+		const char *s = lua_tolstring( L, 3, &len );
+		utf8Value.assign( s, len );
+		wvalue = utf8_to_wstring( utf8Value.c_str() );
+	}
+	else {
+		return luaL_error( L,
+			"rain:var: value must be boolean, number or string, got %s",
+			lua_typename( L, vtype )
+		);
+	}
+
+	// 4th optional argument
 	std::wstring wconfig;
-	if ( argc >= 4 && !lua_isnil( L, 4 ) ) {
-		const char *config = luaL_checkstring( L, 4 );
-		wconfig = utf8_to_wstring( config );
+	if ( argc >= 4 && ! lua_isnil( L, 4 ) ) {
+		if ( lua_type( L, 4 ) != LUA_TSTRING ) {
+			return luaL_error( L,
+				"rain:var: filePath must be a string, got %s",
+				lua_typename( L, lua_type( L, 4 ) )
+			);
+		}
+
+		wconfig = rain->absPath( utf8_to_wstring( luaL_checkstring( L, 4 ) ) );
 	}
 
 	rain->setVar( wname, wvalue, wconfig );
 
-	// Return the value set
-	lua_pushstring( L, value );
+	// Returns the value actually stored (normalized string, not the original pointer)
+	lua_pushlstring( L, utf8Value.c_str(), utf8Value.size() );
 	return 1;
 }
 

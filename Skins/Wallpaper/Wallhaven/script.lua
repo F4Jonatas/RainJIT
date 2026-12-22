@@ -170,7 +170,7 @@ function rain:update( au, dt )
 		-- The animation for meter[resolution] finishes first, and I change the fade.
 		-- Then, the animation for meter[image-front] will finish, and the other 'if' will reverse the fade again.
 		elseif restn.anima.playState == 'finished' then
-			restn:text( thumbs[ actualPic +1 ].resolution:gsub( 'x', '×' ) ):update()
+			restn:text( thumbs[ nextPic ].resolution:gsub( 'x', '×' ) ):update()
 			restn.anima:reverse()
 	end
 
@@ -191,19 +191,23 @@ local promise = fetch.promiseAll( function( list )
 	for index, response in ipairs( list ) do
 		local filePath = '#CURRENTPATH#/downloadfile/thumb%02d.png'
 		response:save( filePath:format( index ))
-
-		if index == 1 then
-			front:image( 'thumb0'.. index )
-		elseif index == 2 then
-			cover:image( 'thumb0'.. index )
-		end
 	end
 
+
+	actualPic = 1
+	nextPic   = 2
+	tik       = 0
+
+	front:image( 'thumb01' ):update()
+	cover:image( 'thumb02' ):update()
+
+	front.anima:restart()
+	cover.anima:restart()
+
 	fetching = 'done'
-	front:update( true )
+
 	dp:set( 'wall-url', thumbs[1].url )
-	meter( 'resolution' ):text( thumbs[1].resolution ):update()
-	-- print( 'Updated' )
+	restn:text( thumbs[1].resolution:gsub( 'x', '×' ) ):update()
 end )
 
 

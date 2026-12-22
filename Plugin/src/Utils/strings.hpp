@@ -92,27 +92,26 @@ inline std::wstring utf8_to_wstring( const std::string &str ) {
  */
 inline std::string char_to_string(const char* str) {
 	if (!str || *str == '\0') {
-			return {};
+		return {};
 	}
 
 	// Step 1: ANSI (CP_ACP) → UTF‑16
 	int wideLen = MultiByteToWideChar(CP_ACP, 0, str, -1, nullptr, 0);
 	if (wideLen <= 0) {
-			return {};
+		return {};
 	}
 
 	std::wstring wideStr(wideLen, L'\0');
 	MultiByteToWideChar(CP_ACP, 0, str, -1, &wideStr[0], wideLen);
 	// Remove the null terminator added by the API when using length -1
 	if (!wideStr.empty() && wideStr.back() == L'\0') {
-			wideStr.pop_back();
+		wideStr.pop_back();
 	}
 
 	// Step 2: UTF‑16 → UTF‑8
-	int utf8Len = WideCharToMultiByte(CP_UTF8, 0, wideStr.c_str(), -1,
-																		nullptr, 0, nullptr, nullptr);
+	int utf8Len = WideCharToMultiByte( CP_UTF8, 0, wideStr.c_str(), -1, nullptr, 0, nullptr, nullptr );
 	if (utf8Len <= 0) {
-			return {};
+		return {};
 	}
 
 	std::string utf8Str(utf8Len, '\0');
@@ -132,7 +131,7 @@ inline std::string char_to_string(const char* str) {
 
 	// Remove the null terminator added by the API
 	if (!utf8Str.empty() && utf8Str.back() == '\0') {
-			utf8Str.pop_back();
+		utf8Str.pop_back();
 	}
 
 	return utf8Str;

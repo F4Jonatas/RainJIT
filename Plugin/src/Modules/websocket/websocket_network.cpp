@@ -459,10 +459,7 @@ namespace websocket::network {
 
 
 
-	// ------------------------------------------------------------------
 	// SHA-1 and base64 (for Sec-WebSocket-Accept)
-	// ------------------------------------------------------------------
-
 	static uint32_t Rotl( uint32_t value, int bits ) {
 		return ( value << bits ) | ( value >> ( 32 - bits ) );
 	}
@@ -577,9 +574,7 @@ namespace websocket::network {
 
 
 
-	// ------------------------------------------------------------------
-	// Credentials
-	// ------------------------------------------------------------------
+	/* Credentials */
 
 	// Constant-time comparison: the time taken does not reveal how much of the secret matched.
 	static bool SecretEquals( std::string_view given, const std::string &secret ) {
@@ -684,9 +679,7 @@ namespace websocket::network {
 
 
 
-	// ------------------------------------------------------------------
-	// Peers: output, close, drop
-	// ------------------------------------------------------------------
+	/* Peers: output, close, drop */
 
 	static size_t Pending( const Peer &p ) {
 		return p.out.size() - p.outPos;
@@ -901,9 +894,7 @@ namespace websocket::network {
 
 
 
-	// ------------------------------------------------------------------
-	// Frames
-	// ------------------------------------------------------------------
+	/* Frames */
 
 	static int Fail( Peer &p, int code ) {
 		QueueClose( p, code, std::string_view() );
@@ -1095,9 +1086,7 @@ namespace websocket::network {
 
 
 
-	// ------------------------------------------------------------------
-	// Handshake
-	// ------------------------------------------------------------------
+	/* Handshake */
 
 	// Answers with an HTTP error and starts closing the connection.
 	static void Reject( Peer &p, const char *status, const char *body, const char *extraHeaders = "" ) {
@@ -1281,9 +1270,7 @@ namespace websocket::network {
 
 
 
-	// ------------------------------------------------------------------
-	// Client handshake
-	// ------------------------------------------------------------------
+	/* Client handshake */
 
 	// The connection failed: remember why (reported with an error event) and drop it.
 	static void ClientFail( Server &s, Peer &p, const std::string &message ) {
@@ -1413,9 +1400,7 @@ namespace websocket::network {
 
 
 
-	// ------------------------------------------------------------------
-	// Sockets
-	// ------------------------------------------------------------------
+	/* Sockets */
 
 	static void SetNonBlocking( SOCKET sock ) {
 		u_long enable = 1;
@@ -1744,9 +1729,7 @@ namespace websocket::network {
 
 
 
-	// ------------------------------------------------------------------
-	// Commands from Lua
-	// ------------------------------------------------------------------
+	/* Commands from Lua */
 
 	static void BeginStop( Server &s ) {
 		if ( s.stopping )
@@ -1876,9 +1859,7 @@ namespace websocket::network {
 
 
 
-	// ------------------------------------------------------------------
-	// The server
-	// ------------------------------------------------------------------
+	/* The server */
 
 	static std::string ListenError( const core::Config &cfg, int attempts, int code ) {
 		std::string error = "Could not listen on " + cfg.host + ":" + std::to_string( cfg.port );
@@ -2055,7 +2036,7 @@ namespace websocket::network {
 		const core::Config &cfg = ctx.config;
 		Server s( ctx );
 
-		// ---- Listen: 127.0.0.1 by default, the next ports when one is busy ------
+		// Listen: 127.0.0.1 by default, the next ports when one is busy
 		const int attempts = cfg.port == 0 ? 1 : cfg.portTries;
 		int errorCode = 0;
 		int port = cfg.port;

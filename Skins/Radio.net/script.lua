@@ -404,12 +404,12 @@ function loadTitle()
 			if desiredState ~= 3 or not player or station ~= iRadio then return end
 
 			if not response.ok then
-				error( 'Failed to fetch radio.net data.\nError: '.. response.error )
+				error( 'Failed to fetch radio.net data.\nError: ('.. response.status ..') '.. response.error )
 
 			else
 				local data = response:json()
 				if not data then
-					error( 'Failed to parse JSON data.\nError: '.. response.error )
+					error( 'Failed to parse JSON data.\nError: '..  response.error )
 				end
 
 				if #data > 0 then
@@ -468,7 +468,7 @@ function loadRadio()
 
 	local request = fetch( 'https://prod.radio-api.net/stations/details?stationIds='.. radio[ iRadio ] )
 	if not request.ok then
-		error( 'Failed to fetch radio.net data.\nError: '.. request.error )
+		error( 'Failed to fetch radio.net data.\nError: ('.. request.status ..') '.. request.error )
 
 	else
 		local data = request:json()

@@ -29,11 +29,11 @@
 
 namespace trident {
 
-	/// How a user supplied location string is interpreted by ResolveUrl() (item 28).
+	// How a user supplied location string is interpreted by ResolveUrl() (item 28).
 	enum class LocationKind {
-		Url, ///< Has a scheme: used as is.
-		HostPort, ///< "host:port[/path]" without a scheme: http:// is assumed.
-		Path, ///< File system path: drive letter, UNC, relative, "./" or with Rainmeter variables.
+		Url,      // Has a scheme: used as is.
+		HostPort, // "host:port[/path]" without a scheme: http:// is assumed.
+		Path,     // File system path: drive letter, UNC, relative, "./" or with Rainmeter variables.
 	};
 
 	/// True for "host:port", "ipv4:port" or "[ipv6]:port", optionally followed by "/path", "?query" or "#fragment".
@@ -119,9 +119,28 @@ namespace trident {
 		static const wchar_t kHex[] = L"0123456789ABCDEF";
 		std::wstring out;
 		out.reserve( in.size() );
+
 		for ( wchar_t c : in ) {
-			const bool bad = c <= 0x20 || c == 0x7F || c == L'"' || c == L'<' || c == L'>' || c == L'\\' || c == L'^' || c == L'`' || c == L'{' || c == L'|' || c == L'}' ||
-											 ( escapeSyntax && ( c == L'%' || c == L'#' || c == L'?' ) );
+			// clang-format off
+			const bool bad =
+				c <= 0x20  ||
+				c == 0x7F  ||
+				c == L'"'  ||
+				c == L'<'  ||
+				c == L'>'  ||
+				c == L'\\' ||
+				c == L'^'  ||
+				c == L'`'  ||
+				c == L'{'  ||
+				c == L'|'  ||
+				c == L'}'  ||
+				( escapeSyntax && (
+					c == L'%' ||
+					c == L'#' ||
+					c == L'?'
+				));
+			// clang-format on
+
 			if ( bad ) {
 				out += L'%';
 				out += kHex[( c >> 4 ) & 15];
@@ -130,6 +149,7 @@ namespace trident {
 				out += c;
 			}
 		}
+
 		return out;
 	}
 

@@ -43,7 +43,6 @@ local date    = require( 'datetime.date' )
 local time    = require( 'datetime.time' )
 local trident = require( 'webview.trident' )
 
-
 local dp         = depot()
 local login      = dp:get( 'login', 'user' )
 local passw      = dp:get( 'passw', 'pass' )
@@ -61,6 +60,7 @@ local headers = {
 	['User-Agent'] = 'Rainmeter WebParser plugin'
 }
 
+local RATE = 16000
 
 if dp:get( 'glass', true ) then
 	glass( rain.hwnd, { effect = 'acrylic', corners = 'round' })

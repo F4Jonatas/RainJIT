@@ -3,6 +3,9 @@
 -- Provides functions to extract and manipulate hours, minutes, and seconds
 -- from Unix timestamps.
 -- @module detetime.time
+-- @author F4Jonatas
+-- @copyright F4Jonatas
+-- @license GPL v2.0 License
 
 local M = {}
 
@@ -27,15 +30,21 @@ end
 -- @param (string) value - ISO 8601 datetime string.
 -- @return (number) Unix timestamp.
 local function parsedatetime( value )
-	local year, month, day, hour, minute, second, zone =
-		value:gsub( '^%s*(.-)%s*$', '%1' ):match( '^(%d%d%d%d)%-(%d%d)%-(%d%d)[Tt ](%d%d):(%d%d):(%d%d)(.*)$' )
+	value = value:gsub( '^%s*(.-)%s*$', '%1' )
+
+	local year, month, day, hour, minute, remainder =
+		value:match( '^(%d%d%d%d)%-(%d%d)%-(%d%d)[Tt ](%d%d):(%d%d)(.*)$' )
 
 	assert( year, 'Invalid ISO 8601 datetime string' )
 
-	zone = zone:gsub( '^%.%d+', '' )
+	local second, zone = remainder:match( '^:(%d%d)(.*)$' )
+	if not second then
+		zone = remainder
+	end
+
+	zone   = zone:gsub( '^%.%d+', '' )
 
 	local offset
-
 	if zone == '' then
 		return os.time({
 			year  = tonumber( year   ),
@@ -43,7 +52,7 @@ local function parsedatetime( value )
 			day   = tonumber( day    ),
 			hour  = tonumber( hour   ),
 			min   = tonumber( minute ),
-			sec   = tonumber( second )
+			sec   = tonumber( second or 0 )
 		})
 
 	elseif zone:upper() == 'Z' then
@@ -72,7 +81,7 @@ local function parsedatetime( value )
 		day   = tonumber( day    ),
 		hour  = tonumber( hour   ),
 		min   = tonumber( minute ),
-		sec   = tonumber( second )
+		sec   = tonumber( second or 0 )
 	})
 
 	return timestamp + timezoneoffset( timestamp ) - offset * 60

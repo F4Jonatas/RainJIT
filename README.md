@@ -82,6 +82,7 @@
   - [Lua Module — HTML](./assets/doc/HTML-README.md)
   - [Lua Module — WebSocket](./assets/doc/WEBSOCKET-README.md)
   - [Lua Module — JSON/JSON5](./assets/doc/JSON-README.md)
+  - [Lua Module — Tooltip](./assets/doc/TOOLTIP-README.md)
   - [Class Module — Glass](./Lua/glass/README.md)
   - [Class Module — Meter](./Lua/meter/METER-README.md)
   - [Class Module — Animate](./Lua/meter/ANIMATE-README.md)
@@ -289,12 +290,20 @@ Converts the value to the appropriate Lua type (`number`/`boolean`/`string`) or 
 > Saving the variable to a file will always save it in the [`[Variables]`](https://docs.rainmeter.net/manual/variables/#Section) section.<br><br>
 > If you want to obtain a `boolean` value, it must be in lowercase (`true`/`false`), otherwise it will be converted as a string.
 
+> [!WARNING]
+> The call triggers a Lua error in the following cases:
+> - The value is not a `boolean`/`number`/`string` (e.g., `table`, `function`, etc.).
+> - `filePath` is provided but is not a `string`.
+> - `filePath` is provided, but the resulting include file does not exist.
+> - A write operation, performed via `!WriteKeyValue`, fails.
+
 ```lua
 -- @usage rain:var(name [, value [, filePath]])
 -- @param (string) name - Variable name
 -- @param (any) [value] - New value
 -- @param (string) [filePath] - File to save the variable. It can also be the current skin.
 -- @return (number|boolean|string|nil)
+-- @raise When the `value` does not exist or is not accepted, and the `filePath` does not exist.
 
 -- Getter
 rain:var("CURRENTPATH")
@@ -304,7 +313,7 @@ rain:var("#CURRENTPATH#image.png")
 rain:var("MyVar", 48)
 
 -- Save variable value in file
-rain:var("Downloaded", true, rain:var("#@#global.inc"))
+rain:var("Downloaded", true, "#@#global.inc")
 ```
 
 <br>
@@ -575,7 +584,6 @@ This function formats all received arguments into a single string, replaces doub
 > Differences from standard `print`:
 > - Arguments are separated by four spaces
 > - Output is sent to [**Rainmeter Log**](https://docs.rainmeter.net/manual/user-interface/about/#LogTab)
-> - Double quotes (`"`) are replaced with typographic quotes (`”`)
 > - The function is a callable directly and provides severity-level subfunctions through a setmetatable trick:
 >   - `print()` — Generic debug output
 >   - `print.info()` — Informational messages

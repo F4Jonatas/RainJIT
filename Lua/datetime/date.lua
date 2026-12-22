@@ -55,7 +55,7 @@ M.todate = function( content )
 		)
 	end
 
-	local timestamp = os.time({ year = year, month = month, day = day })
+	local timestamp = os.time({ year = year, month = month, day = day, hour = 12 })
 	return timestamp, M.todatestring( timestamp )
 end
 
@@ -421,8 +421,8 @@ local function get_local_tz_offset(ts)
 	-- os.date("!*t", ts) pega a hora em UTC.
 	-- os.time() interpreta essa tabela como se fosse a hora local,
 	-- resultando na diferença exata em segundos.
-	local utc_ts = os.time(os.date("!*t", ts))
-	return (ts - utc_ts) / 3600
+	local utc_ts = os.time( os.date( '!*t', ts))
+	return ( ts - utc_ts ) / 3600
 end
 
 

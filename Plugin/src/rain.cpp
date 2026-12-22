@@ -385,16 +385,20 @@ std::wstring Rain::absPath( const std::wstring &path ) {
 
 /**
  * @brief Resolve a Rainmeter variable to its final value.
+ *
+ * Leading/trailing whitespace in the variable name is ignored.
  */
 std::wstring Rain::var( const std::wstring &name ) {
-	if ( !rm )
+	const std::wstring trimmedName = trimW( name );
+
+	if ( !rm || trimmedName.empty() )
 		return L"";
 
 	// clang-format off
 	std::wstring expr =
-		util::IsValidRainmeterVar( name )
-			? L"#" + name + L"#"
-			: name;
+		util::IsValidRainmeterVar( trimmedName )
+			? L"#" + trimmedName + L"#"
+			: trimmedName;
 	// clang-format on
 
 	LPCWSTR result = RmReplaceVariables( rm, expr.c_str() );
@@ -410,16 +414,21 @@ std::wstring Rain::var( const std::wstring &name ) {
 
 /**
  * @brief Set or persist a Rainmeter variable.
+ *
+ * Leading/trailing whitespace in name and value is ignored.
  */
 void Rain::setVar( const std::wstring &name, const std::wstring &value, const std::wstring &filePath ) {
-	if ( !skin || name.empty() )
+	const std::wstring trimmedName  = trimW( name );
+	const std::wstring trimmedValue = trimW( value );
+
+	if ( !skin || trimmedName.empty() )
 		return;
 
 	// clang-format off
 	std::wstring cmd =
 		filePath.empty()
-			? L"!SetVariable \"" + name + L"\" \"" + value + L"\""
-			: L"!WriteKeyValue variables \"" + name + L"\" \"" + value + L"\" \"" + filePath + L"\"";
+			? L"!SetVariable \"" + trimmedName + L"\" \"" + trimmedValue + L"\""
+			: L"!WriteKeyValue variables \"" + trimmedName + L"\" \"" + trimmedValue + L"\" \"" + filePath + L"\"";
 	// clang-format on
 
 	RmExecute( skin, cmd.c_str() );

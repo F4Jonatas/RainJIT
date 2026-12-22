@@ -12,3 +12,5 @@ src/Modules/github
 
 packages/luasocket
 packages/luajit-
+/packages/lua-vosk/
+/packages/lua-vosk-/
