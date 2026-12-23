@@ -7,7 +7,6 @@
 [icons]
 	imagePath  = #ROOTCONFIGPATH#Weather\images\WeatherIcons\
 	imageName  = unknown
-	imageAlpha = 240
 
 [texts]
 	fontColor       = ffffff

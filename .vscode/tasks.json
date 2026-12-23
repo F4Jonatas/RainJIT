@@ -1,48 +1,13 @@
 {
 	"version": "2.0.0",
 	"tasks": [
-		{
-			"label": "Config Project",
-			"type": "shell",
-			"command": "mshta",
-			"args": [
-				"${workspaceFolder}/.vscode/scripts/config.hta"
-			],
-			"group": {
-				"kind": "test",
-				"isDefault": false
-			},
-			"icon": {
-				"id": "server-process",
-				"color": "terminal.ansiMagenta"
-			}
-		},
-		{
-			"label": "Open Obsidian Vault",
-			"type": "process",
-			"command": "powershell.exe",
-			"args": [
-				"-NoProfile",
-				"-Command",
-				"$path = Join-Path '${workspaceFolder}' 'Obsidian'; $uri = 'obsidian://open?path=' + [uri]::EscapeDataString($path); Start-Process $uri"
-			],
-			"icon": {
-				"id": "repo",
-				"color": "terminal.ansiCyan"
-			}
-		},
-		// {
-		// 	"label": "Open Claude",
-		// 	"type": "shell",
-		// 	"command": ".\\start.bat",
-		// 	"options": {
-		// 			"cwd": "D:\\Program Files\\Open Claude"
-		// 	},
-		// 	"problemMatcher": []
-		// },
-		// "C:\Program Files\Rainmeter\SkinInstaller.exe" /Pack "dist\MeuSkin" "dist\MeuSkin.rmskin" /S /V
+		// ---------------------------------------------------------------------
+		// MSVC
+		// ---------------------------------------------------------------------
 		{
 			"label": "Build MSVC",
+			"detail": "Compila o RainJIT (Build ou Rebuild). Debug: instala a DLL no Rainmeter e o reinicia. Release: copia a DLL para dist/. Para testar, use x64.",
+			"view": { "parentLabel": "MSVC" },
 			"type": "shell",
 			"command": "powershell",
 			"args": [
@@ -68,6 +33,8 @@
 		},
 		{
 			"label": "Run Code Analysis",
+			"detail": "Roda a análise de código do MSVC, sem gerar a DLL. Avisos do linker não aparecem aqui.",
+			"view": { "parentLabel": "MSVC" },
 			"type": "shell",
 			"command": "powershell",
 			"args": [
@@ -90,8 +57,88 @@
 				"kind": "test"
 			}
 		},
+
+		{
+			"label": "Config Project",
+			"detail": "Abre a janela que define as pastas do Rainmeter, dos plugins e das skins, gravadas em .vscode/scripts/.env (usadas pelo pós-build de Debug).",
+			"view": { "parentLabel": "MSVC" },
+			"type": "shell",
+			"command": "mshta",
+			"args": [
+				"${workspaceFolder}/.vscode/scripts/config.hta"
+			],
+			"group": {
+				"kind": "test",
+				"isDefault": false
+			},
+			"icon": {
+				"id": "server-process",
+				"color": "terminal.ansiMagenta"
+			}
+		},
+
+		// ---------------------------------------------------------------------
+		// Rainmeter
+		// ---------------------------------------------------------------------
+		{
+			"label": "Run Open Skin",
+			"detail": "Carrega, descarrega ou recarrega a skin do arquivo aberto no editor.",
+			"view": { "parentLabel": "Rainmeter" },
+			"type": "process",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy", "Bypass",
+				"-File", "${workspaceFolder}/.vscode/scripts/rainmeter.ps1",
+				"-Action", "${input:skinAction}",
+				"-File", "${file}"
+			],
+			"icon": {
+				"id": "play",
+				"color": "terminal.ansiGreen"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Open Rainmeter Log",
+			"detail": "Abre a janela About do Rainmeter na aba Log.",
+			"view": { "parentLabel": "Rainmeter" },
+			"type": "process",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy", "Bypass",
+				"-File", "${workspaceFolder}/.vscode/scripts/rainmeter.ps1",
+				"-Action", "log"
+			],
+			"icon": {
+				"id": "output",
+				"color": "terminal.ansiBlue"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Create RMSKIN",
+			"detail": "Separa as DLLs de Release em 32bit/64bit e abre o Manage. O pacote é criado no botão 'Create .rmskin package'.",
+			"view": { "parentLabel": "Rainmeter" },
+			"type": "process",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-ExecutionPolicy", "Bypass",
+				"-File", "${workspaceFolder}/.vscode/scripts/rainmeter.ps1",
+				"-Action", "package"
+			],
+			"icon": {
+				"id": "package",
+				"color": "terminal.ansiYellow"
+			},
+			"problemMatcher": []
+		},
 		{
 			"label": "Show Rainmeter Crashes",
+			"detail": "Lista no terminal as falhas do Rainmeter.exe registradas no Log de Eventos do Windows (IDs 1000 e 1001).",
+			"view": { "parentLabel": "Rainmeter" },
 			"type": "shell",
 			"command": "powershell",
 			"args": [
@@ -107,9 +154,49 @@
 				"clear": true
 			},
 			"problemMatcher": []
+		},
+		// "C:\Program Files\Rainmeter\SkinInstaller.exe" /Pack "dist\MeuSkin" "dist\MeuSkin.rmskin" /S /V
+
+		// ---------------------------------------------------------------------
+		// Outros
+		// ---------------------------------------------------------------------
+		{
+			"label": "Open Obsidian Vault",
+			"detail": "Abre a pasta Obsidian do projeto no aplicativo Obsidian.",
+			"type": "process",
+			"command": "powershell.exe",
+			"args": [
+				"-NoProfile",
+				"-Command",
+				"$path = Join-Path '${workspaceFolder}' 'Obsidian'; $uri = 'obsidian://open?path=' + [uri]::EscapeDataString($path); Start-Process $uri"
+			],
+			"icon": {
+				"id": "repo",
+				"color": "terminal.ansiCyan"
+			}
 		}
+		// {
+		// 	"label": "Open Claude",
+		// 	"type": "shell",
+		// 	"command": ".\\start.bat",
+		// 	"options": {
+		// 			"cwd": "D:\\Program Files\\Open Claude"
+		// 	},
+		// 	"problemMatcher": []
+		// },
 	],
 	"inputs": [
+		{
+			"id": "skinAction",
+			"type": "pickString",
+			"description": "O que fazer com a skin aberta?",
+			"options": [
+				{ "label": "Carregar", "value": "load" },
+				{ "label": "Descarregar", "value": "unload" },
+				{ "label": "Reload", "value": "refresh" }
+			],
+			"default": "refresh"
+		},
 		{
 			"id": "config",
 			"type": "pickString",
