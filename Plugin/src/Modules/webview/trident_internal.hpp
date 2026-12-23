@@ -53,7 +53,7 @@
 
 #include "trident.hpp"
 #include "sanitize.hpp"
-#include <Includes/rain.hpp>
+#include <Includes/measure.hpp>
 #include <Includes/define.hpp>
 #include <Utils/strings.hpp>
 #include <Utils/filesystem.hpp>
@@ -173,8 +173,8 @@ namespace trident {
 	// Process-wide state (defined in trident_util.cpp)
 	// -------------------------------------------------------------------------
 
-	/// Live contexts, one per Rain instance (guarded by g_contextsMutex).
-	extern std::unordered_map<Rain *, std::shared_ptr<Context>> g_contexts;
+	/// Live contexts, one per Measure instance (guarded by g_contextsMutex).
+	extern std::unordered_map<Measure *, std::shared_ptr<Context>> g_contexts;
 	/// Guards g_contexts.
 	extern std::mutex g_contextsMutex;
 	/// Process-wide source of control ids (see trident_util.cpp).
@@ -199,10 +199,10 @@ namespace trident {
 	long NavigateFlags( const Control &ctrl );
 
 	/// Lua registry key of the callback of a control.
-	std::string GetCallbackKey( Rain *rain, int configId );
+	std::string GetCallbackKey( Measure *measure, int configId );
 
 	/// Lua registry key of the browser object of a control.
-	std::string GetBrowserKey( Rain *rain, int configId );
+	std::string GetBrowserKey( Measure *measure, int configId );
 
 	/// 0xRRGGBB (Lua) to COLORREF.
 	COLORREF RgbToColorRef( lua_Integer rgb );
@@ -215,7 +215,7 @@ namespace trident {
 	// -------------------------------------------------------------------------
 
 	/// Resolves a URL, host:port or path into a Navigate2 URL.
-	std::wstring ResolveUrl( Rain *rain, const std::string &url, bool &isLocal );
+	std::wstring ResolveUrl( Measure *measure, const std::string &url, bool &isLocal );
 
 	// -------------------------------------------------------------------------
 	// skin:// protocol (trident_protocol.cpp)
@@ -231,8 +231,8 @@ namespace trident {
 	/// Strict parser of `skin://@Resources/x` and `skin://Folder/x`: no "..", drive/stream names, variable syntax or controls.
 	bool ParseSkinUrl( const std::string &url, SkinUrlParts &out );
 
-	/// Absolute (not yet verified) path of a `skin://` URL through Rain::absPath(); empty if the URL is invalid.
-	std::wstring SkinUrlToPath( Rain *rain, const std::string &url );
+	/// Absolute (not yet verified) path of a `skin://` URL through Measure::absPath(); empty if the URL is invalid.
+	std::wstring SkinUrlToPath( Measure *measure, const std::string &url );
 
 	/// Registers the `skin` protocol in this process (idempotent, STA thread, after OleInitialize).
 	void RegisterSkinProtocol();
@@ -299,7 +299,7 @@ namespace trident {
 	bool EnqueueEvent( Context &ctx, MshtmlEvent ev );
 
 	/// Delivers queued events to the Lua callbacks; returns the number delivered.
-	int DrainEventQueue( Context *ctx, Rain *rain );
+	int DrainEventQueue( Context *ctx, Measure *measure );
 
 	/// Creates the message-only window that dispatches queued events on the Rainmeter thread.
 	HWND CreateHiddenWindow( Context *ctx );
@@ -370,7 +370,7 @@ namespace trident {
 	void EnumAndSubclassIEServer( Control *ctrl );
 
 	/// Creates the popup window and the hosted WebBrowser control.
-	bool CreateWebBrowserControl( Control &ctrl, Rain *rain, std::string &outError );
+	bool CreateWebBrowserControl( Control &ctrl, Measure *measure, std::string &outError );
 
 	// -------------------------------------------------------------------------
 	// Document operations (trident_document.cpp)
@@ -446,17 +446,17 @@ namespace trident {
 	// -------------------------------------------------------------------------
 
 	/// Reads the trident.create() options table into a Control (defaults included).
-	void ParseCreateOptions( lua_State *L, Rain *rain, Control &ctrl );
+	void ParseCreateOptions( lua_State *L, Measure *measure, Control &ctrl );
 
 	/// Resolves and validates the url option of trident.create().
-	std::wstring ResolveInitialUrl( lua_State *L, Rain *rain, const Control &ctrl );
+	std::wstring ResolveInitialUrl( lua_State *L, Measure *measure, const Control &ctrl );
 
 	// -------------------------------------------------------------------------
 	// Lua browser object (trident_object.cpp)
 	// -------------------------------------------------------------------------
 
 	/// Builds the Lua browser object (handle box, methods, bind, document/window).
-	int PushBrowserObject( lua_State *L, Rain *rain, Control *storedCtrl, ControlHandle *handle );
+	int PushBrowserObject( lua_State *L, Measure *measure, Control *storedCtrl, ControlHandle *handle );
 
 	// -------------------------------------------------------------------------
 	// trident.create() (trident_create.cpp)
@@ -507,25 +507,25 @@ namespace trident {
 	bool InComEvent();
 
 	/// The live control with this id, or nullptr (valid until the control is closed).
-	Control *FindControl( Rain *rain, int configId );
+	Control *FindControl( Measure *measure, int configId );
 
 	/// Queues `fn` to run when no guarded frame is left. The function must look the control up again by id.
-	void DeferToIdle( Rain *rain, std::function<void()> fn );
+	void DeferToIdle( Measure *measure, std::function<void()> fn );
 
-	/// The live context of a Rain instance, or nullptr.
-	std::shared_ptr<Context> FindContext( Rain *rain );
+	/// The live context of a Measure instance, or nullptr.
+	std::shared_ptr<Context> FindContext( Measure *measure );
 
 	/// Releases every resource of a control (idempotent). Used by both CloseControl() and Cleanup().
-	void TeardownControl( Control &ctrl, Rain *rain );
+	void TeardownControl( Control &ctrl, Measure *measure );
 
 	/// Sets a Lua registry entry to nil (no-op for an empty key).
 	void ClearRegistryKey( lua_State *L, const std::string &key );
 
 	/// Tears the control down now and removes it from its context.
-	void CloseControl( Rain *rain, int configId );
+	void CloseControl( Measure *measure, int configId );
 
 	/// quit(): stops the callbacks of the control and closes it now, or later if a guarded frame is active.
-	void RequestCloseControl( Rain *rain, int configId );
+	void RequestCloseControl( Measure *measure, int configId );
 
 	/// Runs the queued actions and closes when no guarded frame is left (called from the hidden window).
 	void FlushDeferred();

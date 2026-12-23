@@ -223,9 +223,9 @@ namespace trident {
 			return false;
 
 		if ( lower.compare( 0, 8, "file:///" ) == 0 ) {
-			if ( !ctrl->rain )
+			if ( !ctrl->measure )
 				return false;
-			std::wstring skin = FoldPath( ctrl->rain->absPath( L"#CURRENTPATH#" ) );
+			std::wstring skin = FoldPath( ctrl->measure->absPath( L"#CURRENTPATH#" ) );
 			if ( skin.empty() )
 				return false;
 			if ( skin.back() != L'/' )
@@ -236,14 +236,14 @@ namespace trident {
 
 		if ( lower.compare( 0, 7, "skin://" ) == 0 ) {
 			// Trusted only when the file really is inside the skin folder (narrower than the ROOTCONFIGPATH the protocol serves).
-			if ( !ctrl->rain )
+			if ( !ctrl->measure )
 				return false;
-			std::wstring skin = FoldPath( ctrl->rain->absPath( L"#CURRENTPATH#" ) );
+			std::wstring skin = FoldPath( ctrl->measure->absPath( L"#CURRENTPATH#" ) );
 			if ( skin.empty() )
 				return false;
 			if ( skin.back() != L'/' )
 				skin += L'/';
-			std::wstring target = FoldPath( SkinUrlToPath( ctrl->rain, url ) );
+			std::wstring target = FoldPath( SkinUrlToPath( ctrl->measure, url ) );
 			return !target.empty() && target.compare( 0, skin.size(), skin ) == 0;
 		}
 

@@ -7,11 +7,12 @@
 #include "http.hpp"
 #include "lua.hpp"
 
-#include <Includes/rain.hpp>
+#include <Includes/measure.hpp>
 #include <RainmeterAPI.hpp>
 #include <utils/strings.hpp>
 
 #include <chrono>
+#include <cwchar>
 #include <sstream>
 #include <thread>
 #include <windows.h>
@@ -133,15 +134,25 @@ namespace http {
 		int sendTimeout = request.sendTimeout > 0 ? request.sendTimeout : request.timeout;
 		int receiveTimeout = request.receiveTimeout > 0 ? request.receiveTimeout : request.timeout;
 
-		// Enforce reasonable minimums
-		if ( dnsTimeout < 1000 )
-			dnsTimeout = 5000; // DNS: minimum 5s
-		if ( connectTimeout < 1000 )
-			connectTimeout = 10000; // Connect: minimum 10s
-		if ( sendTimeout < 1000 )
-			sendTimeout = 30000; // Send: minimum 30s
-		if ( receiveTimeout < 1000 )
-			receiveTimeout = 60000; // Receive: minimum 60s
+		// Enforce reasonable minimums: a phase value below 1000 ms is replaced by the
+		// built-in default of that phase and reported in the Rainmeter log.
+		auto enforceMinimum = [&ctx]( int &value, int fallback, const wchar_t *field ) {
+			if ( value >= 1000 )
+				return;
+
+			if ( ctx->measureValid && ctx->measure && ctx->measure->rm ) {
+				const std::wstring msg = L"[RainJIT:Fetch] " + std::wstring( field ) + L" = " + std::to_wstring( value ) +
+				                         L" ms is below the minimum - using " + std::to_wstring( fallback ) + L" ms.";
+				RmLog( ctx->measure->rm, LOG_WARNING, msg.c_str() );
+			}
+
+			value = fallback;
+		};
+
+		enforceMinimum( dnsTimeout, 5000, L"dnsTimeout" );
+		enforceMinimum( connectTimeout, 10000, L"connectTimeout" );
+		enforceMinimum( sendTimeout, 30000, L"sendTimeout" );
+		enforceMinimum( receiveTimeout, 60000, L"receiveTimeout" );
 
 		// TOTAL TIMEOUT
 		// Covers everything up to the arrival of the response headers (DNS, connect,
@@ -223,8 +234,8 @@ namespace http {
 			// (API keys, tokens) are never written to the log.
 			std::wstring debugMsg = L"[RainJIT:Fetch] Starting request to: \n" + core::SanitizeUrlForLog( url );
 #ifdef __RAINMETERAPI_H__
-			if ( ctx->rainValid && ctx->rain && ctx->rain->rm )
-				RmLog( ctx->rain->rm, LOG_DEBUG, debugMsg.c_str() );
+			if ( ctx->measureValid && ctx->measure && ctx->measure->rm )
+				RmLog( ctx->measure->rm, LOG_DEBUG, debugMsg.c_str() );
 #endif
 
 			// Open session
@@ -430,8 +441,8 @@ namespace http {
 								std::string key_utf8 = wstring_to_utf8( key );
 								std::string value_utf8 = wstring_to_utf8( value );
 
-								// Handle cookies
-								if ( key_utf8 == "Set-Cookie" || key_utf8 == "set-cookie" ) {
+								// Handle cookies (header names are case-insensitive)
+								if ( _wcsicmp( key.c_str(), L"Set-Cookie" ) == 0 ) {
 									size_t semicolon = value_utf8.find( ';' );
 									std::string cookie_pair = value_utf8.substr( 0, semicolon );
 
@@ -506,8 +517,8 @@ namespace http {
 					}
 
 #ifdef __RAINMETERAPI_H__
-					if ( ctx->rainValid && ctx->rain && ctx->rain->rm )
-						RmLog( ctx->rain->rm, LOG_DEBUG, L"[RainJIT:Fetch] Connection closed before the end of the stream - keeping the data received so far" );
+					if ( ctx->measureValid && ctx->measure && ctx->measure->rm )
+						RmLog( ctx->measure->rm, LOG_DEBUG, L"[RainJIT:Fetch] Connection closed before the end of the stream - keeping the data received so far" );
 #endif
 				}
 
@@ -528,8 +539,8 @@ namespace http {
 
 			std::wstring timeMsg = L"[RainJIT:Fetch] Request completed in " + std::to_wstring( totalMs ) + L"ms";
 #ifdef __RAINMETERAPI_H__
-			if ( ctx->rainValid && ctx->rain && ctx->rain->rm )
-				RmLog( ctx->rain->rm, LOG_DEBUG, timeMsg.c_str() );
+			if ( ctx->measureValid && ctx->measure && ctx->measure->rm )
+				RmLog( ctx->measure->rm, LOG_DEBUG, timeMsg.c_str() );
 #endif
 
 		} catch ( const core::FetchError &e ) {
@@ -539,8 +550,8 @@ namespace http {
 			response.error = e.what();
 
 #ifdef __RAINMETERAPI_H__
-			if ( ctx->rainValid && ctx->rain && ctx->rain->rm )
-				RmLog( ctx->rain->rm, LOG_DEBUG, ( L"[RainJIT:Fetch] Exception: " + utf8_to_wstring( e.what() ) ).c_str() );
+			if ( ctx->measureValid && ctx->measure && ctx->measure->rm )
+				RmLog( ctx->measure->rm, LOG_DEBUG, ( L"[RainJIT:Fetch] Exception: " + utf8_to_wstring( e.what() ) ).c_str() );
 #endif
 
 		} catch ( const std::exception &e ) {
@@ -549,8 +560,8 @@ namespace http {
 			response.error = e.what();
 
 #ifdef __RAINMETERAPI_H__
-			if ( ctx->rainValid && ctx->rain && ctx->rain->rm )
-				RmLog( ctx->rain->rm, LOG_DEBUG, ( L"[RainJIT:Fetch] Exception: " + utf8_to_wstring( e.what() ) ).c_str() );
+			if ( ctx->measureValid && ctx->measure && ctx->measure->rm )
+				RmLog( ctx->measure->rm, LOG_DEBUG, ( L"[RainJIT:Fetch] Exception: " + utf8_to_wstring( e.what() ) ).c_str() );
 #endif
 
 		} catch ( ... ) {
@@ -585,14 +596,14 @@ namespace http {
 		}
 
 		// Log completion
-		if ( ctx->rainValid && ctx->rain && ctx->rain->rm ) {
+		if ( ctx->measureValid && ctx->measure && ctx->measure->rm ) {
 			std::wstring statusMsg = L"[RainJIT:Fetch] Request completed with status: " + std::to_wstring( response.status );
 			if ( !response.error.empty() )
 				statusMsg += L" - Error: " + utf8_to_wstring( response.error );
 
 #ifdef __RAINMETERAPI_H__
-			if ( ctx->rainValid && ctx->rain && ctx->rain->rm )
-				RmLog( ctx->rain->rm, LOG_DEBUG, statusMsg.c_str() );
+			if ( ctx->measureValid && ctx->measure && ctx->measure->rm )
+				RmLog( ctx->measure->rm, LOG_DEBUG, statusMsg.c_str() );
 #endif
 		}
 

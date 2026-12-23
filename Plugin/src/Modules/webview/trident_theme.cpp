@@ -215,7 +215,7 @@ namespace trident {
 				ctrl.dataApplied.push_back( kv.first );
 			}
 		} catch ( ... ) {
-			RN_LOG( ctrl.rain, LOG_WARNING, L"[RainJIT:Trident] applying the theme failed." );
+			RN_LOG( ctrl.measure, LOG_WARNING, L"[RainJIT:Trident] applying the theme failed." );
 		}
 	}
 

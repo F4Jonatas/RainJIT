@@ -147,8 +147,11 @@ Type: `string`.
 - `mica`|`mica_alt` – Windows 11 backdrop materials (requires build ≥ 22000). On older builds they fall back to `acrylic` (build ≥ 17134) or `blur`.
 - `blur` – Classic blur behind the window. Behaves like acrylic on many systems (see below).
 - `acrylic` – Fluent Design acrylic blur (requires build ≥ 17134). Use `effect_opts` to set opacity and tint color.
-- `transparent` – Simple transparent gradient (no blur).
-- `solid` – Opaque fill; you can set opacity and color via `effect_opts`.
+- `transparent` – No color and no blur. See the note below about the mouse.
+- `solid` – Color fill behind the skin, opaque by default; you can set opacity and color via `effect_opts`. The color is not taken from the skin.
+
+> [!IMPORTANT]
+> Effects do not change where the mouse clicks. Pixels with alpha 0 in the skin let the click pass through, whatever the effect. To receive the mouse over the whole window, the skin must draw a background with alpha 1: `SolidColor=0,0,0,1` in `[Rainmeter]`, or a background meter.
 
 ———
 

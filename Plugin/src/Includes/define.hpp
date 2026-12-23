@@ -38,12 +38,12 @@ inline const char *LogLevelToString( int level ) {
 }
 
 #ifdef __RAINMETERAPI_H__
-	#define RN_LOG( rainPtr, level, msg ) \
-		if ( ( rainPtr ) && ( rainPtr )->rm ) \
-		RmLog( ( rainPtr )->rm, level, msg )
+	#define RN_LOG( measurePtr, level, msg ) \
+		if ( ( measurePtr ) && ( measurePtr )->rm ) \
+		RmLog( ( measurePtr )->rm, level, msg )
 
 #else
-	#define RN_LOG( rainPtr, level, msg ) \
+	#define RN_LOG( measurePtr, level, msg ) \
 		do { \
 			std::string _prefix = "[RainJIT][" + std::string( LogLevelToString( level ) ) + "] "; \
 			std::string _full = _prefix + ( msg ); \

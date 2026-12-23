@@ -35,38 +35,56 @@ namespace util {
 	 * Stored as a fixed-size array of `std::wstring_view`, so each entry is
 	 * just a pointer + length (no heap allocation, no copy). Intended to be
 	 * used for membership checks against a caller-provided name.
+	 *
+	 * Holds the standard bangs documented at
+	 * https://docs.rainmeter.net/manual/bangs/, in lowercase and without the
+	 * leading `!`, grouped as in that page. Namespaced forms (`Skin:`,
+	 * `WebParser:`, etc.) are not listed. `Play`, `PlayLoop` and `PlayStop`
+	 * are not bangs and must not receive the `!` prefix.
 	 */
-	inline constexpr std::array<std::wstring_view, 115> BANGS = {
+	inline constexpr std::array<std::wstring_view, 110> BANGS = {
+		// Operating system
 		L"setclip",
 		L"setwallpaper",
+		L"sendkey",
+
+		// Application
 		L"about",
+		L"debug",
 		L"manage",
 		L"traymenu",
 		L"log",
 		L"resetstats",
 		L"loadlayout",
 		L"refreshapp",
+		L"restart",
 		L"quit",
-		L"play",
-		L"playloop",
-		L"playstop",
+
+		// Options and variables
 		L"setoption",
 		L"setvariable",
 		L"writekeyvalue",
 		L"setoptiongroup",
 		L"setvariablegroup",
-		L"showhidetoggle",
-		L"showhidetogglefade",
+
+		// Skin
+		L"show",
+		L"hide",
+		L"toggle",
+		L"showfade",
+		L"hidefade",
+		L"togglefade",
 		L"fadeduration",
-		L"showhidetoggleblur",
-		L"addremoveblur",
 		L"move",
 		L"setwindowposition",
 		L"setanchor",
+		L"setzoomfactor",
 		L"activateconfig",
 		L"deactivateconfig",
 		L"toggleconfig",
 		L"update",
+		L"setupdate",
+		L"forceenablevisiblemode",
 		L"redraw",
 		L"refresh",
 		L"delay",
@@ -80,8 +98,14 @@ namespace util {
 		L"snapedges",
 		L"autoselectscreen",
 		L"editskin",
-		L"showhidetogglegroup",
-		L"showhidetogglefadegroup",
+
+		// Skin group
+		L"showgroup",
+		L"hidegroup",
+		L"togglegroup",
+		L"showfadegroup",
+		L"hidefadegroup",
+		L"togglefadegroup",
 		L"fadedurationgroup",
 		L"deactivateconfiggroup",
 		L"updategroup",
@@ -94,18 +118,39 @@ namespace util {
 		L"clickthroughgroup",
 		L"snapedgesgroup",
 		L"autoselectscreengroup",
-		L"showhidetogglemeter",
+
+		// Meter and meter group
+		L"showmeter",
+		L"hidemeter",
+		L"togglemeter",
 		L"updatemeter",
 		L"movemeter",
-		L"showhidetogglemetergroup",
+		L"showmetergroup",
+		L"hidemetergroup",
+		L"togglemetergroup",
 		L"updatemetergroup",
-		L"enabledisabletogglemeasure",
+
+		// Measure
+		L"enablemeasure",
+		L"disablemeasure",
+		L"togglemeasure",
 		L"pausemeasure",
+		L"unpausemeasure",
+		L"togglepausemeasure",
 		L"updatemeasure",
 		L"commandmeasure",
-		L"enabledisabletogglemeasuregroup",
+
+		// Measure group
+		L"enablemeasuregroup",
+		L"disablemeasuregroup",
+		L"togglemeasuregroup",
 		L"pausemeasuregroup",
+		L"unpausemeasuregroup",
+		L"togglepausemeasuregroup",
 		L"updatemeasuregroup",
+		L"commandmeasuregroup",
+
+		// Mouse action state
 		L"disablemouseaction",
 		L"clearmouseaction",
 		L"enablemouseaction",
@@ -118,38 +163,17 @@ namespace util {
 		L"clearmouseactionskingroup",
 		L"enablemouseactionskingroup",
 		L"togglemouseactionskingroup",
-		L"setoption",
-		L"setvariable",
-		L"setoptiongroup",
-		L"setvariablegroup",
-		L"showhidetoggle",
-		L"showhidetogglefade",
-		L"fadeduration",
-		L"showhidetoggleblur",
-		L"addremoveblur",
-		L"move",
-		L"setwindowposition",
-		L"setanchor",
-		L"activateconfig",
-		L"deactivateconfig",
-		L"toggleconfig",
-		L"update",
-		L"redraw",
-		L"refresh",
-		L"delay",
-		L"skinmenu",
-		L"skincustommenu",
-		L"settransparency",
-		L"zpos",
-		L"draggable",
-		L"keeponscreen",
-		L"clickthrough",
-		L"snapedges",
-		L"autoselectscreen",
-		L"editskin",
-		L"showhidetogglegroup",
-		L"showhidetogglefadegroup",
-		L"fadedurationgroup"
+
+		// Legacy Aero blur
+		L"showblur",
+		L"hideblur",
+		L"toggleblur",
+		L"addblur",
+		L"removeblur",
+
+		// Deprecated
+		L"execute",
+		L"pluginbang"
 	};
 
 
@@ -290,9 +314,10 @@ namespace util {
 
 				size_t cs = core.find_first_not_of( ws );
 				size_t ce = core.find_last_not_of( ws );
-				core = ( cs == std::wstring::npos )
-						? std::wstring()
-						: core.substr( cs, ce - cs + 1 );
+				core =
+					( cs == std::wstring::npos )
+					? std::wstring()
+					: core.substr( cs, ce - cs + 1 );
 			}
 
 			static const std::wregex datePattern( L"\\d{4}-\\d{1,2}-\\d{1,2}" );
@@ -382,7 +407,7 @@ namespace util {
 	 * Retrieves Rainmeter variable and converts to Lua integer.
 	 * Uses RmReplaceVariables internally.
 	 *
-	 * @param rain Measure instance.
+	 * @param measure Measure instance.
 	 * @param var Variable name (UTF-16).
 	 * @param[out] out Result integer.
 	 * @return true if variable exists and is numeric.
@@ -396,8 +421,8 @@ namespace util {
 	 * }
 	 * @endcode
 	 */
-	template <typename TRain> inline bool RmVarInt( TRain *rain, LPCWSTR var, lua_Integer &out ) {
-		LPCWSTR value = RmReplaceVariables( rain->rm, var );
+	template <typename TMeasure> inline bool RmVarInt( TMeasure *measure, LPCWSTR var, lua_Integer &out ) {
+		LPCWSTR value = RmReplaceVariables( measure->rm, var );
 		if ( !value || wcscmp( value, var ) == 0 )
 			return false;
 

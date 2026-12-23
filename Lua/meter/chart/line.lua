@@ -66,6 +66,8 @@
 
 require( 'math.utils' )
 
+local utils = require( 'meter.utils' )
+
 local M = {}
 M.__index = M
 
@@ -90,11 +92,19 @@ end
 
 -- @return max value of series data
 function M:addPoint( points, update )
-	for index, value in ipairs( points ) do
-		table.insert( self.series[ index ].data, value )
+	if not self.shape then
+		return 0
+	end
 
-		if #self.series[ index ].data > self.points then
-			table.remove( self.series[ index ].data, 1 )
+	for index, value in ipairs( points ) do
+		local serie = self.series[ index ]
+
+		if serie then
+			table.insert( serie.data, value )
+
+			if #serie.data > self.points then
+				table.remove( serie.data, 1 )
+			end
 		end
 	end
 
@@ -109,11 +119,15 @@ end
 
 -- @return max value of series data
 function M:update()
+	if not self.shape then
+		return 0
+	end
+
 	local lastX
 	local max = self.lineWidth
 
 	for _, serie in ipairs( self.series ) do
-		max = math.max( math.maximo( serie.data ), max )
+		max = math.max( math.maximo( serie.data ) or 0, max )
 	end
 
 
@@ -130,7 +144,7 @@ function M:update()
 		end
 
 
-		if serie._fill then
+		if serie._fill and #points > 0 then
 			local bgPath = {
 				self.paddingLeft,
 				self.height - ( self.paddingTop + self.paddingBottom )
@@ -147,7 +161,7 @@ function M:update()
 		end
 
 
-		if serie._stroke then
+		if serie._stroke and #points > 0 then
 			serie._stroke:polyline( points )
 		end
 
@@ -163,6 +177,12 @@ end
 
 return setmetatable( {}, {
 	__call = function( _, options )
+		-- only Shape meters can draw the chart
+		if not ( options.meter and options.meter.add ) then
+			utils.warn( 'chart.line ignored: options.meter must be a Shape meter' )
+			return setmetatable({ series = {} }, M )
+		end
+
 		local meta = {
 			shape         = options.meter,
 			points        = options.points        or 10,
@@ -176,7 +196,7 @@ return setmetatable( {}, {
 		}
 
 		meta.spacing = options.spacing and options.spacing or (( meta.width - meta.paddingLeft - meta.paddingRight ) / math.max( meta.points, 1 ))
-		meta.series  = options.series
+		meta.series  = options.series or {}
 
 		-- Cada prorpriedade line deve conter uma propriedade de data, que será um array de números
 		-- Caso esteja faltando número no array ele adiciona.
@@ -212,9 +232,13 @@ return setmetatable( {}, {
 			local background = false
 
 			if line.strokewidth ~= false then
+				-- a new shape starts with no stroke, so the width is always set
 				stroke = meta.shape:add()
-					:strokecolor( line.strokecolor )
-					:strokewidth( line.strokewidth )
+					:strokewidth( line.strokewidth or 1 )
+
+				if line.strokecolor then
+					stroke:strokecolor( line.strokecolor )
+				end
 
 				if line.strokedashes then
 					stroke:strokedashes( line.strokedashes[1], line.strokedashes[2] )
@@ -226,7 +250,7 @@ return setmetatable( {}, {
 			end
 
 
-			if line.fill ~= false then
+			if line.fill then
 				background = meta.shape:add()
 					:fill( line.fill )
 			end

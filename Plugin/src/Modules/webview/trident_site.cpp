@@ -160,12 +160,12 @@ namespace trident {
 			if ( !ppv )
 				return E_POINTER;
 			Control *ctrl = GetControl();
-			if ( guidService == SID_SInternetSecurityManager && riid == IID_IInternetSecurityManager && ctrl && ctrl->rain ) {
+			if ( guidService == SID_SInternetSecurityManager && riid == IID_IInternetSecurityManager && ctrl && ctrl->measure ) {
 
 				// Item 4: the manager is ALWAYS handed out (the deny list applies to every URL);
 				// the extra skin privileges are only granted when local files are allowed.
 				bool allowLocal = ctrl->sanitizeFlags == SANITIZE_NONE || ( ctrl->sanitizeFlags & ALLOW_LOCAL ) != 0;
-				std::wstring skinPath = allowLocal ? ctrl->rain->absPath( L"#CURRENTPATH#" ) : std::wstring();
+				std::wstring skinPath = allowLocal ? ctrl->measure->absPath( L"#CURRENTPATH#" ) : std::wstring();
 				*ppv = CreateSkinSecurityManager( skinPath, allowLocal, ctrl->allowActiveX, ctrl->allowCredentials, ctrl->allowCookies );
 				return S_OK;
 			}

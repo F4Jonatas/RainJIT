@@ -19,7 +19,7 @@
 
 /**
  * @file trident_protocol.cpp
- * @brief Pluggable WinINet/urlmon protocol `skin://` that serves files of the skin through Rain::absPath().
+ * @brief Pluggable WinINet/urlmon protocol `skin://` that serves files of the skin through Measure::absPath().
  * @license GPL-2.0-or-later (GNU General Public License v2.0 or later)
  *
  * @details
@@ -73,9 +73,9 @@ namespace trident {
 			return -1;
 		}
 
-		void LogSkin( Rain *rain, const std::wstring &msg ) {
-			if ( rain )
-				RN_LOG( rain, LOG_WARNING, ( L"[RainJIT:Trident] [SECURITY] skin:// " + msg ).c_str() );
+		void LogSkin( Measure *measure, const std::wstring &msg ) {
+			if ( measure )
+				RN_LOG( measure, LOG_WARNING, ( L"[RainJIT:Trident] [SECURITY] skin:// " + msg ).c_str() );
 		}
 
 		/// Lowercase extension (with the dot) of a path, or empty.
@@ -183,7 +183,7 @@ namespace trident {
 		/**
 		 * @brief Opens `path` and checks that the real file lies inside `rootDir`.
 		 *
-		 * @param path      Absolute path produced by Rain::absPath().
+		 * @param path      Absolute path produced by Measure::absPath().
 		 * @param rootDir   Folded, '/'-terminated final path of the root folder.
 		 * @param data      Receives the content.
 		 * @param reason    Receives a short English reason when the result is not Ok.
@@ -261,24 +261,24 @@ namespace trident {
 				for ( auto &pair : g_contexts )
 					contexts.push_back( pair.second );
 			}
-			Rain *logRain = nullptr;
+			Measure *logMeasure = nullptr;
 			for ( auto &ctx : contexts ) {
-				if ( ctx->alive && ctx->rain ) {
-					logRain = ctx->rain;
+				if ( ctx->alive && ctx->measure ) {
+					logMeasure = ctx->measure;
 					break;
 				}
 			}
 
 			SkinUrlParts parts;
 			if ( !ParseSkinUrl( wstring_to_utf8( wurl ), parts ) ) {
-				LogSkin( logRain, L"blocked (invalid or unsafe URL): " + wurl );
+				LogSkin( logMeasure, L"blocked (invalid or unsafe URL): " + wurl );
 				code = 403;
 				return E_ACCESSDENIED;
 			}
 
 			const std::wstring ext = ExtensionOf( parts.path );
 			if ( IsBlockedExtension( ext ) ) {
-				LogSkin( logRain, L"blocked (script-host file): " + wurl );
+				LogSkin( logMeasure, L"blocked (script-host file): " + wurl );
 				code = 403;
 				return E_ACCESSDENIED;
 			}
@@ -289,14 +289,14 @@ namespace trident {
 			std::wstring deniedDetail;
 
 			for ( auto &ctx : contexts ) {
-				if ( !ctx->alive || !ctx->rain )
+				if ( !ctx->alive || !ctx->measure )
 					continue;
-				Rain *rain = ctx->rain;
+				Measure *measure = ctx->measure;
 
-				const std::wstring abs = rain->absPath( prefix + parts.path );
+				const std::wstring abs = measure->absPath( prefix + parts.path );
 				// "@Resources" is often a symbolic link/junction to a shared folder: its own target is the allowed root
 				// for those URLs (the link is placed by the skin author). Everything else stays under ROOTCONFIGPATH.
-				const std::wstring root = rain->absPath( parts.resources ? L"#@#" : L"#ROOTCONFIGPATH#" );
+				const std::wstring root = measure->absPath( parts.resources ? L"#@#" : L"#ROOTCONFIGPATH#" );
 				// An unresolved variable stays in the text: never open that.
 				if ( abs.empty() || root.empty() || abs.find( L'#' ) != std::wstring::npos || root.find( L'#' ) != std::wstring::npos )
 					continue;
@@ -317,7 +317,7 @@ namespace trident {
 				}
 
 				if ( IsScannedExtension( ext ) && sanitize::ContainsVbScript( content ) ) {
-					LogSkin( rain, L"blocked (VBScript content): " + wurl );
+					LogSkin( measure, L"blocked (VBScript content): " + wurl );
 					code = 403;
 					return E_ACCESSDENIED;
 				}
@@ -329,7 +329,7 @@ namespace trident {
 			}
 
 			if ( denied ) {
-				LogSkin( logRain, L"blocked (" + deniedReason + L"): " + wurl + deniedDetail );
+				LogSkin( logMeasure, L"blocked (" + deniedReason + L"): " + wurl + deniedDetail );
 				code = 403;
 				return E_ACCESSDENIED;
 			}
@@ -589,11 +589,11 @@ namespace trident {
 		return true;
 	}
 
-	std::wstring SkinUrlToPath( Rain *rain, const std::string &url ) {
+	std::wstring SkinUrlToPath( Measure *measure, const std::string &url ) {
 		SkinUrlParts parts;
-		if ( !rain || !ParseSkinUrl( url, parts ) )
+		if ( !measure || !ParseSkinUrl( url, parts ) )
 			return {};
-		return rain->absPath( ( parts.resources ? L"#@#" : L"#ROOTCONFIGPATH#" ) + parts.path );
+		return measure->absPath( ( parts.resources ? L"#@#" : L"#ROOTCONFIGPATH#" ) + parts.path );
 	}
 
 	void RegisterSkinProtocol() {

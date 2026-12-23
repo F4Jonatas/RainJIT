@@ -178,7 +178,7 @@
 #include "comProxy.hpp"
 
 
-struct Rain;
+struct Measure;
 
 
 namespace trident {
@@ -280,7 +280,7 @@ namespace trident {
 		COLORREF colorKey; ///< Color-key for transparency, stored as COLORREF. Lua passes 0xRRGGBB; the body background is painted with this color.
 		long width, height; ///< Desired dimensions (before constraint and padding).
 		long left, top; ///< Desired position relative to parent.
-		Rain *rain; ///< Owning Rainmeter instance.
+		Measure *measure; ///< Owning Rainmeter instance.
 		std::string callbackKey; ///< Lua registry key for the callback function.
 		std::string browserKey; ///< Lua registry key for the browser object (used to inject self).
 		bool enabled; ///< Whether event processing is active.
@@ -341,11 +341,11 @@ namespace trident {
 	};
 
 	/**
-	 * @brief Global context for trident module, one per Rain instance.
+	 * @brief Global context for trident module, one per Measure instance.
 	 */
 	struct Context {
 		std::unordered_map<int, std::unique_ptr<Control>> controls; ///< Active controls mapped by configId. unique_ptr keeps Control addresses stable across rehash.
-		Rain *rain = nullptr; ///< Owning Rainmeter instance.
+		Measure *measure = nullptr; ///< Owning Rainmeter instance.
 		HWND hiddenWindow = nullptr; ///< Hidden message-only window for COM STA.
 		std::queue<MshtmlEvent> eventBuffer; ///< Thread-safe event queue.
 		std::mutex eventMutex; ///< Mutex protecting eventBuffer.
@@ -363,28 +363,28 @@ namespace trident {
 	 * Called during plugin initialization.
 	 *
 	 * @param L   Lua state.
-	 * @param rain Pointer to the Rain instance (passed as upvalue).
+	 * @param measure Pointer to the Measure instance (passed as upvalue).
 	 */
-	void RegisterModule( lua_State *L, Rain *rain );
+	void RegisterModule( lua_State *L, Measure *measure );
 
 	/**
 	 * @brief Processes pending browser events and invokes Lua callbacks.
 	 *
 	 * Must be called periodically (e.g., from Rainmeter's Update cycle).
 	 *
-	 * @param rain Pointer to the Rain instance.
+	 * @param measure Pointer to the Measure instance.
 	 * @return Number of events processed.
 	 */
-	int ProcessMessages( Rain *rain );
+	int ProcessMessages( Measure *measure );
 
 	/**
-	 * @brief Releases all resources associated with a Rain instance.
+	 * @brief Releases all resources associated with a Measure instance.
 	 *
 	 * Disconnects event sinks, destroys windows, and uninitializes COM if this
 	 * was the last active context.
 	 *
-	 * @param rain Pointer to the Rain instance to clean up.
+	 * @param measure Pointer to the Measure instance to clean up.
 	 */
-	void Cleanup( Rain *rain );
+	void Cleanup( Measure *measure );
 
 } // namespace trident

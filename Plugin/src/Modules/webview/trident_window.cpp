@@ -335,10 +335,10 @@ namespace trident {
 	/**
 	 * @brief Creates the popup window hosting the Shell.Explorer control.
 	 */
-	bool CreateWebBrowserControl( Control &ctrl, Rain *rain, std::string &outError ) {
+	bool CreateWebBrowserControl( Control &ctrl, Measure *measure, std::string &outError ) {
 		if ( !IsWindow( ctrl.hwndParent ) ) {
 			outError = "Invalid parent window handle";
-			RN_LOG( rain, LOG_ERROR, L"[RainJIT:Trident] Invalid hwndParent." );
+			RN_LOG( measure, LOG_ERROR, L"[RainJIT:Trident] Invalid hwndParent." );
 			return false;
 		}
 
@@ -404,7 +404,7 @@ namespace trident {
 			wchar_t buf[128];
 			swprintf_s( buf, L"[RainJIT:Trident] CreateWindowEx failed. GetLastError=%lu", err );
 			outError = wstring_to_utf8( buf );
-			RN_LOG( rain, LOG_ERROR, buf );
+			RN_LOG( measure, LOG_ERROR, buf );
 			return false;
 		}
 
@@ -440,7 +440,7 @@ namespace trident {
 			DestroyWindow( hwndPopup );
 			ctrl.hwndControl = nullptr;
 			outError = "AtlAxGetControl failed";
-			RN_LOG( rain, LOG_ERROR, L"[RainJIT:Trident] AtlAxGetControl failed." );
+			RN_LOG( measure, LOG_ERROR, L"[RainJIT:Trident] AtlAxGetControl failed." );
 			return false;
 		}
 
@@ -449,7 +449,7 @@ namespace trident {
 			DestroyWindow( hwndPopup );
 			ctrl.hwndControl = nullptr;
 			outError = "QueryInterface(IWebBrowser2) failed";
-			RN_LOG( rain, LOG_ERROR, L"[RainJIT:Trident] QueryInterface(IWebBrowser2) failed." );
+			RN_LOG( measure, LOG_ERROR, L"[RainJIT:Trident] QueryInterface(IWebBrowser2) failed." );
 			return false;
 		}
 
@@ -479,10 +479,10 @@ namespace trident {
 		if ( !SetWindowSubclass( ctrl.hwndParent, ParentSubclassProc, subclassId, (DWORD_PTR)subData ) ) {
 			delete subData;
 			ctrl.subclassData = nullptr;
-			RN_LOG( rain, LOG_WARNING, L"[RainJIT:Trident] SetWindowSubclass failed." );
+			RN_LOG( measure, LOG_WARNING, L"[RainJIT:Trident] SetWindowSubclass failed." );
 		} else {
 			ctrl.subclassData = subData;
-			RN_LOG( rain, LOG_DEBUG, L"[RainJIT:Trident] Parent subclass installed." );
+			RN_LOG( measure, LOG_DEBUG, L"[RainJIT:Trident] Parent subclass installed." );
 		}
 
 		{
@@ -499,7 +499,7 @@ namespace trident {
 				ctrl.cornerRadius
 			);
 			// clang-format on
-			RN_LOG( rain, LOG_DEBUG, buf );
+			RN_LOG( measure, LOG_DEBUG, buf );
 		}
 
 		return true;

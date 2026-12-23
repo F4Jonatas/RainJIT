@@ -11,7 +11,7 @@
 #include <string>
 
 #include "hotkey.hpp"
-#include <Includes/rain.hpp>
+#include <Includes/measure.hpp>
 #include <utils/strings.hpp>
 
 
@@ -26,11 +26,11 @@ static bool ExecuteMouseCallback( hotkey::Context *ctx, const hotkey::MouseConfi
 // ---------------------------------------------------------------------------
 static bool ExecuteMouseCallback( hotkey::Context *ctx, const hotkey::MouseConfig &config,
                                   const hotkey::MouseEvent &ev ) {
-	if ( !ctx || !ctx->rain || !ctx->rain->L ) return true;
+	if ( !ctx || !ctx->measure || !ctx->measure->L ) return true;
 
-	lua_State  *L   = ctx->rain->L;
+	lua_State  *L   = ctx->measure->L;
 	int         top = lua_gettop( L );
-	std::string key = hotkey::internal::GetMouseCallbackKey( ctx->rain, config.id );
+	std::string key = hotkey::internal::GetMouseCallbackKey( ctx->measure, config.id );
 
 	lua_getfield( L, LUA_REGISTRYINDEX, key.c_str() );
 	if ( !lua_isfunction( L, -1 ) ) { lua_settop( L, top ); return true; }
@@ -43,7 +43,7 @@ static bool ExecuteMouseCallback( hotkey::Context *ctx, const hotkey::MouseConfi
 	lua_pushinteger( L, ev.delta );       lua_setfield( L, -2, "delta" );
 	lua_pushboolean( L, ev.horizontal );  lua_setfield( L, -2, "horizontal" );
 	lua_pushnumber ( L, static_cast<lua_Number>( ev.timestamp ) ); lua_setfield( L, -2, "timestamp" );
-	lua_pushboolean( L, hotkey::internal::SkinHasFocus( ctx->rain ) ); lua_setfield( L, -2, "focus" );
+	lua_pushboolean( L, hotkey::internal::SkinHasFocus( ctx->measure ) ); lua_setfield( L, -2, "focus" );
 
 	bool shouldBlock = false;
 	if ( lua_pcall( L, 1, 1, 0 ) == LUA_OK ) {
@@ -51,9 +51,9 @@ static bool ExecuteMouseCallback( hotkey::Context *ctx, const hotkey::MouseConfi
 		lua_pop( L, 1 );
 	} else {
 		const char *err = lua_tostring( L, -1 );
-		if ( err && *err && ctx->rain->rm ) {
+		if ( err && *err && ctx->measure->rm ) {
 			std::wstring msg = L"Hotkey mouse callback error: " + utf8_to_wstring( err );
-			RmLog( ctx->rain->rm, LOG_WARNING, msg.c_str() );
+			RmLog( ctx->measure->rm, LOG_WARNING, msg.c_str() );
 		}
 		lua_pop( L, 1 );
 	}
@@ -143,7 +143,7 @@ namespace hotkey {
 				MouseConfig &cfg = cfgPair.second;
 				if ( !cfg.enabled ) continue;
 				if ( raw.injected && !cfg.allowInjected ) continue;
-				if ( cfg.requireFocus && !internal::SkinHasFocus( ctx->rain ) ) continue;
+				if ( cfg.requireFocus && !internal::SkinHasFocus( ctx->measure ) ) continue;
 				if ( !( cfg.eventFlags & evFlag ) ) continue;
 				if ( btnFlag != MBUTTON_NONE && !( cfg.buttonFlags & btnFlag ) ) continue;
 				ev.configId = cfg.id;
@@ -335,7 +335,7 @@ static int ms_remove( lua_State *L ) {
 		auto it = ctx->mouseConfigs.find( id );
 		if ( it != ctx->mouseConfigs.end() ) {
 			ctx->mouseConfigs.erase( it );
-			std::string key = hotkey::internal::GetMouseCallbackKey( ctx->rain, id );
+			std::string key = hotkey::internal::GetMouseCallbackKey( ctx->measure, id );
 			lua_pushnil( L );
 			lua_setfield( L, LUA_REGISTRYINDEX, key.c_str() );
 			if ( ctx->mouseConfigs.empty() ) hotkey::internal::ReleaseMouseHook();
@@ -356,7 +356,7 @@ static int ms_gc( lua_State *L ) {
 		auto it = ctx->mouseConfigs.find( id );
 		if ( it != ctx->mouseConfigs.end() ) {
 			ctx->mouseConfigs.erase( it );
-			std::string key = hotkey::internal::GetMouseCallbackKey( ctx->rain, id );
+			std::string key = hotkey::internal::GetMouseCallbackKey( ctx->measure, id );
 			lua_pushnil( L );
 			lua_setfield( L, LUA_REGISTRYINDEX, key.c_str() );
 			if ( ctx->mouseConfigs.empty() ) hotkey::internal::ReleaseMouseHook();
@@ -383,16 +383,16 @@ static const luaL_Reg ms_methods[] = {
 namespace hotkey {
 
 	int hotkeyMouse( lua_State *L ) {
-		auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
-		if ( !rain ) { lua_pushnil( L ); lua_pushstring( L, "Rain instance not found" ); return 2; }
+		auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+		if ( !measure ) { lua_pushnil( L ); lua_pushstring( L, "Measure instance not found" ); return 2; }
 
 		std::lock_guard<std::recursive_mutex> lock( internal::g_contextsMutex );
 
 		Context *ctx = nullptr;
-		auto     it  = internal::g_contexts.find( rain );
+		auto     it  = internal::g_contexts.find( measure );
 		if ( it == internal::g_contexts.end() ) {
-			ctx = new Context(); ctx->rain = rain;
-			internal::g_contexts[rain] = ctx;
+			ctx = new Context(); ctx->measure = measure;
+			internal::g_contexts[measure] = ctx;
 			internal::g_liveContexts.insert( ctx );
 		} else { ctx = it->second; }
 
@@ -490,14 +490,14 @@ namespace hotkey {
 		// callback
 		lua_getfield( L, 1, "callback" );
 		if ( !lua_isfunction( L, -1 ) ) { lua_pop( L, 1 ); lua_pushnil( L ); lua_pushstring( L, "callback is required" ); return 2; }
-		std::string regKey = internal::GetMouseCallbackKey( rain, config.id );
+		std::string regKey = internal::GetMouseCallbackKey( measure, config.id );
 		lua_pushvalue( L, -1 );
 		lua_setfield( L, LUA_REGISTRYINDEX, regKey.c_str() );
 		lua_pop( L, 1 );
 
 		ctx->mouseConfigs[config.id] = config;
 
-		if ( !internal::EnsureMouseHook( rain ) ) {
+		if ( !internal::EnsureMouseHook( measure ) ) {
 			ctx->mouseConfigs.erase( config.id );
 			lua_pushnil( L ); lua_pushstring( L, "Failed to install mouse hook" ); return 2;
 		}

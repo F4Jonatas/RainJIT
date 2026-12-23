@@ -5,7 +5,7 @@
  */
 
 #include "xml.hpp"
-#include <Includes/rain.hpp>
+#include <Includes/measure.hpp>
 #include <utils/strings.hpp>
 
 #include <algorithm>
@@ -27,22 +27,22 @@ static constexpr const char *MT_NODESET = "xml.nodeSet";
 // ---------------------------------------------------------------------------
 // Internal logging helper
 //
-// Retrieves the Rain* stored in the Lua registry by RegisterModule and logs
-// via RmLog. Falls back silently if Rain* is unavailable (e.g. unit-test env).
+// Retrieves the Measure* stored in the Lua registry by RegisterModule and logs
+// via RmLog. Falls back silently if Measure* is unavailable (e.g. unit-test env).
 // ---------------------------------------------------------------------------
 
-static Rain *GetRain( lua_State *L ) {
-	lua_getfield( L, LUA_REGISTRYINDEX, "__xml_rain" );
-	Rain *rain = static_cast<Rain *>( lua_touserdata( L, -1 ) );
+static Measure *GetMeasure( lua_State *L ) {
+	lua_getfield( L, LUA_REGISTRYINDEX, "__xml_measure" );
+	Measure *measure = static_cast<Measure *>( lua_touserdata( L, -1 ) );
 	lua_pop( L, 1 );
-	return rain;
+	return measure;
 }
 
 static void XmlLog( lua_State *L, int level, const char *msg ) {
 #ifdef __RAINMETERAPI_H__
-	Rain *rain = GetRain( L );
-	if ( rain && rain->rm )
-		RmLog( rain->rm, level, utf8_to_wstring( msg ).c_str() );
+	Measure *measure = GetMeasure( L );
+	if ( measure && measure->rm )
+		RmLog( measure->rm, level, utf8_to_wstring( msg ).c_str() );
 #else
 	(void)L;
 	(void)level;
@@ -1147,10 +1147,10 @@ extern "C" int luaopen_xml( lua_State *L ) {
 	return 1;
 }
 
-void xml::RegisterModule( lua_State *L, Rain *rain ) {
-	// Store Rain* in the Lua registry so binding functions can retrieve it for logging.
-	lua_pushlightuserdata( L, static_cast<void *>( rain ) );
-	lua_setfield( L, LUA_REGISTRYINDEX, "__xml_rain" );
+void xml::RegisterModule( lua_State *L, Measure *measure ) {
+	// Store Measure* in the Lua registry so binding functions can retrieve it for logging.
+	lua_pushlightuserdata( L, static_cast<void *>( measure ) );
+	lua_setfield( L, LUA_REGISTRYINDEX, "__xml_measure" );
 
 	lua_getglobal( L, "package" );
 	lua_getfield( L, -1, "preload" );

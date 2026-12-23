@@ -34,16 +34,16 @@ namespace trident {
 	 * DrainEventQueue. Callbacks fired during drain may call browser:quit()
 	 * which acquires the mutex in DoQuit - holding it here would deadlock.
 	 */
-	int ProcessMessages( Rain *rain ) {
+	int ProcessMessages( Measure *measure ) {
 		std::shared_ptr<Context> ctx;
 		{
 			std::lock_guard<std::mutex> lock( g_contextsMutex );
-			auto it = g_contexts.find( rain );
+			auto it = g_contexts.find( measure );
 			if ( it == g_contexts.end() )
 				return 0;
 			ctx = it->second;
 		}
-		return DrainEventQueue( ctx.get(), rain );
+		return DrainEventQueue( ctx.get(), measure );
 	}
 
 	/**
@@ -56,11 +56,11 @@ namespace trident {
 	 * MSHTML (EventSink, WebBrowserSite, ExternalDispatch) keep it alive and see
 	 * `alive == false` / an empty `controls` map after this function returns.
 	 */
-	void Cleanup( Rain *rain ) {
+	void Cleanup( Measure *measure ) {
 		std::shared_ptr<Context> ctx;
 		{
 			std::lock_guard<std::mutex> lock( g_contextsMutex );
-			auto it = g_contexts.find( rain );
+			auto it = g_contexts.find( measure );
 			if ( it == g_contexts.end() )
 				return;
 			ctx = it->second;
@@ -83,18 +83,18 @@ namespace trident {
 				ctrl.handle = nullptr;
 			}
 
-			TeardownControl( ctrl, rain ); // item 37: the same path as quit()
+			TeardownControl( ctrl, measure ); // item 37: the same path as quit()
 		}
 
 		// Items 25/26: Lua functions/tables that were handed to COM (event handlers, callbacks) must stop
 		// referencing the state before it goes away; COM may still hold them.
-		if ( rain && rain->L ) {
-			luaVariant::ReleaseAll( rain->L );
-			ComProxy::ReleaseAll( rain->L ); // item 37: drop the COM references before OleUninitialize
+		if ( measure && measure->L ) {
+			luaVariant::ReleaseAll( measure->L );
+			ComProxy::ReleaseAll( measure->L ); // item 37: drop the COM references before OleUninitialize
 		}
 
 		ctx->alive = false;
-		ctx->rain = nullptr;
+		ctx->measure = nullptr;
 		ctx->controls.clear();
 		// ctx is released when the last COM object referencing it goes away.
 
@@ -120,22 +120,22 @@ namespace trident {
 	// -------------------------------------------------------------------------
 
 	extern "C" int luaopen_trident( lua_State *L ) {
-		Rain *rain = (Rain *)lua_touserdata( L, lua_upvalueindex( 1 ) );
+		Measure *measure = (Measure *)lua_touserdata( L, lua_upvalueindex( 1 ) );
 		lua_newtable( L );
-		lua_pushlightuserdata( L, rain );
+		lua_pushlightuserdata( L, measure );
 		lua_pushcclosure( L, l_create, 1 );
 		lua_setfield( L, -2, "create" );
 		return 1;
 	}
 
-	void RegisterModule( lua_State *L, Rain *rain ) {
+	void RegisterModule( lua_State *L, Measure *measure ) {
 		ComProxy::Register( L );
 		// Item 36: Lua functions called by COM (event handlers written in Lua) count as re-entrant frames.
 		luaVariant::CallEnterHook() = &ComCallEnter;
 		luaVariant::CallLeaveHook() = &ComCallLeave;
 		lua_getglobal( L, "package" );
 		lua_getfield( L, -1, "preload" );
-		lua_pushlightuserdata( L, rain );
+		lua_pushlightuserdata( L, measure );
 		lua_pushcclosure( L, luaopen_trident, 1 );
 		lua_setfield( L, -2, "webview.trident" );
 		lua_pop( L, 2 );

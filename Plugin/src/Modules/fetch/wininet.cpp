@@ -28,7 +28,7 @@
 #include <string>
 #include <vector>
 
-#include <Includes/rain.hpp>
+#include <Includes/measure.hpp>
 #include <Utils/strings.hpp>
 
 // Default User-Agent - matches a real Chrome browser so servers accept the request.
@@ -43,8 +43,8 @@ namespace wininet {
 	 */
 	static void Log( std::shared_ptr<core::FetchContext> &ctx, int level, const wchar_t *msg ) {
 #ifdef __RAINMETERAPI_H__
-		if ( ctx->rainValid && ctx->rain && ctx->rain->rm )
-			RmLog( ctx->rain->rm, level, msg );
+		if ( ctx->measureValid && ctx->measure && ctx->measure->rm )
+			RmLog( ctx->measure->rm, level, msg );
 #else
 		(void)ctx;
 		(void)level;
@@ -416,13 +416,13 @@ namespace wininet {
 		auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>( std::chrono::steady_clock::now() - operationStart ).count();
 
 #ifdef __RAINMETERAPI_H__
-		if ( ctx->rainValid && ctx->rain && ctx->rain->rm ) {
+		if ( ctx->measureValid && ctx->measure && ctx->measure->rm ) {
 			std::wstring msg = L"[RainJIT:Fetch] Completed in " + std::to_wstring( totalMs ) + L"ms | status: " + std::to_wstring( response.status ) + L" | driver: wininet";
 
 			if ( !response.error.empty() )
 				msg += L" | error: " + utf8_to_wstring( response.error );
 
-			RmLog( ctx->rain->rm, LOG_DEBUG, msg.c_str() );
+			RmLog( ctx->measure->rm, LOG_DEBUG, msg.c_str() );
 		}
 #endif
 

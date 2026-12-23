@@ -26,7 +26,7 @@
  * using WinHTTP with worker threads and Lua bindings.
  */
 namespace fetch {
-	void CleanupAutoDispatch( Rain *rain );
+	void CleanupAutoDispatch( Measure *measure );
 
 	// Re-export commonly used functions
 	using core::CleanupContexts;

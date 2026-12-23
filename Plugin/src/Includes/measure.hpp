@@ -1,5 +1,5 @@
 /**
- * @file rain.hpp
+ * @file measure.hpp
  * @brief Main Measure structure declaration for RainJIT plugin.
  * @license GPL v2.0 License
  *
@@ -7,10 +7,10 @@
  * Measure instance with an embedded LuaJIT runtime. Each Measure
  * maintains its own Lua state, timing, scheduling, and skin context.
  *
- * This header declares the Rain structure, which acts as the
+ * This header declares the Measure structure, which acts as the
  * bridge between Rainmeter's plugin lifecycle and the Lua runtime.
  *
- * @struct Rain
+ * @struct Measure
  * @brief Core Measure structure for RainJIT plugin.
  *
  * Each instance represents an independent Rainmeter Measure,
@@ -54,14 +54,14 @@
 
 
 /**
- * @struct Rain
+ * @struct Measure
  * @brief Main Measure state container.
  *
  * Stores all runtime state associated with a RainJIT Measure,
  * including Rainmeter context, Lua runtime, timing information,
  * and deferred initialization control.
  */
-struct Rain {
+struct Measure {
 	/// @brief Pointer to Rainmeter skin context (used for bangs execution).
 	void *skin;
 
@@ -126,7 +126,7 @@ struct Rain {
 	 * - ready and initCalled set to false
 	 * - Time tracking not yet initialized
 	 */
-	Rain();
+	Measure();
 
 
 
@@ -140,7 +140,7 @@ struct Rain {
 	 * - Lua state closed
 	 * - Internal pointers invalidated
 	 */
-	~Rain();
+	~Measure();
 
 
 

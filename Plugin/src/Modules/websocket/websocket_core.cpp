@@ -7,7 +7,7 @@
 #include "websocket_core.hpp"
 #include "websocket_network.hpp"
 
-#include <Includes/rain.hpp>
+#include <Includes/measure.hpp>
 #include <RainmeterAPI.hpp>
 
 
@@ -18,8 +18,8 @@
 namespace websocket::core {
 
 	// Context implementation
-	Context::Context( Rain *r ) :
-		rain( r ) {
+	Context::Context( Measure *r ) :
+		measure( r ) {
 		for ( int i = 0; i < Event::COUNT; i++ ) {
 			refHandlers[i] = LUA_NOREF;
 			wanted[i].store( false );
@@ -45,8 +45,8 @@ namespace websocket::core {
 		if ( !any )
 			return;
 
-		if ( rain && rain->L ) {
-			lua_State *L = rain->L;
+		if ( measure && measure->L ) {
+			lua_State *L = measure->L;
 
 			for ( int i = 0; i < Event::COUNT; i++ ) {
 				if ( refHandlers[i] != LUA_NOREF ) {
@@ -113,14 +113,14 @@ namespace websocket::core {
 
 
 
-	void ContextRegistry::removeAllByRain( Rain *rain ) {
+	void ContextRegistry::removeAllByMeasure( Measure *measure ) {
 		std::vector<std::shared_ptr<Context>> removed;
 
 		{
 			std::lock_guard<std::mutex> lock( mutex_ );
 
 			for ( auto it = contexts_.begin(); it != contexts_.end(); ) {
-				if ( it->second->rain == rain ) {
+				if ( it->second->measure == measure ) {
 					removed.push_back( it->second );
 					it = contexts_.erase( it );
 				}
@@ -133,7 +133,7 @@ namespace websocket::core {
 		// Stopped outside the registry lock: every server thread is asked to close
 		// its sockets and leave its loop.
 		for ( auto &ctx : removed ) {
-			ctx->rainValid = false;
+			ctx->measureValid = false;
 			ctx->stopped = true;
 
 			if ( ctx->running.load() || ctx->workerAlive.load() > 0 )
@@ -163,7 +163,7 @@ namespace websocket::core {
 
 
 
-	void CleanupContexts( Rain *rain ) {
-		ContextRegistry::instance().removeAllByRain( rain );
+	void CleanupContexts( Measure *measure ) {
+		ContextRegistry::instance().removeAllByMeasure( measure );
 	}
 } // namespace websocket::core

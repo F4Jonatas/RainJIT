@@ -1,6 +1,6 @@
 /**
- * @file binding.cpp
- * @brief Lua binding for Rain (Measure) structure.
+ * @file measure_lua.cpp
+ * @brief Lua binding for the Measure structure.
  * @license GPL v2.0 License
  *
  * Implements the bridge between Lua and C++ `Measure` structure,
@@ -34,12 +34,14 @@
  */
 
 
+#include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <codecvt>
 #include <cstdio>
 #include <lua.hpp>
 
-#include <Includes/rain.hpp>
+#include <Includes/measure.hpp>
 #include <RainmeterAPI.hpp>
 #include <utils/strings.hpp>
 #include <utils/util.hpp>
@@ -53,7 +55,7 @@
  * @brief Checks if the current skin window is in focus.
  *
  * This function returns **true** if the skin window managed by
- * the Rain instance is the active foreground window.
+ * the Measure instance is the active foreground window.
  *
  * @param L Lua state.
  * @return 1 (boolean) indicating whether the skin is focused.
@@ -66,16 +68,16 @@
  * @endcode
  */
 static int isFocused( lua_State *L ) {
-	auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 
-	if ( !rain || !rain->hwnd || !IsWindow( rain->hwnd ) ) {
+	if ( !measure || !measure->hwnd || !IsWindow( measure->hwnd ) ) {
 		lua_pushboolean( L, 0 );
 		return 1;
 	}
 
 	HWND foreground = GetForegroundWindow();
 
-	lua_pushboolean( L, foreground == rain->hwnd );
+	lua_pushboolean( L, foreground == measure->hwnd );
 	return 1;
 }
 
@@ -166,8 +168,8 @@ static int getSkin( lua_State *L ) {
  * @endcode
  */
 static int readFormula( lua_State *L ) {
-	Rain *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
-	if ( !rain || !rain->rm ) {
+	Measure *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	if ( !measure || !measure->rm ) {
 		lua_pushnil( L );
 		return 1;
 	}
@@ -183,13 +185,13 @@ static int readFormula( lua_State *L ) {
 		defaultValue = static_cast<double>( luaL_checknumber( L, 3 ) );
 
 
-	std::wstring measureName = RmGetMeasureName( rain->rm );
+	std::wstring measureName = RmGetMeasureName( measure->rm );
 
 	/* Define temporary option */
-	rain->bang( L"!SetOption " + measureName + L" __Formula " + L"\"(" + wexpr + L")\"" );
+	measure->bang( L"!SetOption " + measureName + L" __Formula " + L"\"(" + wexpr + L")\"" );
 
 	/* Evaluate formula */
-	double result = RmReadFormulaFromSection( rain->rm, measureName.c_str(), L"__Formula", defaultValue );
+	double result = RmReadFormulaFromSection( measure->rm, measureName.c_str(), L"__Formula", defaultValue );
 
 	lua_pushnumber( L, result );
 	return 1;
@@ -239,8 +241,8 @@ static int toString( lua_State *L ) {
  * @endcode
  */
 static int absPath( lua_State *L ) {
-	auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
-	if ( !rain || !rain->rm ) {
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	if ( !measure || !measure->rm ) {
 		lua_pushnil( L );
 		return 1;
 	}
@@ -251,7 +253,7 @@ static int absPath( lua_State *L ) {
 		return 1;
 	}
 
-	std::wstring result = rain->absPath( utf8_to_wstring( path_utf8 ) );
+	std::wstring result = measure->absPath( utf8_to_wstring( path_utf8 ) );
 	if ( result.empty() ) {
 		lua_pushnil( L );
 		return 1;
@@ -271,7 +273,7 @@ static int absPath( lua_State *L ) {
  *
  * If @p hwnd is provided (as lightuserdata), the function retrieves the
  * rectangle of that window. Otherwise, it falls back to the internal
- * rain->hwnd handle.
+ * measure->hwnd handle.
  *
  * @param L Lua state.
  * @return 1 (table with rect properties) or nil on failure.
@@ -306,9 +308,9 @@ static int absPath( lua_State *L ) {
  * @endcode
  */
 static int getRect( lua_State *L ) {
-	auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 
-	if ( !rain ) {
+	if ( !measure ) {
 		lua_pushnil( L );
 		return 1;
 	}
@@ -317,14 +319,14 @@ static int getRect( lua_State *L ) {
 	 * Resolve target HWND.
 	 *
 	 * If argument #1 exists and is lightuserdata, treat it as HWND.
-	 * Otherwise fallback to rain->hwnd.
+	 * Otherwise fallback to measure->hwnd.
 	 */
 	HWND target = nullptr;
 
 	if ( !lua_isnoneornil( L, 2 ) && lua_islightuserdata( L, 2 ) )
 		target = static_cast<HWND>( lua_touserdata( L, 2 ) );
 	else
-		target = rain->hwnd;
+		target = measure->hwnd;
 
 	// Validate window handle.
 	if ( !target || !IsWindow( target ) ) {
@@ -382,10 +384,10 @@ static int getRect( lua_State *L ) {
  * @return 1 (integer) or nil.
  */
 static int getX( lua_State *L ) {
-	auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 
 	lua_Integer v;
-	if ( ! util::RmVarInt( rain, L"#CURRENTCONFIGX#", v ) )
+	if ( ! util::RmVarInt( measure, L"#CURRENTCONFIGX#", v ) )
 		lua_pushnil( L );
 	else
 		lua_pushinteger( L, v );
@@ -404,10 +406,10 @@ static int getX( lua_State *L ) {
  * @return 1 (integer) or nil.
  */
 static int getY( lua_State *L ) {
-	auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 
 	lua_Integer v;
-	if ( !util::RmVarInt( rain, L"#CURRENTCONFIGY#", v ) )
+	if ( !util::RmVarInt( measure, L"#CURRENTCONFIGY#", v ) )
 		lua_pushnil( L );
 	else
 		lua_pushinteger( L, v );
@@ -426,10 +428,10 @@ static int getY( lua_State *L ) {
  * @return 1 (integer) or nil.
  */
 static int getW( lua_State *L ) {
-	auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 
 	lua_Integer v;
-	if ( !util::RmVarInt( rain, L"#CURRENTCONFIGWIDTH#", v ) )
+	if ( !util::RmVarInt( measure, L"#CURRENTCONFIGWIDTH#", v ) )
 		lua_pushnil( L );
 	else
 		lua_pushinteger( L, v );
@@ -448,10 +450,10 @@ static int getW( lua_State *L ) {
  * @return 1 (integer) or nil.
  */
 static int getH( lua_State *L ) {
-	auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 
 	lua_Integer v;
-	if ( !util::RmVarInt( rain, L"#CURRENTCONFIGHEIGHT#", v ) )
+	if ( !util::RmVarInt( measure, L"#CURRENTCONFIGHEIGHT#", v ) )
 		lua_pushnil( L );
 	else
 		lua_pushinteger( L, v );
@@ -498,8 +500,8 @@ static int getH( lua_State *L ) {
  * @see https://docs.rainmeter.net/manual/bangs/#Move
  */
 static int moveSkin( lua_State *L ) {
-	auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
-	if ( !rain || !rain->skin )
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	if ( !measure || !measure->skin )
 		return 0;
 
 	// Get X coordinate (required)
@@ -522,9 +524,195 @@ static int moveSkin( lua_State *L ) {
 		cmd += L" \"" + wconfig + L"\"";
 
 	// Execute the bang
-	rain->bang( cmd );
+	measure->bang( cmd );
 
 	return 0;
+}
+
+
+
+/**
+ * @brief Lua: rain:scale() → number
+ *
+ * Effective scale of the skin (window DPI and zoom combined). Skin units
+ * multiplied by it give the size in screen pixels.
+ *
+ * @param L Lua state.
+ * @return 1 (number, 1.0 = 100%) or nil.
+ *
+ * @code{.lua}
+ * local pixels = 100 * rain:scale()
+ * @endcode
+ */
+static int getScale( lua_State *L ) {
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	if ( !measure || !measure->rm ) {
+		lua_pushnil( L );
+		return 1;
+	}
+
+	lua_pushnumber( L, RmGetSkinScale( measure->rm ) );
+	return 1;
+}
+
+
+
+/**
+ * @brief Lua: rain:dpi() → number
+ *
+ * DPI scale of the skin window.
+ *
+ * @param L Lua state.
+ * @return 1 (number, 1.0 = 96 DPI) or nil.
+ */
+static int getDpi( lua_State *L ) {
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	if ( !measure || !measure->rm ) {
+		lua_pushnil( L );
+		return 1;
+	}
+
+	lua_pushnumber( L, RmGetSkinDpiScale( measure->rm ) );
+	return 1;
+}
+
+
+
+/**
+ * @brief Lua: rain:zoom() → number
+ *
+ * Zoom scale of the skin.
+ *
+ * @param L Lua state.
+ * @return 1 (number, 1.0 = no zoom) or nil.
+ */
+static int getZoom( lua_State *L ) {
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	if ( !measure || !measure->rm ) {
+		lua_pushnil( L );
+		return 1;
+	}
+
+	lua_pushnumber( L, RmGetSkinZoomScale( measure->rm ) );
+	return 1;
+}
+
+
+
+/**
+ * @brief Build a skin setting bang with an optional config argument.
+ *
+ * @param[in] bang Bang name, including the leading `!`.
+ * @param[in] value Numeric value of the setting.
+ * @param[in] config Config name in UTF-8, or nullptr for the current skin.
+ *                   Leading and trailing whitespace is ignored.
+ * @return Complete bang command.
+ */
+static std::wstring settingBang( const wchar_t *bang, lua_Integer value, const char *config ) {
+	std::wstring cmd = std::wstring( bang ) + L" " + std::to_wstring( value );
+
+	if ( config ) {
+		const std::wstring wconfig = trimW( utf8_to_wstring( config ) );
+
+		if ( !wconfig.empty() )
+			cmd += L" \"" + wconfig + L"\"";
+	}
+
+	return cmd;
+}
+
+
+
+/**
+ * @brief Lua: rain:zPos([position [, config]]) → integer
+ *
+ * Gets the z-position of the current skin, or sets it with `!ZPos`.
+ * Positions: -2 on desktop, -1 bottom, 0 normal, 1 on top, 2 always on top.
+ *
+ * @param L Lua state.
+ * @return 1 (current or applied position) or nil.
+ *
+ * @param[in] position Optional integer from -2 to 2.
+ * @param[in] config Optional config to change (default: current skin).
+ *
+ * @raise LuaError if @p position is not an integer from -2 to 2.
+ *
+ * @code{.lua}
+ * local z = rain:zPos()
+ * rain:zPos(2)
+ * rain:zPos(-2, "illustro\\Clock")
+ * @endcode
+ */
+static int skinZPos( lua_State *L ) {
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	if ( !measure || !measure->rm ) {
+		lua_pushnil( L );
+		return 1;
+	}
+
+	// Getter
+	if ( lua_isnoneornil( L, 2 ) ) {
+		lua_pushinteger( L, RmGetSkinZPos( measure->rm ) );
+		return 1;
+	}
+
+	// Setter: validate before creating any C++ object (luaL_error does not unwind)
+	const lua_Number value = luaL_checknumber( L, 2 );
+	luaL_argcheck( L, value >= -2 && value <= 2 && value == std::floor( value ), 2, "position must be an integer from -2 to 2" );
+	const char *config = luaL_optstring( L, 3, nullptr );
+
+	const auto position = static_cast<lua_Integer>( value );
+	measure->bang( settingBang( L"!ZPos", position, config ) );
+
+	lua_pushinteger( L, position );
+	return 1;
+}
+
+
+
+/**
+ * @brief Lua: rain:opacity([alpha [, config]]) → integer
+ *
+ * Gets the transparency of the current skin, or sets it with
+ * `!SetTransparency`. From 0 (invisible) to 255 (opaque).
+ *
+ * @param L Lua state.
+ * @return 1 (current or applied alpha) or nil.
+ *
+ * @param[in] alpha Optional value, rounded and clamped to 0..255.
+ * @param[in] config Optional config to change (default: current skin).
+ *
+ * @raise LuaError if @p alpha is not a number.
+ *
+ * @code{.lua}
+ * local alpha = rain:opacity()
+ * rain:opacity(128)
+ * rain:opacity(255, "illustro\\Clock")
+ * @endcode
+ */
+static int skinOpacity( lua_State *L ) {
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	if ( !measure || !measure->rm ) {
+		lua_pushnil( L );
+		return 1;
+	}
+
+	// Getter
+	if ( lua_isnoneornil( L, 2 ) ) {
+		lua_pushinteger( L, RmGetSkinTransparency( measure->rm ) );
+		return 1;
+	}
+
+	// Setter: validate before creating any C++ object (luaL_error does not unwind)
+	const lua_Number value = luaL_checknumber( L, 2 );
+	luaL_argcheck( L, !std::isnan( value ), 2, "alpha must be a number" );
+	const char *config = luaL_optstring( L, 3, nullptr );
+
+	const auto alpha = static_cast<lua_Integer>( std::lround( std::clamp( value, 0.0, 255.0 ) ) );
+	measure->bang( settingBang( L"!SetTransparency", alpha, config ) );
+
+	lua_pushinteger( L, alpha );
+	return 1;
 }
 
 
@@ -576,10 +764,10 @@ static int moveSkin( lua_State *L ) {
  * @endcode
  */
 static int executeBang( lua_State *L ) {
-	auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 	int argc = lua_gettop( L );
 
-	if ( !rain || argc < 2 )
+	if ( !measure || argc < 2 )
 		return 0;
 
 	// CASE 1: single argument → complete command
@@ -588,7 +776,7 @@ static int executeBang( lua_State *L ) {
 		std::wstring wcmd = utf8_to_wstring( cmd );
 
 		if ( !wcmd.empty() )
-			rain->bang( wcmd );
+			measure->bang( wcmd );
 
 		return 0;
 	}
@@ -650,7 +838,7 @@ static int executeBang( lua_State *L ) {
 			cmd += warg;
 	}
 
-	rain->bang( cmd );
+	measure->bang( cmd );
 	return 0;
 }
 
@@ -663,6 +851,7 @@ static int executeBang( lua_State *L ) {
  * - `rain.hwnd` : skin window handle
  * - `rain.name` : measure name
  * - `rain.args` : table parsed from the `Params` option (never nil)
+ * - `rain.APIversion` : Rainmeter plugin API version
  *
  * If key is not recognized, returns nil.
  *
@@ -672,23 +861,23 @@ static int executeBang( lua_State *L ) {
  * @param[in] key Property name to access.
  */
 static int __index( lua_State *L ) {
-	auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 	const char *key = luaL_checkstring( L, 2 );
 
-	if ( !rain ) {
+	if ( !measure ) {
 		lua_pushnil( L );
 		return 1;
 	}
 
 	// Property: hwnd
 	if ( strcmp( key, "hwnd" ) == 0 ) {
-		lua_pushlightuserdata( L, rain->hwnd );
+		lua_pushlightuserdata( L, measure->hwnd );
 		return 1;
 	}
 
 	// Measure name
 	else if ( strcmp( key, "name" ) == 0 ) {
-		const wchar_t *measureName = RmGetMeasureName( rain->rm );
+		const wchar_t *measureName = RmGetMeasureName( measure->rm );
 		if ( measureName && *measureName ) {
 			std::string utf8Name = wstring_to_utf8( measureName );
 			lua_pushstring( L, utf8Name.c_str() );
@@ -703,11 +892,17 @@ static int __index( lua_State *L ) {
 
 	// Script arguments (Params option)
 	else if ( strcmp( key, "args" ) == 0 ) {
-		if ( rain->argsRef != LUA_NOREF )
-			lua_rawgeti( L, LUA_REGISTRYINDEX, rain->argsRef );
+		if ( measure->argsRef != LUA_NOREF )
+			lua_rawgeti( L, LUA_REGISTRYINDEX, measure->argsRef );
 		else
 			lua_newtable( L );
 
+		return 1;
+	}
+
+	// Rainmeter plugin API version
+	else if ( strcmp( key, "APIversion" ) == 0 ) {
+		lua_pushinteger( L, RmApiVersion() );
 		return 1;
 	}
 
@@ -807,7 +1002,7 @@ static int __index( lua_State *L ) {
  * @endcode
  */
 static int variable( lua_State *L ) {
-	auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 	int argc = lua_gettop( L );
 
 	// param1: name (required)
@@ -817,7 +1012,7 @@ static int variable( lua_State *L ) {
 
 	// Getter: rain:var(name)
 	if ( argc == 2 ) {
-		std::wstring value = rain->var( wname );
+		std::wstring value = measure->var( wname );
 
 		if ( value.empty() ) {
 			lua_pushnil( L );
@@ -827,11 +1022,11 @@ static int variable( lua_State *L ) {
 		/* Detect Rainmeter formula */
 		if ( util::isRainmeterFormula( value ) ) {
 			/* Define temporary option */
-			std::wstring measureName = RmGetMeasureName( rain->rm );
-			rain->bang( L"!setOption " + measureName + L" __Formula " + L"\"(" + value.c_str() + L")\"" );
+			std::wstring measureName = RmGetMeasureName( measure->rm );
+			measure->bang( L"!setOption " + measureName + L" __Formula " + L"\"(" + value.c_str() + L")\"" );
 
 			/* Evaluate formula */
-			double result = RmReadFormula( rain->rm, L"__Formula", 0.0 );
+			double result = RmReadFormula( measure->rm, L"__Formula", 0.0 );
 
 			lua_pushnumber( L, result );
 			return 1;
@@ -909,10 +1104,10 @@ static int variable( lua_State *L ) {
 			);
 		}
 
-		wconfig = rain->absPath( utf8_to_wstring( luaL_checkstring( L, 4 ) ) );
+		wconfig = measure->absPath( utf8_to_wstring( luaL_checkstring( L, 4 ) ) );
 	}
 
-	rain->setVar( wname, wvalue, wconfig );
+	measure->setVar( wname, wvalue, wconfig );
 
 	// Returns the value actually stored (normalized string, not the original pointer)
 	lua_pushlstring( L, utf8Value.c_str(), utf8Value.size() );
@@ -956,8 +1151,8 @@ static int variable( lua_State *L ) {
  * @endcode
  */
 static int option( lua_State *L ) {
-	auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
-	if ( !rain || !rain->rm ) {
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	if ( !measure || !measure->rm ) {
 		lua_pushnil( L );
 		return 1;
 	}
@@ -1009,7 +1204,7 @@ static int option( lua_State *L ) {
 	// Read option from Rainmeter
 	// clang-format off
 	const wchar_t *raw = RmReadStringFromSection(
-		rain->rm,
+		measure->rm,
 		wsection.c_str(),
 		woption.c_str(),
 		hasDefault ? wdefault.c_str() : L"",
@@ -1066,7 +1261,7 @@ static int option( lua_State *L ) {
 
 
 // clang-format off
-static const luaL_Reg rain_methods[] = {
+static const luaL_Reg measure_methods[] = {
 	{ "bang", executeBang },
 	{ "var", variable },
 	{ "option", option },
@@ -1080,6 +1275,11 @@ static const luaL_Reg rain_methods[] = {
 	{ "moveSkin", moveSkin },
 	{ "getSkin", getSkin },
 	{ "isFocused", isFocused },
+	{ "scale", getScale },
+	{ "dpi", getDpi },
+	{ "zoom", getZoom },
+	{ "zPos", skinZPos },
+	{ "opacity", skinOpacity },
 	{ NULL, NULL }
 };
 // clang-format on
@@ -1094,14 +1294,14 @@ static const luaL_Reg rain_methods[] = {
  * Must be called once during Measure initialization (Initialize).
  *
  * @param L Lua state.
- * @param rain Pointer to associated Measure instance.
+ * @param measure Pointer to associated Measure instance.
  *
  * @post
  * - Global `rain` table exists in Lua
  * - All methods properly bound with upvalues
  * - Metatable configured with __index and __tostring
  */
-void exposeRainToLua( lua_State *L, Rain *rain ) {
+void exposeMeasureToLua( lua_State *L, Measure *measure ) {
 	// Create global `rain` table
 	lua_newtable( L );
 
@@ -1110,8 +1310,8 @@ void exposeRainToLua( lua_State *L, Rain *rain ) {
 	lua_setfield( L, -2, "__type" );
 
 	// Register methods using clean loop
-	for ( const luaL_Reg *reg = rain_methods; reg->name; ++reg ) {
-		lua_pushlightuserdata( L, rain );
+	for ( const luaL_Reg *reg = measure_methods; reg->name; ++reg ) {
+		lua_pushlightuserdata( L, measure );
 		lua_pushcclosure( L, reg->func, 1 );
 		lua_setfield( L, -2, reg->name );
 	}
@@ -1119,7 +1319,7 @@ void exposeRainToLua( lua_State *L, Rain *rain ) {
 
 	// Create metatable
 	lua_newtable( L );
-	lua_pushlightuserdata( L, rain );
+	lua_pushlightuserdata( L, measure );
 
 	// Configure __index
 	lua_pushcclosure( L, __index, 1 );

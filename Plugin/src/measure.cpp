@@ -1,6 +1,6 @@
 /**
- * @file rain.cpp
- * @brief Implementation of Rain structure methods.
+ * @file measure.cpp
+ * @brief Implementation of Measure structure methods.
  * @license GPL v2.0 License
  *
  * Contains all logic related to:
@@ -18,7 +18,7 @@
 #include <thread>
 #include <vector>
 
-#include <Includes/rain.hpp>
+#include <Includes/measure.hpp>
 #include <utils/strings.hpp>
 #include <utils/util.hpp>
 
@@ -26,25 +26,6 @@
 
 
 namespace {
-
-	/**
-	 * @brief Trim leading and trailing whitespace of a wide string.
-	 *
-	 * @param[in] s Input string.
-	 * @return Trimmed copy.
-	 */
-	std::wstring trimW( const std::wstring &s ) {
-		const wchar_t *ws = L" \t\r\n";
-		size_t first = s.find_first_not_of( ws );
-
-		if ( first == std::wstring::npos )
-			return L"";
-
-		size_t last = s.find_last_not_of( ws );
-		return s.substr( first, last - first + 1 );
-	}
-
-
 
 	/**
 	 * @brief Push a string value converted to the most appropriate Lua type.
@@ -201,9 +182,9 @@ namespace {
 
 
 /**
- * @brief Construct a Rain instance with safe defaults.
+ * @brief Construct a Measure instance with safe defaults.
  */
-Rain::Rain() :
+Measure::Measure() :
 	skin( nullptr ),
 	rm( nullptr ),
 	L( nullptr ),
@@ -216,11 +197,11 @@ Rain::Rain() :
 
 
 /**
- * @brief Destroy the Rain instance.
+ * @brief Destroy the Measure instance.
  *
  * Safely releases the Lua state.
  */
-Rain::~Rain() {
+Measure::~Measure() {
 	if ( L ) {
 		lua_close( L );
 		L = nullptr;
@@ -234,7 +215,7 @@ Rain::~Rain() {
  * @brief Increment the update counter and apply safety wrap.
  * @return The new accumulated update count (raw unsigned long long).
  */
-unsigned long long Rain::incrementAndGetUpdates() {
+unsigned long long Measure::incrementAndGetUpdates() {
 	accumulatedUpdates++;
 
 	if ( accumulatedUpdates >= MAX_UPDATES_COUNT )
@@ -250,9 +231,9 @@ unsigned long long Rain::incrementAndGetUpdates() {
  * @brief Build the `rain.args` table from the `Params` option.
  *
  * The table is stored in the Lua registry and returned by
- * the `rain.args` property (see binding.cpp).
+ * the `rain.args` property (see measure_lua.cpp).
  */
-void Rain::loadArgs() {
+void Measure::loadArgs() {
 	if ( !L || !rm )
 		return;
 
@@ -276,7 +257,7 @@ void Rain::loadArgs() {
  *
  * Calls Lua `rain:update(au, dt)` if present.
  */
-void Rain::onUpdate( double deltaTime ) {
+void Measure::onUpdate( double deltaTime ) {
 	if ( !ready )
 		return;
 
@@ -317,7 +298,7 @@ void Rain::onUpdate( double deltaTime ) {
  *
  * Executes rain:init() exactly once when the skin is ready.
  */
-void Rain::onInit() {
+void Measure::onInit() {
 	if ( !ready && IsWindow( hwnd ) )
 		ready = true;
 
@@ -357,7 +338,7 @@ void Rain::onInit() {
 /**
  * @brief Execute a Rainmeter bang safely.
  */
-void Rain::bang( const std::wstring &cmd ) {
+void Measure::bang( const std::wstring &cmd ) {
 	if ( !cmd.empty() )
 		RmExecute( skin, cmd.c_str() );
 }
@@ -365,7 +346,7 @@ void Rain::bang( const std::wstring &cmd ) {
 
 
 
-std::wstring Rain::absPath( const std::wstring &path ) {
+std::wstring Measure::absPath( const std::wstring &path ) {
 	if ( !rm || path.empty() )
 		return L"";
 
@@ -388,7 +369,7 @@ std::wstring Rain::absPath( const std::wstring &path ) {
  *
  * Leading/trailing whitespace in the variable name is ignored.
  */
-std::wstring Rain::var( const std::wstring &name ) {
+std::wstring Measure::var( const std::wstring &name ) {
 	const std::wstring trimmedName = trimW( name );
 
 	if ( !rm || trimmedName.empty() )
@@ -417,7 +398,7 @@ std::wstring Rain::var( const std::wstring &name ) {
  *
  * Leading/trailing whitespace in name and value is ignored.
  */
-void Rain::setVar( const std::wstring &name, const std::wstring &value, const std::wstring &filePath ) {
+void Measure::setVar( const std::wstring &name, const std::wstring &value, const std::wstring &filePath ) {
 	const std::wstring trimmedName  = trimW( name );
 	const std::wstring trimmedValue = trimW( value );
 
@@ -443,7 +424,7 @@ void Rain::setVar( const std::wstring &name, const std::wstring &value, const st
  * Uses a detached thread to wait and then dispatch
  * execution back to Rainmeter.
  */
-void Rain::scheduleInit() {
+void Measure::scheduleInit() {
 	if ( initScheduled.exchange( true ) )
 		return;
 

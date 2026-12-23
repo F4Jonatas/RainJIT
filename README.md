@@ -55,6 +55,9 @@
   - [Method `rain:getX() Y·W·H`](#large_orange_diamond-method-raingetx-ywh)
   - [Method `rain:bang()`](#large_orange_diamond-method-rainbang)
   - [Method `rain:moveSkin()`](#large_orange_diamond-method-rainmoveskin)
+  - [Method `rain:scale()` dpi·zoom](#large_orange_diamond-method-rainscale-dpizoom)
+  - [Method `rain:zPos()`](#large_orange_diamond-method-rainzpos)
+  - [Method `rain:opacity()`](#large_orange_diamond-method-rainopacity)
 - [Event Handlers](#event-handlers)
   - [Method `rain:init()`](#large_orange_diamond-method-raininit)
   - [Method `rain:update()`](#large_orange_diamond-method-rainupdate)
@@ -84,6 +87,7 @@
   - [Lua Module — JSON/JSON5](./assets/doc/JSON-README.md)
   - [Lua Module — Tooltip](./assets/doc/TOOLTIP-README.md)
   - [Class Module — Glass](./Lua/glass/README.md)
+  - [Class Module — Paleta](./Lua/paleta/README.md)
   - [Class Module — Meter](./Lua/meter/METER-README.md)
   - [Class Module — Animate](./Lua/meter/ANIMATE-README.md)
   - [Class Module — Shape](./Lua/meter/SHAPE-README.md)
@@ -185,11 +189,12 @@ The global `rain` object provides access to **Rainmeter** functionality from Lua
 
 ### :diamond_shape_with_a_dot_inside: Property _read-only_
 
-| Property    | Type       | Description                      |
-| :--         | :--:       | :--                              |
-| `rain.hwnd` | _userdata_ | Window handle of the Skin        |
-| `rain.name` | _string_   | Name of the Measure              |
-| `rain.args` | _table_    | Arguments from the Params option |
+| Property          | Type       | Description                      |
+| :--               | :--:       | :--                              |
+| `rain.hwnd`       | _userdata_ | Window handle of the Skin        |
+| `rain.name`       | _string_   | Name of the Measure              |
+| `rain.args`       | _table_    | Arguments from the Params option |
+| `rain.APIversion` | _number_   | Rainmeter plugin API version     |
 
 <br>
 
@@ -500,6 +505,93 @@ function rain:init()
   local centerY = math.floor((screenH - rect.h) / 2)
   rain:moveSkin(centerX, centerY)
 end
+```
+
+<br>
+
+
+### :large_orange_diamond: Method `rain:scale()` dpi·zoom
+
+Get the scale of the current Skin window.
+
+| Method         | Returns                                     |
+| :--            | :--                                         |
+| `rain:scale()` | Effective scale: window DPI and zoom        |
+| `rain:dpi()`   | DPI scale of the Skin window (`1.0` = 96 DPI) |
+| `rain:zoom()`  | Zoom scale of the Skin                      |
+
+> [!TIP]
+> Multiply Skin units (e.g. width) by `rain:scale()` to get the size in screen pixels.
+
+```lua
+-- @usage rain:scale()
+-- @usage rain:dpi()
+-- @usage rain:zoom()
+-- @return (number) 1.0 means 100%
+
+function rain:init()
+  print( rain:scale(), rain:dpi(), rain:zoom() )
+
+  -- 100 Skin units in screen pixels
+  local pixels = 100 * rain:scale()
+end
+```
+
+<br>
+
+
+### :large_orange_diamond: Method `rain:zPos()`
+
+Getter or setter of the Skin [**z-position**](https://docs.rainmeter.net/manual/bangs/#ZPos). The setter runs `!ZPos`.
+
+| Value | Position      |
+| :--:  | :--           |
+| `-2`  | On desktop    |
+| `-1`  | Bottom        |
+| `0`   | Normal        |
+| `1`   | On top        |
+| `2`   | Always on top |
+
+> [!WARNING]
+> A value that is not an integer from `-2` to `2` triggers a Lua error.
+
+```lua
+-- @usage rain:zPos([position [, config]])
+-- @param (number) [position] - New z-position
+-- @param (string) [config] - Config to change. Default: current Skin
+-- @return (number) Current or applied position
+
+-- Getter (current Skin)
+local z = rain:zPos()
+
+-- Setter
+rain:zPos(2)
+rain:zPos(-2, "illustro\\Clock")
+```
+
+<br>
+
+
+### :large_orange_diamond: Method `rain:opacity()`
+
+Getter or setter of the Skin [**transparency**](https://docs.rainmeter.net/manual/bangs/#SetTransparency), from `0` (invisible) to `255` (opaque). The setter runs `!SetTransparency`.
+
+> [!NOTE]
+> The new value is rounded and limited to the `0`–`255` range. Spaces around `config` are ignored.<br>
+> The getter always reads the current Skin.
+
+```lua
+-- @usage rain:opacity([alpha [, config]])
+-- @param (number) [alpha] - New value
+-- @param (string) [config] - Config to change. Default: current Skin
+-- @return (number) Current or applied value
+
+-- Getter (current Skin)
+local alpha = rain:opacity()
+
+-- Setter
+rain:opacity(128)
+rain:opacity(255, "illustro\\Clock")
 ```
 
 ---

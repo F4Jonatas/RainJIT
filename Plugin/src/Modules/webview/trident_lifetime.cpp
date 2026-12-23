@@ -48,9 +48,9 @@ namespace trident {
 	/// Number of queued closes and deferred actions waiting for the depth to reach zero.
 	static int g_pendingWork = 0;
 
-	std::shared_ptr<Context> FindContext( Rain *rain ) {
+	std::shared_ptr<Context> FindContext( Measure *measure ) {
 		std::lock_guard<std::mutex> lock( g_contextsMutex );
-		auto it = g_contexts.find( rain );
+		auto it = g_contexts.find( measure );
 		return it != g_contexts.end() ? it->second : nullptr;
 	}
 
@@ -97,8 +97,8 @@ namespace trident {
 		return g_comEvent > 0;
 	}
 
-	Control *FindControl( Rain *rain, int configId ) {
-		std::shared_ptr<Context> ctx = FindContext( rain );
+	Control *FindControl( Measure *measure, int configId ) {
+		std::shared_ptr<Context> ctx = FindContext( measure );
 		if ( !ctx )
 			return nullptr;
 		std::lock_guard<std::mutex> lock( g_contextsMutex );
@@ -106,8 +106,8 @@ namespace trident {
 		return it != ctx->controls.end() ? it->second.get() : nullptr;
 	}
 
-	void DeferToIdle( Rain *rain, std::function<void()> fn ) {
-		std::shared_ptr<Context> ctx = FindContext( rain );
+	void DeferToIdle( Measure *measure, std::function<void()> fn ) {
+		std::shared_ptr<Context> ctx = FindContext( measure );
 		if ( !ctx )
 			return;
 		{
@@ -140,7 +140,7 @@ namespace trident {
 	 * before the windows go away, the browser is released before its window is destroyed, and
 	 * window.external is shut down last because it needs `ctx->alive` and the control still in the map.
 	 */
-	void TeardownControl( Control &ctrl, Rain *rain ) {
+	void TeardownControl( Control &ctrl, Measure *measure ) {
 		ctrl.enabled = false;
 		ctrl.closing = true;
 		const int configId = ctrl.configId;
@@ -189,9 +189,9 @@ namespace trident {
 			ExternalShutdown( ext ); // needs ctx->alive and the control still in the map
 		}
 
-		if ( rain && rain->L ) {
-			ClearRegistryKey( rain->L, ctrl.callbackKey );
-			ClearRegistryKey( rain->L, ctrl.browserKey );
+		if ( measure && measure->L ) {
+			ClearRegistryKey( measure->L, ctrl.callbackKey );
+			ClearRegistryKey( measure->L, ctrl.browserKey );
 		}
 	}
 
@@ -202,8 +202,8 @@ namespace trident {
 		lua_setfield( L, LUA_REGISTRYINDEX, key.c_str() );
 	}
 
-	void CloseControl( Rain *rain, int configId ) {
-		std::shared_ptr<Context> ctx = FindContext( rain );
+	void CloseControl( Measure *measure, int configId ) {
+		std::shared_ptr<Context> ctx = FindContext( measure );
 		if ( !ctx )
 			return;
 		Control *ctrl = nullptr;
@@ -215,14 +215,14 @@ namespace trident {
 			ctrl = it->second.get();
 		}
 
-		TeardownControl( *ctrl, rain ); // unlocked: these calls can re-enter our own COM objects
+		TeardownControl( *ctrl, measure ); // unlocked: these calls can re-enter our own COM objects
 
 		std::lock_guard<std::mutex> lock( g_contextsMutex );
 		ctx->controls.erase( configId );
 	}
 
-	void RequestCloseControl( Rain *rain, int configId ) {
-		std::shared_ptr<Context> ctx = FindContext( rain );
+	void RequestCloseControl( Measure *measure, int configId ) {
+		std::shared_ptr<Context> ctx = FindContext( measure );
 		if ( !ctx )
 			return;
 		{
@@ -238,7 +238,7 @@ namespace trident {
 				return; // closed by FlushDeferred() once no frame that could re-enter is left
 			}
 		}
-		CloseControl( rain, configId );
+		CloseControl( measure, configId );
 	}
 
 	void FlushDeferred() {
@@ -270,12 +270,12 @@ namespace trident {
 			g_pendingWork -= (int)( w.actions.size() + w.closes.size() );
 			if ( g_pendingWork < 0 )
 				g_pendingWork = 0;
-			if ( !w.ctx->alive || !w.ctx->rain )
+			if ( !w.ctx->alive || !w.ctx->measure )
 				continue;
 			for ( auto &fn : w.actions )
 				fn(); // navigate / write requested inside a COM event; they look the control up again
 			for ( int id : w.closes )
-				CloseControl( w.ctx->rain, id );
+				CloseControl( w.ctx->measure, id );
 		}
 	}
 

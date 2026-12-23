@@ -17,8 +17,8 @@
  *
  * @details
  * Architecture overview:
- * - One Rain instance per Measure
- * - One Lua state per Rain instance
+ * - One Measure instance per Measure
+ * - One Lua state per Measure instance
  * - No shared state between Measures
  * - Deferred initialization via internal dispatcher
  *
@@ -59,8 +59,8 @@
 #include <string>
 #include <lua.hpp>
 #include <RainmeterAPI.hpp>
-#include <Includes/lua.hpp>
-#include <Includes/rain.hpp>
+#include <Includes/lua_utils.hpp>
+#include <Includes/measure.hpp>
 #include <Includes/wrapper.hpp>
 #include <Modules/fetch/fetch.hpp>
 #include <Modules/hotkey/hotkey.hpp>
@@ -78,7 +78,7 @@
  * initializing the LuaJIT runtime.
  *
  * Responsibilities:
- * - Allocate Rain instance
+ * - Allocate Measure instance
  * - Store Rainmeter contexts (rm, skin, hwnd)
  * - Create Lua state
  * - Initialize high-resolution timer
@@ -88,41 +88,41 @@
  * - Execute embedded and/or configured Lua scripts
  *
  * @param[out] data
- * Opaque pointer owned by Rainmeter. Will store the Rain instance.
+ * Opaque pointer owned by Rainmeter. Will store the Measure instance.
  *
  * @param[in] rm
  * Pointer to Rainmeter API context.
  *
  * @post
- * - *data contains a valid Rain pointer
+ * - *data contains a valid Measure pointer
  * - Lua state is initialized and ready
  * - Global `rain` object is available in Lua
  * - All configured scripts are executed
  */
 PLUGIN_EXPORT void Initialize( void **data, void *rm ) {
 	// Allocate new Measure instance
-	Rain *rain = new Rain;
-	*data = rain;
+	Measure *measure = new Measure;
+	*data = measure;
 
 	// Initialize Measure fields
-	rain->rm = rm;
-	rain->skin = RmGetSkin( rm );
-	rain->hwnd = RmGetSkinWindow( rm );
-	rain->L = luaL_newstate();
+	measure->rm = rm;
+	measure->skin = RmGetSkin( rm );
+	measure->hwnd = RmGetSkinWindow( rm );
+	measure->L = luaL_newstate();
 
 	// Initialize delta-time tracking
-	QueryPerformanceFrequency( &rain->freq );
-	QueryPerformanceCounter( &rain->lastTick );
-	rain->timeInitialized = true;
+	QueryPerformanceFrequency( &measure->freq );
+	QueryPerformanceCounter( &measure->lastTick );
+	measure->timeInitialized = true;
 
 	// Open standard Lua libraries
-	luaL_openlibs( rain->L );
+	luaL_openlibs( measure->L );
 
 
 	/// @note Add paths to Lua modules and scripts
-	std::string vaultPath = wstring_to_utf8( rain->var( LR"(#SKINSPATH#@Vault\)" ) );
-	std::string currPath = wstring_to_utf8( rain->var( L"CURRENTPATH" ) );
-	std::string resPath = wstring_to_utf8( rain->var( L"@" ) );
+	std::string vaultPath = wstring_to_utf8( measure->var( LR"(#SKINSPATH#@Vault\)" ) );
+	std::string currPath = wstring_to_utf8( measure->var( L"CURRENTPATH" ) );
+	std::string resPath = wstring_to_utf8( measure->var( L"@" ) );
 
 	// clang-format off
 	std::string luaPath = std::format(
@@ -145,19 +145,19 @@ PLUGIN_EXPORT void Initialize( void **data, void *rm ) {
 	);
 	// clang-format on
 
-	Lua::addPackage( rain, "path", luaPath.c_str() );
-	Lua::addPackage( rain, "cpath", luaCPath.c_str() );
+	Lua::addPackage( measure, "path", luaPath.c_str() );
+	Lua::addPackage( measure, "cpath", luaCPath.c_str() );
 
 
 	// Register embedded Lua modules (e.g., meter)
-	Lua::registerModules( rain );
+	Lua::registerModules( measure );
 
 	// Build rain.args from the Params option (must exist before any script runs)
-	rain->loadArgs();
+	measure->loadArgs();
 
 	// Load wrappers functions
-	if ( !Lua::importScript( rain, luaWrapper::main, "embedded:wrapper.lua" ) )
-		Lua::trace( rain, L"Error on importing wrapper.lua" );
+	if ( !Lua::importScript( measure, luaWrapper::main, "embedded:wrapper.lua" ) )
+		Lua::trace( measure, L"Error on importing wrapper.lua" );
 
 
 	// Execute script configured via [Script] option
@@ -172,16 +172,16 @@ PLUGIN_EXPORT void Initialize( void **data, void *rm ) {
 	if ( absolutePath && *absolutePath ) {
 		// If it's an existing file, load as external script
 		if ( fs::fileExists( absolutePath ) ) {
-			if ( ! Lua::importFile( rain, absolutePath ) )
-				Lua::trace( rain, L"Error on importing file\n" );
+			if ( ! Lua::importFile( measure, absolutePath ) )
+				Lua::trace( measure, L"Error on importing file\n" );
 		}
 
 		// Otherwise, treat as inline Lua script
 		else {
 			std::string script_utf8 = DetectAndConvertToUTF8( scriptParam );
 
-			if ( !Lua::importScript( rain, script_utf8.c_str(), "embedded:script.lua" ) )
-				Lua::trace( rain, L"Error on importing embedded:script.lua\n" );
+			if ( !Lua::importScript( measure, script_utf8.c_str(), "embedded:script.lua" ) )
+				Lua::trace( measure, L"Error on importing embedded:script.lua\n" );
 		}
 	}
 }
@@ -205,20 +205,20 @@ PLUGIN_EXPORT void Initialize( void **data, void *rm ) {
  *
  * @note
  * This function does NOT execute Lua initialization directly.
- * Initialization is deferred via Rain::scheduleInit().
+ * Initialization is deferred via Measure::scheduleInit().
  *
  * @post
- * - rain->fadeDurationMs is updated
+ * - measure->fadeDurationMs is updated
  * - Deferred initialization is scheduled
  */
 PLUGIN_EXPORT void Reload( void *data, void *rm, double *maxValue ) {
-	auto *rain = static_cast<Rain *>( data );
+	auto *measure = static_cast<Measure *>( data );
 
 	/** Path to Rainmeter settings directory */
-	std::wstring settingsPath = rain->var( L"SETTINGSPATH" );
+	std::wstring settingsPath = measure->var( L"SETTINGSPATH" );
 
 	/** Current Rainmeter config (used as INI section name) */
-	std::wstring config = rain->var( L"CURRENTCONFIG" );
+	std::wstring config = measure->var( L"CURRENTCONFIG" );
 
 
 	/**
@@ -245,13 +245,13 @@ PLUGIN_EXPORT void Reload( void *data, void *rm, double *maxValue ) {
 	// clang-format on
 
 	/// Convert FadeDuration to milliseconds
-	rain->fadeDurationMs = _wtoi( buffer );
+	measure->fadeDurationMs = _wtoi( buffer );
 
 	// Execute rain:init() once when skin is ready
 	// Unlike the standard, it is triggered after the fadeDuration time
 	// This avoids some bugs and improves the collection of values, like rain:getW() or rain:getRect().w
-	// rain->onInit();
-	rain->scheduleInit();
+	// measure->onInit();
+	measure->scheduleInit();
 }
 
 
@@ -281,31 +281,31 @@ PLUGIN_EXPORT void Reload( void *data, void *rm, double *maxValue ) {
  * - Internal timers updated
  */
 PLUGIN_EXPORT double Update( void *data ) {
-	auto *rain = static_cast<Rain *>( data );
+	auto *measure = static_cast<Measure *>( data );
 
 	// Delta-Time implementation
 	double deltaTime = 0.0;
 
-	if ( rain->timeInitialized ) {
+	if ( measure->timeInitialized ) {
 		LARGE_INTEGER now;
 		QueryPerformanceCounter( &now );
 
-		deltaTime = double( now.QuadPart - rain->lastTick.QuadPart ) / double( rain->freq.QuadPart );
-		rain->lastTick = now;
+		deltaTime = double( now.QuadPart - measure->lastTick.QuadPart ) / double( measure->freq.QuadPart );
+		measure->lastTick = now;
 
-		rain->incrementAndGetUpdates();
+		measure->incrementAndGetUpdates();
 	}
 
 	// Protection against absurd values (e.g., frozen skin)
 	deltaTime = std::clamp( deltaTime, 0.0, 1.0 );
 
 	// Execute rain:update( au, dt ) if it exists and after init is complete
-	rain->onUpdate( deltaTime );
+	measure->onUpdate( deltaTime );
 
 
 	// FPS
 	// return 1 / deltaTime;
-	return static_cast<double>( rain->accumulatedUpdates );
+	return static_cast<double>( measure->accumulatedUpdates );
 }
 
 
@@ -333,7 +333,7 @@ PLUGIN_EXPORT double Update( void *data ) {
  * Empty or null scripts are silently ignored.
  */
 PLUGIN_EXPORT void ExecuteBang( void *data, LPCWSTR script ) {
-	auto *rain = static_cast<Rain *>( data );
+	auto *measure = static_cast<Measure *>( data );
 
 	if ( !script || !*script )
 		return; // Could add warning log
@@ -344,14 +344,14 @@ PLUGIN_EXPORT void ExecuteBang( void *data, LPCWSTR script ) {
 	///@brief Module interval (TRIAL) - Check if it's a callback from the interval.
 	if ( script_utf8.find( "rainjit._callbacks" ) != std::string::npos ) {
 		// Execute directly (it's safe Lua code)
-		if ( !Lua::importScript( rain, script_utf8.c_str(), "embedded:interval_callback" ) )
-			Lua::trace( rain, L"Error executing interval callback\n" );
+		if ( !Lua::importScript( measure, script_utf8.c_str(), "embedded:interval_callback" ) )
+			Lua::trace( measure, L"Error executing interval callback\n" );
 	}
 
 	else {
 		// Execute Lua script
-		if ( !Lua::importScript( rain, script_utf8.c_str(), "embedded:commandMeasure.lua" ) )
-			Lua::trace( rain, L"Error executing commandMeasure\n" );
+		if ( !Lua::importScript( measure, script_utf8.c_str(), "embedded:commandMeasure.lua" ) )
+			Lua::trace( measure, L"Error executing commandMeasure\n" );
 	}
 }
 
@@ -384,18 +384,18 @@ PLUGIN_EXPORT void ExecuteBang( void *data, LPCWSTR script ) {
  * Long-running Lua code should be avoided.
  */
 PLUGIN_EXPORT LPCWSTR eval( void *data, const int argc, const WCHAR *argv[] ) {
-	auto *rain = static_cast<Rain *>( data );
+	auto *measure = static_cast<Measure *>( data );
 
-	if ( !rain || !rain->L )
+	if ( !measure || !measure->L )
 		return L"";
 
 
 	if ( argc < 1 || !argv || !argv[0] ) {
-		RmLog( rain->rm, LOG_ERROR, L"eval: No Lua code provided" );
+		RmLog( measure->rm, LOG_ERROR, L"eval: No Lua code provided" );
 		return L"";
 	}
 
-	return Lua::eval( rain, argv[0] );
+	return Lua::eval( measure, argv[0] );
 }
 
 
@@ -408,7 +408,7 @@ PLUGIN_EXPORT LPCWSTR eval( void *data, const int argc, const WCHAR *argv[] ) {
  *   [&MeasureName:dispatch(<command>)]
  *
  * Currently supported commands:
- * - "init" → triggers Rain::onInit()
+ * - "init" → triggers Measure::onInit()
  *
  * This mechanism is used to safely execute deferred logic
  * (such as initialization) on Rainmeter's main thread
@@ -427,14 +427,14 @@ PLUGIN_EXPORT LPCWSTR eval( void *data, const int argc, const WCHAR *argv[] ) {
  * Always returns an empty string.
  */
 PLUGIN_EXPORT LPCWSTR dispatch( void *data, int argc, const WCHAR *argv[] ) {
-	auto *rain = static_cast<Rain *>( data );
+	auto *measure = static_cast<Measure *>( data );
 
 	if ( argc == 0 )
 		return L"";
 
 	std::wstring cmd = argv[0];
 	if ( cmd == L"init" )
-		rain->onInit();
+		measure->onInit();
 
 
 	return L"";
@@ -452,7 +452,7 @@ PLUGIN_EXPORT LPCWSTR dispatch( void *data, int argc, const WCHAR *argv[] ) {
  * Cleanup responsibilities:
  * - Stop and cleanup auxiliary subsystems
  * - Close Lua state
- * - Delete Rain instance
+ * - Delete Measure instance
  *
  * @param[in,out] data
  * Pointer to Measure instance.
@@ -463,50 +463,50 @@ PLUGIN_EXPORT LPCWSTR dispatch( void *data, int argc, const WCHAR *argv[] ) {
  * - Measure memory deallocated
  */
 PLUGIN_EXPORT void Finalize( void *data ) {
-	auto *rain = static_cast<Rain *>( data );
+	auto *measure = static_cast<Measure *>( data );
 
 	// interval::Cleanup(rain);
 	// Sleep(50);
 
-	lua_getglobal( rain->L, "rain" );
+	lua_getglobal( measure->L, "rain" );
 
-	if ( lua_istable( rain->L, -1 ) ) {
-		lua_getfield( rain->L, -1, "finalize" );
+	if ( lua_istable( measure->L, -1 ) ) {
+		lua_getfield( measure->L, -1, "finalize" );
 
-		if ( lua_isfunction( rain->L, -1 ) ) {
-			lua_pushvalue( rain->L, -2 );
+		if ( lua_isfunction( measure->L, -1 ) ) {
+			lua_pushvalue( measure->L, -2 );
 
-			if ( lua_pcall( rain->L, 1, 0, 0 ) != LUA_OK ) {
-				const char *err = lua_tostring( rain->L, -1 );
+			if ( lua_pcall( measure->L, 1, 0, 0 ) != LUA_OK ) {
+				const char *err = lua_tostring( measure->L, -1 );
 				if ( err && *err ) {
 					std::wstring werr = L"Error in rain:finalize(): " + utf8_to_wstring( err );
-					RmLog( rain->rm, LOG_WARNING, werr.c_str() );
+					RmLog( measure->rm, LOG_WARNING, werr.c_str() );
 				}
-				lua_pop( rain->L, 1 );
+				lua_pop( measure->L, 1 );
 			}
 		}
 		else
-			lua_pop( rain->L, 1 );
+			lua_pop( measure->L, 1 );
 	}
 
-	lua_pop( rain->L, 1 );
+	lua_pop( measure->L, 1 );
 
 
 
-	fetch::CleanupContexts( rain );
-	fetch::CleanupAutoDispatch( rain );
+	fetch::CleanupContexts( measure );
+	fetch::CleanupAutoDispatch( measure );
 
-	websocket::CleanupContexts( rain );
-	websocket::CleanupAutoDispatch( rain );
+	websocket::CleanupContexts( measure );
+	websocket::CleanupAutoDispatch( measure );
 
-	hotkey::Cleanup( rain );
-	trident::Cleanup( rain );
+	hotkey::Cleanup( measure );
+	trident::Cleanup( measure );
 
-	if ( rain->L ) {
-		lua_close( rain->L );
-		rain->L = nullptr;
+	if ( measure->L ) {
+		lua_close( measure->L );
+		measure->L = nullptr;
 	}
 
-	delete rain;
-	rain = nullptr;
+	delete measure;
+	measure = nullptr;
 }

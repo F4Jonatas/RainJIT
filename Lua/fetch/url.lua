@@ -23,7 +23,7 @@ M.__index = M
 
 local function encodeValue( val )
 	if type( val ) == 'table' and val.__raw then
-		return val.value
+		return val.value or ''
 	end
 
 	return M.encode( val )
@@ -45,8 +45,8 @@ local QUERY_MT = {
 			rawset( data, key, nil )
 
 		elseif type( value ) == 'table' and value.__raw then
-			-- Preserve raw values without modification
-			if value.value ~= nil then
+			-- Preserve raw values without modification; empty ones remove the key
+			if value.value == nil or value.value == '' then
 				rawset( data, key, nil )
 			else
 				rawset( data, key, value )
@@ -202,15 +202,20 @@ end
 -- When a value is wrapped with `raw`, it will be used as-is without percent-encoding
 -- when building URLs or query strings.
 -- @function raw
--- @param value (string|number) The value to wrap
+-- @param value (string|number|nil) The value to wrap. Assigning a `nil` or empty
+--   raw value to a query parameter removes it.
 -- @return (table) A raw value object with `__raw` flag
 -- @usage
 -- local r = url.raw("already%20encoded")
 --
 M.raw = function( value )
+	if value ~= nil then
+		value = tostring( value )
+	end
+
 	return {
 		__raw = true,
-		value = tostring( value )
+		value = value
 	}
 end
 
@@ -467,16 +472,24 @@ M.parse = function( str )
 		remaining = remaining:sub( 3 ) -- Remove '//'
 
 		-- 3. Parse userinfo (optional) - username:password@
-		local userinfo, rest = remaining:match( '^([^/@]+)@([^/]*)' )
+		-- The authority ends at the first '/', '?' or '#'; only an '@' inside it
+		-- separates the userinfo (the last one, if there are several).
+		local authority = remaining:match( '^[^/?#]*' )
+		local userinfo = authority:match( '^(.*)@' )
 		if userinfo then
-			result.userinfo = userinfo
-			remaining = rest
-			-- Split into username and password if present
-			local username, password = result.userinfo:match( '^([^:]+):?(.*)$' )
-			result.username = M.unescape( username )
+			-- Drop "userinfo@" and keep everything after it (host, path, query, ...)
+			remaining = remaining:sub( #userinfo + 2 )
 
-			if password and password ~= '' then
-				result.password = M.unescape( password )
+			if userinfo ~= '' then
+				result.userinfo = userinfo
+
+				-- Split into username and password if present
+				local username, password = userinfo:match( '^([^:]*):?(.*)$' )
+				result.username = M.unescape( username )
+
+				if password ~= '' then
+					result.password = M.unescape( password )
+				end
 			end
 		end
 

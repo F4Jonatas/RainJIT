@@ -18,7 +18,7 @@
 #include "html_node.hpp"
 #include "html_nodelist.hpp"
 
-#include <Includes/rain.hpp>
+#include <Includes/measure.hpp>
 #include <Utils/strings.hpp>
 #include <gumbo.h>
 
@@ -33,11 +33,11 @@ namespace html {
 
 	static void HtmlLog( lua_State *L, int level, const char *msg ) {
 #ifdef __RAINMETERAPI_H__
-		lua_getfield( L, LUA_REGISTRYINDEX, "__html_rain" );
-		Rain *rain = static_cast<Rain *>( lua_touserdata( L, -1 ) );
+		lua_getfield( L, LUA_REGISTRYINDEX, "__html_measure" );
+		Measure *measure = static_cast<Measure *>( lua_touserdata( L, -1 ) );
 		lua_pop( L, 1 );
-		if ( rain && rain->rm )
-			RmLog( rain->rm, level, utf8_to_wstring( msg ).c_str() );
+		if ( measure && measure->rm )
+			RmLog( measure->rm, level, utf8_to_wstring( msg ).c_str() );
 #else
 		(void)L;
 		(void)level;
@@ -128,10 +128,10 @@ namespace html {
 		RegisterModule
 	============================================================ */
 
-	void RegisterModule( lua_State *L, Rain *rain ) {
-		// Store Rain* in the Lua registry so binding functions can log via RmLog.
-		lua_pushlightuserdata( L, static_cast<void *>( rain ) );
-		lua_setfield( L, LUA_REGISTRYINDEX, "__html_rain" );
+	void RegisterModule( lua_State *L, Measure *measure ) {
+		// Store Measure* in the Lua registry so binding functions can log via RmLog.
+		lua_pushlightuserdata( L, static_cast<void *>( measure ) );
+		lua_setfield( L, LUA_REGISTRYINDEX, "__html_measure" );
 
 		lua_getglobal( L, "package" );
 		lua_getfield( L, -1, "preload" );

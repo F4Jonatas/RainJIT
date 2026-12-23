@@ -22,7 +22,7 @@
 #include "wininet.hpp"
 #include "lua.hpp"
 
-#include <Includes/rain.hpp>
+#include <Includes/measure.hpp>
 #include <RainmeterAPI.hpp>
 #include <Utils/filesystem.hpp>
 
@@ -30,8 +30,8 @@
 #include "../html/html.hpp"
 #include "../xml/xml.hpp"
 
-// Global map associating each Rain* with the HWND of its notification window
-static std::unordered_map<Rain *, HWND> g_notifyWindows;
+// Global map associating each Measure* with the HWND of its notification window
+static std::unordered_map<Measure *, HWND> g_notifyWindows;
 static std::mutex g_notifyMutex;
 
 // The window class is registered when the first window is created and removed
@@ -62,12 +62,12 @@ namespace lua {
 
 
 	// Logs through Rainmeter when a log target is available
-	static void LogMsg( Rain *rain, int level, const std::wstring &msg ) {
+	static void LogMsg( Measure *measure, int level, const std::wstring &msg ) {
 #ifdef __RAINMETERAPI_H__
-		if ( rain && rain->rm )
-			RmLog( rain->rm, level, msg.c_str() );
+		if ( measure && measure->rm )
+			RmLog( measure->rm, level, msg.c_str() );
 #else
-		(void)rain;
+		(void)measure;
 		(void)level;
 		(void)msg;
 #endif
@@ -82,8 +82,8 @@ namespace lua {
 			int ctxId = static_cast<int>( wParam );
 			auto ctx = core::ContextRegistry::instance().getContext( ctxId );
 
-			if ( ctx && ctx->completed.load() && ctx->rain && ctx->rain->L && ctx->refSelfLua != LUA_NOREF ) {
-				lua_State *L = ctx->rain->L;
+			if ( ctx && ctx->completed.load() && ctx->measure && ctx->measure->L && ctx->refSelfLua != LUA_NOREF ) {
+				lua_State *L = ctx->measure->L;
 
 				// Whatever happens below, the Lua stack ends exactly as it was found.
 				const int top = lua_gettop( L );
@@ -94,7 +94,7 @@ namespace lua {
 				if ( lua_pcall( L, 1, 0, 0 ) != LUA_OK ) {
 					const char *err = lua_tostring( L, -1 );
 					if ( err )
-						LogMsg( ctx->rain, LOG_ERROR, utf8_to_wstring( err ) );
+						LogMsg( ctx->measure, LOG_ERROR, utf8_to_wstring( err ) );
 				}
 
 				lua_settop( L, top );
@@ -124,11 +124,11 @@ namespace lua {
 
 
 
-	// Creates the notification window for a Rain*
-	void CreateNotifyWindow( Rain *rain ) {
+	// Creates the notification window for a Measure*
+	void CreateNotifyWindow( Measure *measure ) {
 		std::lock_guard<std::mutex> lock( g_notifyMutex );
 
-		if ( g_notifyWindows.find( rain ) != g_notifyWindows.end() )
+		if ( g_notifyWindows.find( measure ) != g_notifyWindows.end() )
 			return;
 
 		// Register the window class with the first window
@@ -141,7 +141,7 @@ namespace lua {
 			if ( !RegisterClassEx( &wc ) ) {
 				DWORD err = GetLastError();
 				if ( err != ERROR_CLASS_ALREADY_EXISTS ) {
-					LogMsg( rain, LOG_ERROR, L"Failed to register fetch notify window class" );
+					LogMsg( measure, LOG_ERROR, L"Failed to register fetch notify window class" );
 					return;
 				}
 			}
@@ -162,21 +162,21 @@ namespace lua {
 		// clang-format on
 
 		if ( hWnd ) {
-			// Store the Rain* pointer in the window (optional, useful for debugging)
-			SetWindowLongPtr( hWnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>( rain ) );
-			g_notifyWindows[rain] = hWnd;
+			// Store the Measure* pointer in the window (optional, useful for debugging)
+			SetWindowLongPtr( hWnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>( measure ) );
+			g_notifyWindows[measure] = hWnd;
 		}
 
 		else
-			LogMsg( rain, LOG_ERROR, L"Failed to create fetch notify window" );
+			LogMsg( measure, LOG_ERROR, L"Failed to create fetch notify window" );
 	}
 
 
 
-	// Returns the HWND associated with the Rain*
-	HWND GetNotifyWindow( Rain *rain ) {
+	// Returns the HWND associated with the Measure*
+	HWND GetNotifyWindow( Measure *measure ) {
 		std::lock_guard<std::mutex> lock( g_notifyMutex );
-		auto it = g_notifyWindows.find( rain );
+		auto it = g_notifyWindows.find( measure );
 		return ( it != g_notifyWindows.end() ) ? it->second : nullptr;
 	}
 
@@ -184,10 +184,10 @@ namespace lua {
 
 	// Destroys the window, removes it from the map and, with the last window,
 	// unregisters the window class.
-	void DestroyNotifyWindow( Rain *rain ) {
+	void DestroyNotifyWindow( Measure *measure ) {
 		std::lock_guard<std::mutex> lock( g_notifyMutex );
 
-		auto it = g_notifyWindows.find( rain );
+		auto it = g_notifyWindows.find( measure );
 		if ( it != g_notifyWindows.end() ) {
 			HWND hWnd = it->second;
 			g_notifyWindows.erase( it );
@@ -348,7 +348,7 @@ namespace lua {
 	 * - [1] response
 	 * - [2] optional table: cache (boolean), parse_full (boolean)
 	 *
-	 * @note Upvalue 1: Rain*.
+	 * @note Upvalue 1: Measure*.
 	 */
 	static int response_xml( lua_State *L ) {
 		// Checked first: on failure it raises a Lua error, which must not skip destructors.
@@ -369,7 +369,7 @@ namespace lua {
 		}
 		lua_settop( L, 1 );
 
-		Rain *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+		Measure *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 		const char *data = r->response.data();
 		std::string err;
 
@@ -378,7 +378,7 @@ namespace lua {
 			return 2;
 		}
 
-		LogMsg( rain, LOG_ERROR, L"[RainJIT:Fetch] response:xml() - " + utf8_to_wstring( err ) );
+		LogMsg( measure, LOG_ERROR, L"[RainJIT:Fetch] response:xml() - " + utf8_to_wstring( err ) );
 		lua_pushnil( L );
 		lua_pushlstring( L, err.data(), err.size() );
 		return 2;
@@ -390,14 +390,14 @@ namespace lua {
 	 * Parses the body with html::Parse (the parser behind html.parse()), without going
 	 * through require(). The html metatables are registered on demand by html::Parse.
 	 *
-	 * @note Upvalue 1: Rain*.
+	 * @note Upvalue 1: Measure*.
 	 */
 	static int response_html( lua_State *L ) {
 		// Checked first: on failure it raises a Lua error, which must not skip destructors.
 		ResponseUD *r = CheckResponse( L, 1 );
 		lua_settop( L, 1 );
 
-		Rain *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+		Measure *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 		const char *data = r->response.data();
 		std::string err;
 
@@ -406,7 +406,7 @@ namespace lua {
 			return 2;
 		}
 
-		LogMsg( rain, LOG_ERROR, L"[RainJIT:Fetch] response:html() - " + utf8_to_wstring( err ) );
+		LogMsg( measure, LOG_ERROR, L"[RainJIT:Fetch] response:html() - " + utf8_to_wstring( err ) );
 		lua_pushnil( L );
 		lua_pushlstring( L, err.data(), err.size() );
 		return 2;
@@ -420,7 +420,7 @@ namespace lua {
 	 * is the same as json.decode( response:text() ): JSON null becomes json.null
 	 * and the root must be an object or an array.
 	 *
-	 * Upvalue 1: Rain* (used for logging).
+	 * Upvalue 1: Measure* (used for logging).
 	 *
 	 * @param L Lua state; argument 1 is the response object.
 	 * @return 1 value on success, or 2 values (nil, message) on failure. The
@@ -432,7 +432,7 @@ namespace lua {
 		ResponseUD *r = CheckResponse( L, 1 );
 		lua_settop( L, 1 );
 
-		Rain *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+		Measure *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 
 		const char *data = r->response.data();
 		std::string err;
@@ -440,7 +440,7 @@ namespace lua {
 		if ( json::Decode( L, std::string_view( data ? data : "", r->response.size() ), err ) )
 			return 1;
 
-		LogMsg( rain, LOG_ERROR, L"[RainJIT:Fetch] response:json() - parse failed: " + utf8_to_wstring( err ) );
+		LogMsg( measure, LOG_ERROR, L"[RainJIT:Fetch] response:json() - parse failed: " + utf8_to_wstring( err ) );
 
 		lua_settop( L, 1 );
 		lua_pushnil( L );
@@ -450,7 +450,7 @@ namespace lua {
 
 	// :save(path) - resolves Rainmeter variables and relative paths via absPath
 	static int response_save( lua_State *L ) {
-		Rain *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+		Measure *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 
 		ResponseUD *r = CheckResponse( L, 1 );
 		const char *filePath = luaL_checkstring( L, 2 );
@@ -463,8 +463,8 @@ namespace lua {
 
 		// Resolve Rainmeter variables and canonicalize path
 		std::wstring wPath = utf8_to_wstring( filePath );
-		if ( rain ) {
-			std::wstring resolved = rain->absPath( wPath );
+		if ( measure ) {
+			std::wstring resolved = measure->absPath( wPath );
 			if ( !resolved.empty() )
 				wPath = resolved;
 		}
@@ -558,7 +558,7 @@ namespace lua {
 			std::lock_guard<std::mutex> lock( ctx->mutex );
 
 			// Already in progress, or the owner (skin) is gone
-			if ( ctx->threadActive || !ctx->rainValid.load() || !ctx->rain || !ctx->rain->L ) {
+			if ( ctx->threadActive || !ctx->measureValid.load() || !ctx->measure || !ctx->measure->L ) {
 				lua_pushvalue( L, 1 );
 				return 1;
 			}
@@ -701,7 +701,7 @@ namespace lua {
 
 		if ( lua_pcall( L, 2, 0, 0 ) != LUA_OK ) {
 			const char *err = lua_tostring( L, -1 );
-			LogMsg( ctx->rain, LOG_WARNING, L"[RainJIT:Fetch] Callback error: " + utf8_to_wstring( err ? err : "unknown error" ) );
+			LogMsg( ctx->measure, LOG_WARNING, L"[RainJIT:Fetch] Callback error: " + utf8_to_wstring( err ? err : "unknown error" ) );
 			lua_pop( L, 1 );
 		}
 
@@ -742,8 +742,8 @@ namespace lua {
 				std::wstring msg = L"[RainJIT:Fetch] Unknown driver \"" +
 				                   utf8_to_wstring( ctx->request.driver ) +
 				                   L"\" - falling back to \"winhttp\".";
-				if ( ctx->rain && ctx->rain->rm )
-					RmLog( ctx->rain->rm, LOG_WARNING, msg.c_str() );
+				if ( ctx->measure && ctx->measure->rm )
+					RmLog( ctx->measure->rm, LOG_WARNING, msg.c_str() );
 				ctx->request.driver = "winhttp";
 			}
 		}
@@ -761,10 +761,14 @@ namespace lua {
 		if ( lua_istable( L, -1 ) ) {
 			lua_pushnil( L );
 			while ( lua_next( L, -2 ) != 0 ) {
-				const char *key   = lua_tostring( L, -2 );
-				const char *value = lua_tostring( L, -1 );
-				if ( key && value )
-					ctx->request.headers[utf8_to_wstring( key )] = utf8_to_wstring( value );
+				// Only string keys are header names. lua_tostring() on a numeric key
+				// would convert it in place and break the lua_next() traversal.
+				if ( lua_type( L, -2 ) == LUA_TSTRING ) {
+					const char *key   = lua_tostring( L, -2 );
+					const char *value = lua_tostring( L, -1 );
+					if ( value )
+						ctx->request.headers[utf8_to_wstring( key )] = utf8_to_wstring( value );
+				}
 				lua_pop( L, 1 );
 			}
 		}
@@ -786,8 +790,8 @@ namespace lua {
 			if ( timeout < 1000 ) {
 				std::wstring msg = L"[RainJIT:Fetch] timeout = " + std::to_wstring( timeout ) +
 				                   L" ms is below the minimum - using 1000 ms.";
-				if ( ctx->rain && ctx->rain->rm )
-					RmLog( ctx->rain->rm, LOG_WARNING, msg.c_str() );
+				if ( ctx->measure && ctx->measure->rm )
+					RmLog( ctx->measure->rm, LOG_WARNING, msg.c_str() );
 
 				timeout = 1000;
 			}
@@ -805,8 +809,8 @@ namespace lua {
 					std::wstring msg = L"[RainJIT:Fetch] driver=\"wininet\" - \"" +
 					                   utf8_to_wstring( field ) +
 					                   L"\" is not supported by WinINet and will be ignored.";
-					if ( ctx->rain && ctx->rain->rm )
-						RmLog( ctx->rain->rm, LOG_WARNING, msg.c_str() );
+					if ( ctx->measure && ctx->measure->rm )
+						RmLog( ctx->measure->rm, LOG_WARNING, msg.c_str() );
 				}
 			}
 			lua_pop( L, 1 );
@@ -839,14 +843,14 @@ namespace lua {
 
 
 	int fetch_async( lua_State *L ) {
-		auto rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+		auto measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 		const char *url = luaL_checkstring( L, 1 );
 
-		auto ctx = std::make_shared<core::FetchContext>( rain );
+		auto ctx = std::make_shared<core::FetchContext>( measure );
 		ctx->request.url = utf8_to_wstring( url );
 		ctx->request.method = L"GET";
-		ctx->hNotifyWindow = GetNotifyWindow( rain );
-		ctx->rainValid = true;
+		ctx->hNotifyWindow = GetNotifyWindow( measure );
+		ctx->measureValid = true;
 
 
 		if ( lua_istable( L, 2 ) ) {
@@ -877,18 +881,18 @@ namespace lua {
 
 
 	int fetch_sync( lua_State *L ) {
-		auto rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+		auto measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 		const char *method = lua_tostring( L, lua_upvalueindex( 2 ) );
 		const char *url = luaL_checkstring( L, 1 );
 
-		auto ctx = std::make_shared<core::FetchContext>( rain );
+		auto ctx = std::make_shared<core::FetchContext>( measure );
 		ctx->request.url    = utf8_to_wstring( url );
 		ctx->request.method = utf8_to_wstring( string::ToUpperCase( method ) );
 
 		if ( lua_istable( L, 2 ) )
 			requestOptions( L, ctx );
 
-		// Register so CleanupContexts() can mark rainValid=false if Finalize()
+		// Register so CleanupContexts() can mark measureValid=false if Finalize()
 		// is called while the request is in flight.
 		ctx->refSelf = core::ContextRegistry::instance().registerContext( ctx );
 
@@ -913,11 +917,11 @@ namespace lua {
 
 
 	int fetch_default( lua_State *L ) {
-		auto rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+		auto measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 		const char *url = luaL_checkstring( L, 2 );
 
 		// Call synchronous fetch.get
-		lua_pushlightuserdata( L, rain );
+		lua_pushlightuserdata( L, measure );
 		lua_pushstring( L, "get" );
 		lua_pushcclosure( L, fetch_sync, 2 );
 		lua_pushvalue( L, 2 );
@@ -938,7 +942,7 @@ namespace lua {
 
 	// Creates the metatables of the request / response objects and of the
 	// headers/cookies tables once per Lua state (they live in its registry).
-	static void RegisterMetatables( lua_State *L, Rain *rain ) {
+	static void RegisterMetatables( lua_State *L, Measure *measure ) {
 		// response:json() calls json::Decode directly, so the json.array / json.object
 		// marker metatables must exist even if the script never requires "json".
 		// Same registry names as json.cpp; luaL_newmetatable is a no-op when they exist.
@@ -987,21 +991,21 @@ namespace lua {
 			lua_setfield( L, -2, "cookies" );
 
 			// :xml() - xml::Parse (parser of the xml module), no require
-			lua_pushlightuserdata( L, rain );
+			lua_pushlightuserdata( L, measure );
 			lua_pushcclosure( L, response_xml, 1 );
 			lua_setfield( L, -2, "xml" );
 
 			// :html() - html::Parse (parser of the html module), no require
-			lua_pushlightuserdata( L, rain );
+			lua_pushlightuserdata( L, measure );
 			lua_pushcclosure( L, response_html, 1 );
 			lua_setfield( L, -2, "html" );
 
 			// :json() - decoded directly by the json library of the plugin
-			lua_pushlightuserdata( L, rain );
+			lua_pushlightuserdata( L, measure );
 			lua_pushcclosure( L, response_json, 1 );
 			lua_setfield( L, -2, "json" );
 
-			lua_pushlightuserdata( L, rain );
+			lua_pushlightuserdata( L, measure );
 			lua_pushcclosure( L, response_save, 1 );
 			lua_setfield( L, -2, "save" );
 
@@ -1027,21 +1031,21 @@ namespace lua {
 
 
 	int luaopen_fetch( lua_State *L ) {
-		auto rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+		auto measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 
-		RegisterMetatables( L, rain );
+		RegisterMetatables( L, measure );
 
 		lua_newtable( L );
 
 		// Async method
-		lua_pushlightuserdata( L, rain );
+		lua_pushlightuserdata( L, measure );
 		lua_pushcclosure( L, fetch_async, 1 );
 		lua_setfield( L, -2, "async" );
 
 		// Synchronous methods
 		const char *sync_methods[] = { "get", "post", "put", "patch", "delete", "head", "options" };
 		for ( const char *method : sync_methods ) {
-			lua_pushlightuserdata( L, rain );
+			lua_pushlightuserdata( L, measure );
 			lua_pushstring( L, method );
 			lua_pushcclosure( L, fetch_sync, 2 );
 			lua_setfield( L, -2, method );
@@ -1049,7 +1053,7 @@ namespace lua {
 
 		// __call metamethod (so that fetch(url) behaves like fetch.get)
 		lua_newtable( L );
-		lua_pushlightuserdata( L, rain );
+		lua_pushlightuserdata( L, measure );
 
 		lua_pushcclosure( L, fetch_default, 1 );
 		lua_setfield( L, -2, "__call" );
@@ -1061,14 +1065,14 @@ namespace lua {
 
 
 
-	void RegisterModule( lua_State *L, Rain *rain ) {
+	void RegisterModule( lua_State *L, Measure *measure ) {
 		// Create the notification window for this measure
-		CreateNotifyWindow( rain );
+		CreateNotifyWindow( measure );
 
 		lua_getglobal( L, "package" );
 		lua_getfield( L, -1, "preload" );
 
-		lua_pushlightuserdata( L, rain );
+		lua_pushlightuserdata( L, measure );
 		lua_pushcclosure( L, luaopen_fetch, 1 );
 		lua_setfield( L, -2, "fetch" );
 
@@ -1080,8 +1084,8 @@ namespace lua {
 
 
 namespace fetch {
-	void CleanupAutoDispatch( Rain *rain ) {
-		lua::DestroyNotifyWindow( rain );
+	void CleanupAutoDispatch( Measure *measure ) {
+		lua::DestroyNotifyWindow( measure );
 	}
 
 } // namespace fetch

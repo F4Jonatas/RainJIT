@@ -28,7 +28,7 @@
  * @module json
  * @usage
  * local json = require("json")
- * local t = json.decode('{ name: "Rain", list: [1, 2, 3] }')
+ * local t = json.decode('{ name: "Measure", list: [1, 2, 3] }')
  */
 
 #ifndef NOMINMAX
@@ -53,7 +53,7 @@
 #include <system_error>
 #include <vector>
 
-#include <Includes/rain.hpp>
+#include <Includes/measure.hpp>
 #include <lua.hpp>
 #include <utils/strings.hpp>
 
@@ -917,25 +917,25 @@ static EncodeOptions readOptions( lua_State *L, int index ) {
 
 
 /// Logs a failure through Rainmeter.
-static void logFailure( Rain *rain, const std::string &message ) {
+static void logFailure( Measure *measure, const std::string &message ) {
 	const std::wstring msg = L"[RainJIT:Json] " + utf8_to_wstring( message );
-	RmLog( rain->rm, LOG_ERROR, msg.c_str() );
+	RmLog( measure->rm, LOG_ERROR, msg.c_str() );
 }
 
 
 
 /// Expands Rainmeter variables (#@#, #CURRENTPATH#, ...) in a UTF-8 path.
-static std::filesystem::path resolvePath( Rain *rain, const std::string &utf8Path ) {
-	std::wstring path = RmReplaceVariables( rain->rm, utf8_to_wstring( utf8Path ).c_str() );
+static std::filesystem::path resolvePath( Measure *measure, const std::string &utf8Path ) {
+	std::wstring path = RmReplaceVariables( measure->rm, utf8_to_wstring( utf8Path ).c_str() );
 	return std::filesystem::path( path );
 }
 
 
 
 /// Reads and decodes a file; pushes one value on success.
-static bool loadFile( lua_State *L, Rain *rain, const std::string &rawPath, std::string &err ) {
+static bool loadFile( lua_State *L, Measure *measure, const std::string &rawPath, std::string &err ) {
 	try {
-		const std::filesystem::path path = resolvePath( rain, rawPath );
+		const std::filesystem::path path = resolvePath( measure, rawPath );
 
 		std::ifstream ifs( path, std::ios::binary );
 		if ( !ifs.is_open() ) {
@@ -970,9 +970,9 @@ static bool loadFile( lua_State *L, Rain *rain, const std::string &rawPath, std:
  *        so an interrupted write never leaves a truncated file behind.
  *        Missing parent directories are created.
  */
-static bool saveFile( Rain *rain, const std::string &rawPath, const std::string &data, std::string &err ) {
+static bool saveFile( Measure *measure, const std::string &rawPath, const std::string &data, std::string &err ) {
 	try {
-		const std::filesystem::path path = resolvePath( rain, rawPath );
+		const std::filesystem::path path = resolvePath( measure, rawPath );
 		std::error_code ec;
 
 		const std::filesystem::path dir = path.parent_path();
@@ -1114,15 +1114,15 @@ static int json_encode( lua_State *L ) {
  * @endcode
  */
 static int json_load( lua_State *L ) {
-	auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 
 	const char *rawPath = luaL_checkstring( L, 1 );
 
 	const std::string path = rawPath;
 	std::string err;
 
-	if ( !loadFile( L, rain, path, err ) ) {
-		logFailure( rain, err );
+	if ( !loadFile( L, measure, path, err ) ) {
+		logFailure( measure, err );
 
 		lua_pushnil( L );
 		lua_pushlstring( L, err.data(), err.size() );
@@ -1156,7 +1156,7 @@ static int json_load( lua_State *L ) {
  * @endcode
  */
 static int json_save( lua_State *L ) {
-	auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 
 	const char *rawPath = luaL_checkstring( L, 1 );
 	luaL_checkany( L, 2 );
@@ -1171,13 +1171,13 @@ static int json_save( lua_State *L ) {
 	if ( Encode( L, 2, opts, text, err ) ) {
 		text += '\n';
 
-		if ( saveFile( rain, path, text, err ) ) {
+		if ( saveFile( measure, path, text, err ) ) {
 			lua_pushboolean( L, 1 );
 			return 1;
 		}
 	}
 
-	logFailure( rain, err );
+	logFailure( measure, err );
 
 	lua_pushnil( L );
 	lua_pushlstring( L, err.data(), err.size() );
@@ -1271,10 +1271,10 @@ static const luaL_Reg json_funcs[] = {
  * @param L Lua state.
  * @return 1 (module table).
  *
- * @note Requires a Rain* pointer as upvalue 1.
+ * @note Requires a Measure* pointer as upvalue 1.
  */
 extern "C" int luaopen_json( lua_State *L ) {
-	auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 
 	/* marker metatables used by json.array() / json.object() */
 	luaL_newmetatable( L, JSON_ARRAY_META );
@@ -1289,12 +1289,12 @@ extern "C" int luaopen_json( lua_State *L ) {
 	/* functions without upvalues */
 	luaL_setfuncs( L, json::json_funcs, 0 );
 
-	/* json.load / json.save need the Rain* upvalue */
-	lua_pushlightuserdata( L, rain );
+	/* json.load / json.save need the Measure* upvalue */
+	lua_pushlightuserdata( L, measure );
 	lua_pushcclosure( L, json::json_load, 1 );
 	lua_setfield( L, -2, "load" );
 
-	lua_pushlightuserdata( L, rain );
+	lua_pushlightuserdata( L, measure );
 	lua_pushcclosure( L, json::json_save, 1 );
 	lua_setfield( L, -2, "save" );
 
@@ -1316,13 +1316,13 @@ namespace json {
 	 * html::RegisterModule.
 	 *
 	 * @param L    Lua state.
-	 * @param rain Rainmeter measure context (passed as upvalue to luaopen_json).
+	 * @param measure Rainmeter measure context (passed as upvalue to luaopen_json).
 	 */
-	void RegisterModule( lua_State *L, Rain *rain ) {
+	void RegisterModule( lua_State *L, Measure *measure ) {
 		lua_getglobal( L, "package" );
 		lua_getfield( L, -1, "preload" );
 
-		lua_pushlightuserdata( L, rain );
+		lua_pushlightuserdata( L, measure );
 		lua_pushcclosure( L, luaopen_json, 1 );
 
 		lua_setfield( L, -2, "json" );

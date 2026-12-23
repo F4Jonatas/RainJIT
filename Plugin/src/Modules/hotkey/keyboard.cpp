@@ -14,7 +14,7 @@
 #include <unordered_map>
 
 #include "hotkey.hpp"
-#include <Includes/rain.hpp>
+#include <Includes/measure.hpp>
 #include <utils/strings.hpp>
 
 
@@ -211,11 +211,11 @@ std::vector<int> hotkey::ParseCombination( const std::string &str ) {
 // ---------------------------------------------------------------------------
 static bool ExecuteKeyboardCallback( hotkey::Context *ctx, const hotkey::KeyboardConfig &config,
                                      const std::vector<int> &combo, bool isPressed ) {
-	if ( !ctx || !ctx->rain || !ctx->rain->L ) return true;
+	if ( !ctx || !ctx->measure || !ctx->measure->L ) return true;
 
-	lua_State  *L   = ctx->rain->L;
+	lua_State  *L   = ctx->measure->L;
 	int         top = lua_gettop( L );
-	std::string key = hotkey::internal::GetUniqueCallbackKey( ctx->rain, config.id );
+	std::string key = hotkey::internal::GetUniqueCallbackKey( ctx->measure, config.id );
 
 	lua_getfield( L, LUA_REGISTRYINDEX, key.c_str() );
 	if ( !lua_isfunction( L, -1 ) ) { lua_settop( L, top ); return true; }
@@ -257,7 +257,7 @@ static bool ExecuteKeyboardCallback( hotkey::Context *ctx, const hotkey::Keyboar
 	lua_pushboolean( L, anyDown( VK_LSHIFT, VK_RSHIFT, VK_SHIFT )      != 0 ); lua_setfield( L, -2, "shift" );
 
 	lua_pushnumber ( L, static_cast<lua_Number>( GetTickCount64() ) ); lua_setfield( L, -2, "timestamp" );
-	lua_pushboolean( L, hotkey::internal::SkinHasFocus( ctx->rain ) ); lua_setfield( L, -2, "focus" );
+	lua_pushboolean( L, hotkey::internal::SkinHasFocus( ctx->measure ) ); lua_setfield( L, -2, "focus" );
 
 	bool shouldBlock = false;
 	if ( lua_pcall( L, 1, 1, 0 ) == LUA_OK ) {
@@ -265,9 +265,9 @@ static bool ExecuteKeyboardCallback( hotkey::Context *ctx, const hotkey::Keyboar
 		lua_pop( L, 1 );
 	} else {
 		const char *err = lua_tostring( L, -1 );
-		if ( err && *err && ctx->rain->rm ) {
+		if ( err && *err && ctx->measure->rm ) {
 			std::wstring msg = L"Hotkey keyboard callback error: " + utf8_to_wstring( err );
-			RmLog( ctx->rain->rm, LOG_WARNING, msg.c_str() );
+			RmLog( ctx->measure->rm, LOG_WARNING, msg.c_str() );
 		}
 		lua_pop( L, 1 );
 	}
@@ -300,7 +300,7 @@ LRESULT CALLBACK LowLevelKeyboardProc( int nCode, WPARAM wParam, LPARAM lParam )
 				hotkey::KeyboardConfig &config = cfgPair.second;
 				if ( !config.enabled ) continue;
 				if ( isInjected && !config.allowInjected ) continue;
-				if ( config.requireFocus && !hotkey::internal::SkinHasFocus( ctx->rain ) ) continue;
+				if ( config.requireFocus && !hotkey::internal::SkinHasFocus( ctx->measure ) ) continue;
 
 				bool             matches = false;
 				std::vector<int> matchedCombo;
@@ -430,7 +430,7 @@ static int kb_remove( lua_State *L ) {
 		auto it = ctx->configs.find( id );
 		if ( it != ctx->configs.end() ) {
 			ctx->configs.erase( it );
-			std::string key = hotkey::internal::GetUniqueCallbackKey( ctx->rain, id );
+			std::string key = hotkey::internal::GetUniqueCallbackKey( ctx->measure, id );
 			lua_pushnil( L );
 			lua_setfield( L, LUA_REGISTRYINDEX, key.c_str() );
 			if ( ctx->configs.empty() ) hotkey::internal::ReleaseKeyboardHook();
@@ -451,7 +451,7 @@ static int kb_gc( lua_State *L ) {
 		auto it = ctx->configs.find( id );
 		if ( it != ctx->configs.end() ) {
 			ctx->configs.erase( it );
-			std::string key = hotkey::internal::GetUniqueCallbackKey( ctx->rain, id );
+			std::string key = hotkey::internal::GetUniqueCallbackKey( ctx->measure, id );
 			lua_pushnil( L );
 			lua_setfield( L, LUA_REGISTRYINDEX, key.c_str() );
 			if ( ctx->configs.empty() ) hotkey::internal::ReleaseKeyboardHook();
@@ -478,16 +478,16 @@ static const luaL_Reg kb_methods[] = {
 namespace hotkey {
 
 	int hotkeyKeyboard( lua_State *L ) {
-		auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
-		if ( !rain ) { lua_pushnil( L ); lua_pushstring( L, "Rain instance not found" ); return 2; }
+		auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+		if ( !measure ) { lua_pushnil( L ); lua_pushstring( L, "Measure instance not found" ); return 2; }
 
 		std::lock_guard<std::recursive_mutex> lock( internal::g_contextsMutex );
 
 		Context *ctx = nullptr;
-		auto     it  = internal::g_contexts.find( rain );
+		auto     it  = internal::g_contexts.find( measure );
 		if ( it == internal::g_contexts.end() ) {
-			ctx = new Context(); ctx->rain = rain;
-			internal::g_contexts[rain] = ctx;
+			ctx = new Context(); ctx->measure = measure;
+			internal::g_contexts[measure] = ctx;
 			internal::g_liveContexts.insert( ctx );
 		} else { ctx = it->second; }
 
@@ -559,14 +559,14 @@ namespace hotkey {
 		// callback
 		lua_getfield( L, 1, "callback" );
 		if ( !lua_isfunction( L, -1 ) ) { lua_pop( L, 1 ); lua_pushnil( L ); lua_pushstring( L, "callback is required" ); return 2; }
-		std::string regKey = internal::GetUniqueCallbackKey( rain, config.id );
+		std::string regKey = internal::GetUniqueCallbackKey( measure, config.id );
 		lua_pushvalue( L, -1 );
 		lua_setfield( L, LUA_REGISTRYINDEX, regKey.c_str() );
 		lua_pop( L, 1 );
 
 		ctx->configs[config.id] = config;
 
-		if ( !internal::EnsureKeyboardHook( rain ) ) {
+		if ( !internal::EnsureKeyboardHook( measure ) ) {
 			ctx->configs.erase( config.id );
 			lua_pushnil( L ); lua_pushstring( L, "Failed to install keyboard hook" ); return 2;
 		}

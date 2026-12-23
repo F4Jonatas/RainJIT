@@ -29,12 +29,36 @@ same way, without changing how the module is consumed.
 
 ```lua
 local meter = require("meter")
-local clock = meter("ClockMeter")
+local clock = meter("ClockMeter")   -- a String meter
 
-clock:left(100)
-clock:top(50)
+clock:text("12:00")
+clock.meter:left(100)
+clock.meter:top(50)
 clock:show()
 ```
+
+<br>
+<br>
+
+
+## Submodule instances
+`String`, `Image` and `Shape` meters expose their own methods plus `event`,
+`update`, `show`, `hide` and `option` from the base meter. Every other base
+method is reached through `.meter`. Other meter types return the base meter
+itself, without `.meter`.
+
+```lua
+local title = meter("Title")           -- a String meter
+
+title:text("Hello"):update()
+title.meter:width(300)
+title.meter.inherit:add("Bold")
+local width = title.meter:width()
+```
+
+The examples below that use `left`, `top`, `width`, `height`, `scale`,
+`translatex` and `translatey` refer to a base meter. On a submodule instance,
+call them on `.meter`.
 
 <br>
 <br>
@@ -45,7 +69,18 @@ clock:show()
 meter:show()     -- Shows the meter
 meter:hide()     -- Hides the meter
 meter:update()   -- Updates the meter
-meter:update(true) -- Forces a redraw before updating
+meter:update(true) -- Marks the meter as changed, then updates
+```
+
+Rainmeter may keep what it already loaded when nothing changed in the meter, for
+example an image file replaced on disk under the same name. `update(true)` writes
+to an option the meter does not use (`ImageName` on String meters, `Text` on the
+others), so the meter is read again while its content stays the same. It replaces
+`DynamicVariables=1` for this case, with a cost only when called.
+
+```lua
+-- cover.png was downloaded again
+meter("Cover"):update( true )
 ```
 
 <br>
@@ -149,6 +184,27 @@ meter:event( 'leftup' )
 
 -- Remove an event
 meter:event( 'leftup', false )
+```
+
+- Each event of a meter holds one callback: registering again replaces it.
+- The action defined by the skin is kept, runs before the callback, and is
+  restored when the event is removed.
+- Removing an event that has no callback does nothing. To clear a skin action,
+  use `meter:option( 'LeftMouseUpAction', '' )`.
+- Unknown event names and triggers without a callback are logged as warnings.
+
+<br>
+<br>
+
+
+## Colors
+`String` and `Shape` meters resolve colors through `meter.utils`.
+
+```lua
+meter:fontcolor( 255, 0, 0, 120 )   -- RGB or RGBA
+meter:fontcolor( '255,0,0' )        -- string
+meter:fontcolor( '#f00' )           -- hex with 3, 6 or 8 digits
+meter:fontcolor( 'transparent' )
 ```
 
 <br>

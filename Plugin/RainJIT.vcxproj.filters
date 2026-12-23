@@ -2,8 +2,8 @@
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <ClCompile Include="src\RainJIT.cpp" />
-    <ClCompile Include="src\rain.cpp" />
-    <ClCompile Include="src\binding.cpp" />
+    <ClCompile Include="src\measure.cpp" />
+    <ClCompile Include="src\measure_lua.cpp" />
     <ClCompile Include="src\Modules\hotkey\hotkey.cpp">
       <Filter>Modules\hotkey</Filter>
     </ClCompile>
@@ -177,13 +177,13 @@
     <ClInclude Include="src\utils\util.hpp">
       <Filter>Utils</Filter>
     </ClInclude>
-    <ClInclude Include="src\Includes\binding.hpp">
+    <ClInclude Include="src\Includes\measure_lua.hpp">
       <Filter>Includes</Filter>
     </ClInclude>
-    <ClInclude Include="src\Includes\rain.hpp">
+    <ClInclude Include="src\Includes\measure.hpp">
       <Filter>Includes</Filter>
     </ClInclude>
-    <ClInclude Include="src\Includes\lua.hpp">
+    <ClInclude Include="src\Includes\lua_utils.hpp">
       <Filter>Includes</Filter>
     </ClInclude>
     <ClInclude Include="src\Includes\wrapper.hpp">

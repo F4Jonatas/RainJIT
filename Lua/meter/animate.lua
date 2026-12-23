@@ -373,10 +373,13 @@ end
 --
 -- Prioritizes executing available methods of the method and, if none exist, sets the property value.
 -- Preference is given to methods because they are generally more complete than simply setting values.
+-- A submodule instance is searched first, then its base meter (`.meter`).
 --
 -- @param (table) values - Interpolated values
 --
 function M:_apply( values )
+	local base = self.meter.meter or self.meter
+
 	for key, value in pairs( values ) do
 		key = key:lower()
 		local val = formatNumber( value )
@@ -385,8 +388,11 @@ function M:_apply( values )
 		if type( self.meter[ key ]) == 'function' then
 			self.meter[ key ]( self.meter, val )
 
+		elseif type( base[ key ]) == 'function' then
+			base[ key ]( base, val )
+
 		else
-			self.meter:option( key, val )
+			base:option( key, val )
 		end
 
 	end
@@ -613,7 +619,7 @@ end
 return setmetatable( module, {
 	__call = function( _, meter, duration, easing )
 		return setmetatable({
-			meter      = meter[ 'meter' ] or meter,
+			meter      = meter,
 			duration   = duration,
 			easing     = easing,
 			playState  = 'idle',

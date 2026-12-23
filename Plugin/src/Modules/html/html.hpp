@@ -16,20 +16,20 @@
 
 #include <lua.hpp>
 
-struct Rain;
+struct Measure;
 
 namespace html {
 
 	/**
 	 * @brief Register HTML module into Lua package.preload.
 	 *
-	 * Stores Rain* in the Lua registry under "__html_rain" so that
+	 * Stores Measure* in the Lua registry under "__html_rain" so that
 	 * binding functions can retrieve it for RmLog calls.
 	 *
 	 * @param L    Lua state
-	 * @param rain Rainmeter measure context
+	 * @param measure Rainmeter measure context
 	 */
-	void RegisterModule( lua_State *L, Rain *rain );
+	void RegisterModule( lua_State *L, Measure *measure );
 
 	/**
 	 * @brief Parses HTML text and pushes the resulting HtmlDocument onto the Lua stack.

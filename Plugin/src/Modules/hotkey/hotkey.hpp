@@ -45,7 +45,7 @@
 #include "mouse.hpp"
 
 
-struct Rain;
+struct Measure;
 
 
 /// @brief Keyboard event delivery message. (WM_APP+6)
@@ -58,7 +58,7 @@ struct Rain;
 namespace hotkey {
 
 	// =========================================================================
-	// Context - one per Rain instance
+	// Context - one per Measure instance
 	// =========================================================================
 
 	struct Context {
@@ -77,7 +77,7 @@ namespace hotkey {
 		/// @brief Per-button tracking state (0=left, 1=right, 2=middle, 3=x1, 4=x2).
 		ButtonState buttonState[5] = {};
 
-		Rain *rain         = nullptr;
+		Measure *measure         = nullptr;
 		int   nextId       = 1;
 		HWND  hiddenWindow = nullptr;
 	};
@@ -89,7 +89,7 @@ namespace hotkey {
 
 	namespace internal {
 
-		extern std::unordered_map<Rain *, Context *> g_contexts;
+		extern std::unordered_map<Measure *, Context *> g_contexts;
 		extern std::recursive_mutex                  g_contextsMutex;
 		extern std::unordered_set<Context *>         g_liveContexts;
 
@@ -103,17 +103,17 @@ namespace hotkey {
 
 		static constexpr int LONGPRESS_TOLERANCE = 2;
 
-		bool        SkinHasFocus      ( Rain *rain );
-		std::string GetUniqueCallbackKey ( Rain *rain, int configId );
-		std::string GetMouseCallbackKey  ( Rain *rain, int configId );
+		bool        SkinHasFocus      ( Measure *measure );
+		std::string GetUniqueCallbackKey ( Measure *measure, int configId );
+		std::string GetMouseCallbackKey  ( Measure *measure, int configId );
 
 		HWND CreateHiddenWindow  ( Context *ctx );
 		void DestroyHiddenWindow ( HWND &hwnd );
 
-		bool EnsureKeyboardHook ( Rain *rain );
+		bool EnsureKeyboardHook ( Measure *measure );
 		void ReleaseKeyboardHook( bool force = false );
 
-		bool EnsureMouseHook    ( Rain *rain );
+		bool EnsureMouseHook    ( Measure *measure );
 		void ReleaseMouseHook   ( bool force = false );
 
 		// Button helpers
@@ -160,16 +160,16 @@ namespace hotkey {
 	// =========================================================================
 
 	/// @brief Register hotkey module in Lua package.preload.
-	void RegisterModule( lua_State *L, Rain *rain );
+	void RegisterModule( lua_State *L, Measure *measure );
 
 	/// @brief Lua module entry point (called by require("hotkey")).
 	extern "C" int luaopen_hotkey( lua_State *L );
 
 	/// @brief Process pending keyboard and mouse events, run Lua callbacks.
 	/// Returns 1 if any callback blocked, 0 otherwise.
-	int ProcessMessages( Rain *rain );
+	int ProcessMessages( Measure *measure );
 
-	/// @brief Cleanup all resources for a Rain instance.
-	void Cleanup( Rain *rain );
+	/// @brief Cleanup all resources for a Measure instance.
+	void Cleanup( Measure *measure );
 
 } // namespace hotkey

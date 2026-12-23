@@ -29,7 +29,7 @@
 #include <string_view>
 
 struct lua_State;
-struct Rain;
+struct Measure;
 
 
 
@@ -105,7 +105,7 @@ bool Encode( lua_State *L, int index, const EncodeOptions &opts, std::string &ou
  * @param L Lua state.
  * @return 1 (module table).
  *
- * @note Requires a Rain* pointer as upvalue 1.
+ * @note Requires a Measure* pointer as upvalue 1.
  */
 extern "C" int luaopen_json( lua_State *L );
 
@@ -123,7 +123,7 @@ namespace json {
  * html::RegisterModule.
  *
  * @param L    Lua state.
- * @param rain Rainmeter measure context (passed as upvalue to luaopen_json).
+ * @param measure Rainmeter measure context (passed as upvalue to luaopen_json).
  *
  * @example
  * @code{.cpp}
@@ -133,10 +133,10 @@ namespace json {
  * @example
  * @code{.lua}
  * local json = require("json")
- * local t = json.decode('{ name: "Rain", list: [1, 2, 3] }')
- * print(json.encode(t))  -- {"list":[1,2,3],"name":"Rain"}
+ * local t = json.decode('{ name: "Measure", list: [1, 2, 3] }')
+ * print(json.encode(t))  -- {"list":[1,2,3],"name":"Measure"}
  * @endcode
  */
-void RegisterModule( lua_State *L, Rain *rain );
+void RegisterModule( lua_State *L, Measure *measure );
 
 } // namespace json

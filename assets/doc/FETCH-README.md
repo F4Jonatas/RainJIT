@@ -36,6 +36,11 @@
   - [`promise()`](#large_orange_diamond-call-promise)
   - [`:send()`](#large_orange_diamond-method-promisesend)
   - [`:cancel()`](#large_orange_diamond-method-promisecancel)
+- [`fetch.url`](#large_orange_diamond-api-fetchurl)
+  - [`url.parse()`](#large_orange_diamond-function-urlparse)
+  - [`.query`](#large_orange_diamond-property-urlquery)
+  - [`url.build()`](#large_orange_diamond-function-urlbuild)
+  - [Helpers](#large_orange_diamond-functions-url-helpers)
 - [Examples](#jigsaw-examples)
 - [Performance](#zap-performance-tips)
 - [Limitations](#warning-limitations)
@@ -72,6 +77,7 @@ Behind the scenes, two network mechanisms are available. WinHTTP is the default:
 - **Lightweight Objects**: the request and the response are userdata that share one metatable (no table and no closures are created per response)
 - **Binary Support**: Perfect for images, files, and any binary data
 - **`fetch.promiseAll`**: run several requests and get **one** callback with all the responses, in order (like JavaScript's `Promise.allSettled`)
+- **`fetch.url`**: parse, edit and build URLs, with automatic encoding of query values
 - **Flexible Timeouts**: Phase-specific timeouts (DNS, connect, send, receive) plus a total deadline
 - **Modern TLS**: TLS 1.0 through 1.3 negotiation flags enabled
 - **Identity Encoding by Default**: requests uncompressed responses (`Accept-Encoding: identity`) unless you set your own `Accept-Encoding` header — this avoids a known WinHTTP issue where automatic gzip/deflate decompression breaks chunked responses
@@ -129,7 +135,7 @@ end
 
 ```lua
 fetch.async("https://api.github.com/users/octocat")
-:send(function(response)
+:send(function(self, response)
   if response.ok then
     print("Status:", response.status)
     print("Data:", response:text())
@@ -183,6 +189,9 @@ local myHeaders = {
 
 fetch( 'https://...', { headers = myHeaders })
 ```
+
+> [!NOTE]
+> Only text keys are used, and each value must be a string or a number. Any other pair is silently ignored.
 
 <br>
 
@@ -670,20 +679,34 @@ These parsers are already part of **RainJIT**.
 
 | Method | Equivalent to | On failure |
 | :-- | :-- | :-- |
-| `response:json()` | `json.parse( body )` | returns only `nil`; the reason is written to the **Rainmeter** log |
+| `response:json()` | `json.decode( body )` | returns `nil, errorMessage` |
 | `response:xml()`  | `xml.parse( body )`   | returns `nil, errorMessage` |
 | `response:html()` | `html.parse( body )`  | returns `nil, errorMessage` |
 
+In all three cases the reason is also written to the **Rainmeter** log.
+
+> [!NOTE]
+> On success, `response:xml()` and `response:html()` return the document followed by a second value, `nil`. Wrap the call in parentheses when only the document may be passed on: `handle((response:xml()))`.
+
+`response:xml()` also accepts an optional table of parser options:
+
+| Option | Type | Default | Description |
+| :-- | :--: | :--: | :-- |
+| `cache` | `boolean` | `false` | Compiles each XPath expression once and reuses it on the same document |
+| `parse_full` | `boolean` | `false` | Also keeps the XML declaration, processing instructions and `<!DOCTYPE>` nodes |
+
 ```lua
-local data = response:json()
+local data, jsonErr = response:json()
 if not data then
-  print("JSON parse failed (see the Rainmeter log)")
+  print("JSON parse failed:", jsonErr)
 end
 
 local doc, err = response:xml()
 if not doc then
   print("XML parse failed:", err)
 end
+
+local feed = response:xml({ cache = true })
 ```
 
 <br>
@@ -723,10 +746,15 @@ end
 
 Runs several asynchronous requests and calls **one** callback when **all** of them have completed. It behaves like [**JavaScript Promise.allSettled**](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/allSettled): a failed request never stops the others, and every result — success or failure — is delivered.
 
+> [!IMPORTANT]
+> `fetch.promiseAll` is an optional Lua add-on, not part of the native module. Load it with `require("fetch.promise")`, or with `require("fetch.utils")` to load every add-on. Both return the `fetch` module.
+
 ```lua
 -- @param (function) callback: called once with the list of all responses
 -- @param (boolean|nil) autoSend: true (default) starts each request as soon as it is registered
 -- @return (table) a callable promiseAll object
+
+local fetch = require("fetch.promise")
 
 local promise = fetch.promiseAll( function( list )
   for index, response in ipairs( list ) do
@@ -799,6 +827,147 @@ promise:cancel()
 <br>
 
 
+## :large_orange_diamond: API `fetch.url`
+
+Parses, edits and builds URLs. It is useful whenever an address carries values that come from the user or from another response, because query values are percent-encoded for you.
+
+> [!IMPORTANT]
+> `fetch.url` is an optional Lua add-on, not part of the native module. Load it with `require("fetch.url")`, or with `require("fetch.utils")` to load every add-on. Both return the `fetch` module.
+
+```lua
+local fetch = require("fetch.url")
+
+local url = fetch.url("https://api.example.com/search?q=lua&page=1")
+
+url.query.page = 2
+url.query.lang = "en"
+url.query.q    = "rain meter"
+
+print(url.href)
+-- https://api.example.com/search?lang=en&page=2&q=rain%20meter
+
+local response = fetch(url.href)
+```
+
+<br>
+
+
+### :large_orange_diamond: Function `url.parse()`
+
+Splits a URL into its parts. Calling `fetch.url(str)` is the same as `fetch.url.parse(str)`. An argument that is not a string raises an error.
+
+```lua
+-- @param (string) str: the URL
+-- @return (table) the URL object
+
+local url = fetch.url.parse("https://user:pass@example.com:8080/api/v1?tag=a&tag=b#top")
+```
+
+| Field | Value in the example | Description |
+| :-- | :-- | :-- |
+| `scheme` | `"https"` | Protocol, without `:` |
+| `authority` | `true` | The URL has `//` |
+| `userinfo` | `"user:pass"` | Text before `@` |
+| `username`, `password` | `"user"`, `"pass"` | Decoded credentials |
+| `host` | `"example.com"` | Host name, IPv4 or `[IPv6]` |
+| `port` | `8080` | Number, only when written in the URL |
+| `pathname` | `"/api/v1"` | Path as written |
+| `path` | `{"api", "v1"}` | Decoded path segments |
+| `query` | `{tag = {"a", "b"}}` | [**Query parameters**](#large_orange_diamond-property-urlquery) |
+| `fragment`, `hash` | `"top"` | Text after `#` |
+| `hashparams` | `nil` | Parameters after `#` (`#token=abc&expires=60`), in place of `fragment` |
+| `origin` | `"https://example.com:8080"` | Scheme, host and port |
+
+Three more fields are computed each time they are read, so they always reflect your changes:
+
+| Field | Description |
+| :-- | :-- |
+| `search` | Query string starting with `?`, with the keys in alphabetical order |
+| `fullpath` | `pathname`, `search` and fragment |
+| `href` | The complete URL |
+
+> [!NOTE]
+> To change the path, assign `pathname`. Changing the `path` list does not affect `href`.
+
+<br>
+
+
+### :large_orange_diamond: Property `url.query`
+
+A table that validates what is assigned to it and encodes the values when `href` or `search` is read.
+
+| Assigned value | Result |
+| :-- | :-- |
+| `string` | Leading and trailing spaces are removed; an empty string removes the parameter |
+| `number` | Stored as a string |
+| `nil` | Removes the parameter |
+| `fetch.url.raw(value)` | Written as is, without encoding |
+| anything else | Raises an error |
+
+A key that appears more than once in the parsed URL is read as a list of strings.
+
+```lua
+url.query.city  = "São Paulo"                  -- S%C3%A3o%20Paulo
+url.query.token = fetch.url.raw("a%2Fb")       -- kept as a%2Fb
+url.query.page  = nil                          -- removed
+
+for key, value in pairs(url.query) do
+  print(key, value)
+end
+```
+
+<br>
+
+
+### :large_orange_diamond: Function `url.build()`
+
+Builds a URL string from a table of parts.
+
+```lua
+-- @param (table) parts: scheme, username, password, host, port,
+--   path or pathname, query, fragment or hashparams
+-- @return (string) the URL
+
+local href = fetch.url.build({
+  scheme = "https",
+  host = "example.com",
+  path = { "api", "v1", "users" },
+  query = { page = 2 },
+  fragment = "results"
+})
+-- https://example.com/api/v1/users?page=2#results
+```
+
+> [!NOTE]
+> `path` takes precedence over `pathname`, and its segments are written as given (not encoded). With more than one query parameter, their order is not guaranteed.
+
+<br>
+
+
+### :large_orange_diamond: Functions `url` helpers
+
+| Function | Description |
+| :-- | :-- |
+| `fetch.url.encode(text [, keep])` | Percent-encodes every character except letters, digits, `-`, `.`, `_` and `~`. `keep` lists extra characters to preserve |
+| `fetch.url.unescape(text)` | Decodes `%XX` sequences and turns `+` into a space |
+| `fetch.url.raw(value)` | Marks a query value to be written without encoding |
+| `fetch.url.parsequery(text)` | Turns `"a=1&b=2"` (without `?`) into a query table |
+| `fetch.url.parsepath(text)` | Turns `"/api/v1"` into `{"api", "v1"}` |
+
+> [!NOTE]
+> `encode` and `unescape` return a second value, the number of replacements. Assign the result to a variable, or wrap the call in parentheses, before passing it on.
+
+```lua
+local word = (fetch.url.encode("hello world!"))  -- hello%20world%21
+local kept = (fetch.url.encode("a+b", "+"))      -- a+b
+```
+
+---
+
+<br>
+<br>
+
+
 ## :jigsaw: Examples
 
 ###  1. Parallel Requests with Auto-Dispatch
@@ -826,7 +995,7 @@ end
 <br>
 
 
-### 3. File Upload with Progress Simulation
+### 2. File Upload with Progress Simulation
 
 ```lua
 function uploadFile(url, filepath, filename)
@@ -870,7 +1039,7 @@ uploadFile("https://httpbin.org/post", "document.pdf", "document.pdf")
 <br>
 
 
-### 4. Robust Error Handling
+### 3. Robust Error Handling
 
 ```lua
 function safeFetch(url, options)
@@ -922,7 +1091,7 @@ end
 <br>
 
 
-### 5. Session Handling with Cookies
+### 4. Session Handling with Cookies
 
 ```lua
 -- Login and use session cookie

@@ -19,7 +19,7 @@
 #include <unordered_set>
 
 #include "hotkey.hpp"
-#include <Includes/rain.hpp>
+#include <Includes/measure.hpp>
 #include <utils/strings.hpp>
 
 
@@ -51,7 +51,7 @@ static LRESULT CALLBACK HotkeyWndProc( HWND hwnd, UINT msg, WPARAM wParam, LPARA
 		hotkey::Context *ctx =
 			reinterpret_cast<hotkey::Context *>( GetWindowLongPtrW( hwnd, GWLP_USERDATA ) );
 		if ( !ctx ) return 0;
-		return hotkey::ProcessMessages( ctx->rain );
+		return hotkey::ProcessMessages( ctx->measure );
 	}
 
 	return DefWindowProcW( hwnd, msg, wParam, lParam );
@@ -64,7 +64,7 @@ static LRESULT CALLBACK HotkeyWndProc( HWND hwnd, UINT msg, WPARAM wParam, LPARA
 namespace hotkey {
 	namespace internal {
 
-		std::unordered_map<Rain *, Context *> g_contexts;
+		std::unordered_map<Measure *, Context *> g_contexts;
 		std::recursive_mutex                  g_contextsMutex;
 		std::unordered_set<Context *>         g_liveContexts;
 
@@ -82,17 +82,17 @@ namespace hotkey {
 
 
 		// Focus check
-		bool SkinHasFocus( Rain *rain ) {
-			if ( !rain || !rain->hwnd ) return false;
+		bool SkinHasFocus( Measure *measure ) {
+			if ( !measure || !measure->hwnd ) return false;
 			HWND fg = GetForegroundWindow();
-			return fg == rain->hwnd || IsChild( rain->hwnd, fg );
+			return fg == measure->hwnd || IsChild( measure->hwnd, fg );
 		}
 
 
 		// Registry key helpers
-		std::string GetUniqueCallbackKey( Rain *rain, int configId ) {
-			if ( !rain || !rain->rm ) return "hotkey_kb_" + std::to_string( configId );
-			const wchar_t *cfg  = RmReplaceVariables( rain->rm, L"#CURRENTCONFIG#" );
+		std::string GetUniqueCallbackKey( Measure *measure, int configId ) {
+			if ( !measure || !measure->rm ) return "hotkey_kb_" + std::to_string( configId );
+			const wchar_t *cfg  = RmReplaceVariables( measure->rm, L"#CURRENTCONFIG#" );
 			std::string    name = cfg ? wstring_to_utf8( cfg ) : "";
 			std::replace( name.begin(), name.end(), '\\', '_' );
 			std::replace( name.begin(), name.end(), '/', '_' );
@@ -100,9 +100,9 @@ namespace hotkey {
 			return "hotkey_kb_" + name + "_" + std::to_string( configId );
 		}
 
-		std::string GetMouseCallbackKey( Rain *rain, int configId ) {
-			if ( !rain || !rain->rm ) return "hotkey_ms_" + std::to_string( configId );
-			const wchar_t *cfg  = RmReplaceVariables( rain->rm, L"#CURRENTCONFIG#" );
+		std::string GetMouseCallbackKey( Measure *measure, int configId ) {
+			if ( !measure || !measure->rm ) return "hotkey_ms_" + std::to_string( configId );
+			const wchar_t *cfg  = RmReplaceVariables( measure->rm, L"#CURRENTCONFIG#" );
 			std::string    name = cfg ? wstring_to_utf8( cfg ) : "";
 			std::replace( name.begin(), name.end(), '\\', '_' );
 			std::replace( name.begin(), name.end(), '/', '_' );
@@ -140,12 +140,12 @@ namespace hotkey {
 
 
 		// Keyboard hook lifecycle
-		bool EnsureKeyboardHook( Rain *rain ) {
+		bool EnsureKeyboardHook( Measure *measure ) {
 			std::lock_guard<std::mutex> lock( g_keyboardHookMutex );
 			if ( g_keyboardRefCount > 0 && g_keyboardHook ) { g_keyboardRefCount++; return true; }
 			g_keyboardHook = SetWindowsHookEx( WH_KEYBOARD_LL, LowLevelKeyboardProc, GetModuleHandle( nullptr ), 0 );
 			if ( !g_keyboardHook ) {
-				if ( rain && rain->rm ) RmLog( rain->rm, LOG_ERROR, L"Hotkey: Failed to install keyboard hook." );
+				if ( measure && measure->rm ) RmLog( measure->rm, LOG_ERROR, L"Hotkey: Failed to install keyboard hook." );
 				return false;
 			}
 			g_keyboardRefCount = 1;
@@ -162,12 +162,12 @@ namespace hotkey {
 
 
 		// Mouse hook lifecycle
-		bool EnsureMouseHook( Rain *rain ) {
+		bool EnsureMouseHook( Measure *measure ) {
 			std::lock_guard<std::mutex> lock( g_mouseHookMutex );
 			if ( g_mouseRefCount > 0 && g_mouseHook ) { g_mouseRefCount++; return true; }
 			g_mouseHook = SetWindowsHookEx( WH_MOUSE_LL, LowLevelMouseProc, GetModuleHandle( nullptr ), 0 );
 			if ( !g_mouseHook ) {
-				if ( rain && rain->rm ) RmLog( rain->rm, LOG_ERROR, L"Hotkey: Failed to install mouse hook." );
+				if ( measure && measure->rm ) RmLog( measure->rm, LOG_ERROR, L"Hotkey: Failed to install mouse hook." );
 				return false;
 			}
 			g_mouseRefCount = 1;
@@ -212,10 +212,10 @@ static const luaL_Reg hotkey_module[] = {
 // ---------------------------------------------------------------------------
 namespace hotkey {
 
-	int ProcessMessages( Rain *rain ) {
+	int ProcessMessages( Measure *measure ) {
 		std::lock_guard<std::recursive_mutex> lock( internal::g_contextsMutex );
 
-		auto it = internal::g_contexts.find( rain );
+		auto it = internal::g_contexts.find( measure );
 		if ( it == internal::g_contexts.end() ) return 0;
 
 		Context *ctx      = it->second;
@@ -229,12 +229,12 @@ namespace hotkey {
 
 
 	extern "C" int luaopen_hotkey( lua_State *L ) {
-		auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+		auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 
 		lua_newtable( L );
 
 		for ( const luaL_Reg *reg = hotkey_module; reg->name; ++reg ) {
-			lua_pushlightuserdata( L, rain );
+			lua_pushlightuserdata( L, measure );
 			lua_pushcclosure( L, reg->func, 1 );
 			lua_setfield( L, -2, reg->name );
 		}
@@ -243,38 +243,38 @@ namespace hotkey {
 	}
 
 
-	void RegisterModule( lua_State *L, Rain *rain ) {
+	void RegisterModule( lua_State *L, Measure *measure ) {
 		lua_getglobal( L, "package" );
 		lua_getfield( L, -1, "preload" );
-		lua_pushlightuserdata( L, rain );
+		lua_pushlightuserdata( L, measure );
 		lua_pushcclosure( L, luaopen_hotkey, 1 );
 		lua_setfield( L, -2, "hotkey" );
 		lua_pop( L, 2 );
 	}
 
 
-	void Cleanup( Rain *rain ) {
+	void Cleanup( Measure *measure ) {
 		bool releaseKb    = false;
 		bool releaseMouse = false;
 
 		{
 			std::lock_guard<std::recursive_mutex> lock( internal::g_contextsMutex );
 
-			auto it = internal::g_contexts.find( rain );
+			auto it = internal::g_contexts.find( measure );
 			if ( it == internal::g_contexts.end() ) return;
 
 			Context *ctx = it->second;
 
-			if ( rain->L ) {
+			if ( measure->L ) {
 				for ( auto &p : ctx->configs ) {
-					std::string k = internal::GetUniqueCallbackKey( rain, p.first );
-					lua_pushnil( rain->L );
-					lua_setfield( rain->L, LUA_REGISTRYINDEX, k.c_str() );
+					std::string k = internal::GetUniqueCallbackKey( measure, p.first );
+					lua_pushnil( measure->L );
+					lua_setfield( measure->L, LUA_REGISTRYINDEX, k.c_str() );
 				}
 				for ( auto &p : ctx->mouseConfigs ) {
-					std::string k = internal::GetMouseCallbackKey( rain, p.first );
-					lua_pushnil( rain->L );
-					lua_setfield( rain->L, LUA_REGISTRYINDEX, k.c_str() );
+					std::string k = internal::GetMouseCallbackKey( measure, p.first );
+					lua_pushnil( measure->L );
+					lua_setfield( measure->L, LUA_REGISTRYINDEX, k.c_str() );
 				}
 			}
 

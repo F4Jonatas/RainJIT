@@ -26,9 +26,9 @@ struct lua_State;
 
 namespace websocket::lua {
 
-	HWND GetNotifyWindow( Rain *rain );
-	void CreateNotifyWindow( Rain *rain );
-	void DestroyNotifyWindow( Rain *rain );
+	HWND GetNotifyWindow( Measure *measure );
+	void CreateNotifyWindow( Measure *measure );
+	void DestroyNotifyWindow( Measure *measure );
 
 	// Helper shared with the notification window
 	std::shared_ptr<core::Context> GetContext( lua_State *L, int idx );
@@ -69,6 +69,6 @@ namespace websocket::lua {
 
 	// Module registration
 	int luaopen_websocket( lua_State *L );
-	void RegisterModule( lua_State *L, Rain *rain );
+	void RegisterModule( lua_State *L, Measure *measure );
 
 } // namespace websocket::lua

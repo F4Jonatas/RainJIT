@@ -61,6 +61,24 @@ in most cases.
 <br>
 
 
+## Meter methods
+
+A shape instance exposes `event`, `update`, `show`, `hide` and `option` from
+the base meter. Every other meter method is reached through `shape.meter`:
+
+```lua
+shape:update()
+shape.meter:width( 200 )
+local width = shape.meter:width()
+```
+
+`shape:scale()` is the Rainmeter `Scale` modifier of that shape entry, while
+`shape.meter:scale()` scales the whole meter.
+
+<br>
+<br>
+
+
 ## Shape Instances
 
 ```lua
@@ -114,8 +132,12 @@ shape:path("0,0 L 100,0 L 100,50 Z")
 ### Polygon / Polyline
 ```lua
 shape:polyline({0,0, 50,20, 100,0})          -- open line
-shape:polygon("0,0 50,20 100,0")             -- automatically closed
+shape:polygon({0,0, 50,20, 100,0})           -- automatically closed
 ```
+
+A geometry method only works on its own shape type, or on an empty slot (a
+zero sized rectangle, as created by `add()`). Otherwise nothing is changed and
+a warning is logged; a getter returns `nil`.
 
 <br>
 <br>
@@ -146,10 +168,11 @@ shape:fill("FF0000")           -- hex
 shape:fill("f00")              -- short hex
 shape:fill("transparent")
 
--- Linear gradient
+-- Linear gradient: stops as "position color" or "color ; position"
 shape:lgradient(90, "0 255,0,0", "1.0 0,0,255,250")
+shape:lgradient(90, "f00 ; 0", "transparent ; 1", "stroke")
 
--- Radial gradient
+-- Radial gradient: centerX, centerY, radius
 shape:rgradient(50, 50, 40, "255,0,0;0", "0,0,255;1")
 ```
 
@@ -163,7 +186,7 @@ shape:scale(1.5)                 -- uniform scale
 shape:scale(1.5, 1.5, 50)        -- with anchor X
 shape:scale(1.5, 1.5, 50, 50)    -- with anchor X and Y
 
-local sx, sy = shape:scale()     -- getter, defaults to "1,1"
+local value = shape:scale()      -- getter, e.g. "1.5,1.5", defaults to "1,1"
 ```
 
 <br>
@@ -190,26 +213,12 @@ shape:rectangle(0, 0, 100, 50):fill(255, 0, 0):update()
   `lgradient()` / `rgradient()` directly instead.
 - **`line()` is a stub.** It only prints the matched value and returns
   `self` — it does not define or persist a line shape.
-- **`strokelinejoin()` getter can error if never set.** Calling it as a
-  getter before any `strokelinejoin` value has been defined will fail,
-  unlike other getters in this module which return a default.
-- **`rgradient()` has a malformed removal pattern** for the previous solid
-  fill color, which may leave stale `fill color` data in place when
-  switching a shape from solid fill to radial gradient.
-- **`ellipse()` calls `option()` with an extra argument** compared to
-  every other setter in this module; verify this matches your `meter:option()`
-  signature if you rely on `ellipse()`.
-- **No validation of malformed shape content.** `changeType()` and several
-  parsers assume the internal content string matches expected patterns;
-  unexpected formatting can raise a Lua error rather than failing gracefully.
 - **Internal path/gradient counters (`paths`, `gradient`) are module-level,
   not per-meter.** Numbering (`paths1`, `gradient1`, ...) is shared across
   all shapes and all meters using this module within the same script scope.
 - **State is string-based.** Shape data is stored and mutated as Rainmeter
-  option strings (parsed via Lua patterns), not as structured data — highly
-  unusual values (extra whitespace, unexpected decimal formats, negative
-  coordinates in atypical positions) may parse incorrectly without raising
-  an error.
+  option strings (split on `|`), not as structured data, and two instances of
+  the same entry do not see each other's changes.
 - **`arc` and `curve` primitives are not implemented** as dedicated methods
   (only referenced in comments); use `path()` with the equivalent SVG-style
   commands instead.

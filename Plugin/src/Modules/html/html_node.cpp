@@ -12,7 +12,7 @@
 #include "html_nodelist.hpp"
 #include "html_selector.hpp"
 
-#include <Includes/rain.hpp>
+#include <Includes/measure.hpp>
 #include <Utils/strings.hpp>
 
 namespace html {
@@ -23,11 +23,11 @@ namespace html {
 
 	static void HtmlLog( lua_State *L, int level, const char *msg ) {
 #ifdef __RAINMETERAPI_H__
-		lua_getfield( L, LUA_REGISTRYINDEX, "__html_rain" );
-		Rain *rain = static_cast<Rain *>( lua_touserdata( L, -1 ) );
+		lua_getfield( L, LUA_REGISTRYINDEX, "__html_measure" );
+		Measure *measure = static_cast<Measure *>( lua_touserdata( L, -1 ) );
 		lua_pop( L, 1 );
-		if ( rain && rain->rm )
-			RmLog( rain->rm, level, utf8_to_wstring( msg ).c_str() );
+		if ( measure && measure->rm )
+			RmLog( measure->rm, level, utf8_to_wstring( msg ).c_str() );
 #else
 		(void)L;
 		(void)level;

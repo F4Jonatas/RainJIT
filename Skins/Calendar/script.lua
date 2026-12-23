@@ -219,12 +219,12 @@ local function build()
 			if wanted[ name ] then
 				table.insert( toadd, name )
 			else
-				mday.inherit:remove( name )
+				mday.meter.inherit:remove( name )
 			end
 		end
 
 		if #toadd > 0 then
-			mday.inherit:add( toadd )
+			mday.meter.inherit:add( toadd )
 		end
 
 

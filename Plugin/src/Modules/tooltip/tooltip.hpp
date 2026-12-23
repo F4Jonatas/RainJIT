@@ -38,7 +38,7 @@
 #include "tooltip_window.hpp"
 
 struct lua_State;
-struct Rain;
+struct Measure;
 
 namespace Gdiplus {
 	class Bitmap;
@@ -199,7 +199,7 @@ namespace tooltip {
  * @param L Lua state.
  * @return 1 (module table with __call metamethod).
  *
- * @note Requires a Rain* pointer as upvalue 1.
+ * @note Requires a Measure* pointer as upvalue 1.
  */
 extern "C" int luaopen_tooltip( lua_State *L );
 
@@ -214,13 +214,13 @@ namespace tooltip {
 	 * html::RegisterModule.
 	 *
 	 * @param L    Lua state.
-	 * @param rain Rainmeter measure context (passed as upvalue to luaopen_tooltip).
+	 * @param measure Rainmeter measure context (passed as upvalue to luaopen_tooltip).
 	 *
 	 * @example
 	 * @code{.cpp}
 	 * tooltip::RegisterModule( L, rain );
 	 * @endcode
 	 */
-	void RegisterModule( lua_State *L, Rain *rain );
+	void RegisterModule( lua_State *L, Measure *measure );
 
 } // namespace tooltip

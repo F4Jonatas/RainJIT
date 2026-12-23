@@ -85,7 +85,7 @@
 #include <lua.hpp>
 #include <pugixml.hpp>
 
-struct Rain;
+struct Measure;
 
 namespace xml {
 
@@ -662,14 +662,14 @@ namespace xml {
 	 * the first `require` call, which also registers the three metatables.
 	 *
 	 * @param[in] L     Active Lua state.
-	 * @param[in] rain  Rainmeter plugin handle (currently unused, reserved).
+	 * @param[in] measure  Rainmeter plugin handle (currently unused, reserved).
 	 *
 	 * @par C++ usage
 	 * @code{.cpp}
-	 * xml::RegisterModule(L, rain);
+	 * xml::RegisterModule(L, measure);
 	 * @endcode
 	 */
-	void RegisterModule( lua_State *L, Rain *rain );
+	void RegisterModule( lua_State *L, Measure *measure );
 
 	/**
 	 * @brief Standard `luaopen_*` entry point invoked by `require("xml")`.

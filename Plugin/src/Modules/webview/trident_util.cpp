@@ -55,7 +55,7 @@ namespace trident {
 	}
 
 	/// Globals
-	std::unordered_map<Rain *, std::shared_ptr<Context>> g_contexts;
+	std::unordered_map<Measure *, std::shared_ptr<Context>> g_contexts;
 
 	std::mutex g_contextsMutex;
 
@@ -63,7 +63,7 @@ namespace trident {
 	 * @brief Process-wide source of control ids (item 22).
 	 *
 	 * The id is used as the Win32 subclass id on the (shared) skin window, as the key of the event queue
-	 * and inside Lua registry keys. A per-Rain counter restarted at 1 for every measure, so two measures
+	 * and inside Lua registry keys. A per-Measure counter restarted at 1 for every measure, so two measures
 	 * in the same skin replaced each other's subclass (same window + same proc + same id) and leaked it.
 	 */
 	std::atomic<int> g_nextControlId{ 1 };
@@ -79,13 +79,13 @@ namespace trident {
 	 * so keys can never collide between controls, measures or skins (items 22/23).
 	 *
 	 * @param prefix    Key family, e.g. "trident_callback_".
-	 * @param rain      Owning Rain instance.
+	 * @param measure      Owning Measure instance.
 	 * @param configId  Process-unique control id.
 	 */
-	static std::string MakeRegistryKey( const char *prefix, Rain *rain, int configId ) {
+	static std::string MakeRegistryKey( const char *prefix, Measure *measure, int configId ) {
 		std::string name;
-		if ( rain ) {
-			std::wstring skinName = RmReplaceVariables( rain->rm, L"#CURRENTCONFIG#" );
+		if ( measure ) {
+			std::wstring skinName = RmReplaceVariables( measure->rm, L"#CURRENTCONFIG#" );
 			name = wstring_to_utf8( skinName );
 			std::replace( name.begin(), name.end(), '\\', '_' );
 			std::replace( name.begin(), name.end(), '/', '_' );
@@ -95,13 +95,13 @@ namespace trident {
 	}
 
 	/// Registry key of a control's callback function.
-	std::string GetCallbackKey( Rain *rain, int configId ) {
-		return MakeRegistryKey( "trident_callback_", rain, configId );
+	std::string GetCallbackKey( Measure *measure, int configId ) {
+		return MakeRegistryKey( "trident_callback_", measure, configId );
 	}
 
 	/// Registry key of a control's Lua browser table. Independent of the callback (item 23).
-	std::string GetBrowserKey( Rain *rain, int configId ) {
-		return MakeRegistryKey( "trident_browser_", rain, configId );
+	std::string GetBrowserKey( Measure *measure, int configId ) {
+		return MakeRegistryKey( "trident_browser_", measure, configId );
 	}
 
 	/// Item 15: Lua colors are 0xRRGGBB; Win32 wants a COLORREF (0x00BBGGRR). One conversion for create() and setTransparent().

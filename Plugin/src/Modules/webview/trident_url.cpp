@@ -176,17 +176,17 @@ namespace trident {
 	 * - URLs with a scheme (http://, https://, about:, file://, etc.) pass through unchanged.
 	 * - "host:port[/path]" (e.g. 127.0.0.1:8080) becomes http://host:port[/path].
 	 * - Paths (drive letter, UNC, relative, "./", with Rainmeter variables like #CURRENTPATH#) are resolved
-	 *   with Rain::absPath() and converted to a properly percent-encoded file:// URL. A trailing
+	 *   with Measure::absPath() and converted to a properly percent-encoded file:// URL. A trailing
 	 *   "?query" / "#fragment" is kept as URL syntax unless the whole string names an existing file.
 	 *
-	 * @param rain     Rain instance (variable expansion and path resolution).
+	 * @param measure     Measure instance (variable expansion and path resolution).
 	 * @param url      URL or path, UTF-8.
 	 * @param isLocal  Output: true if the final result is a file:// URL.
 	 * @return The resolved URL as a wide string, or empty on failure.
 	 */
-	std::wstring ResolveUrl( Rain *rain, const std::string &url, bool &isLocal ) {
+	std::wstring ResolveUrl( Measure *measure, const std::string &url, bool &isLocal ) {
 		isLocal = false;
-		if ( url.empty() || !rain )
+		if ( url.empty() || !measure )
 			return {};
 
 		switch ( ClassifyLocation( url ) ) {
@@ -210,7 +210,7 @@ namespace trident {
 		if ( wurl.size() >= 2 && wurl[0] == L'.' && ( wurl[1] == L'/' || wurl[1] == L'\\' ) )
 			wurl = L"#CURRENTPATH#" + wurl.substr( 2 );
 
-		std::wstring resolved = rain->absPath( wurl );
+		std::wstring resolved = measure->absPath( wurl );
 		if ( resolved.empty() )
 			return {};
 

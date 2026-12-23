@@ -5,7 +5,7 @@
  */
 
 #include "core.hpp"
-#include <Includes/rain.hpp>
+#include <Includes/measure.hpp>
 #include <RainmeterAPI.hpp>
 #include <utils/strings.hpp>
 
@@ -25,8 +25,8 @@
 namespace core {
 
 	// FetchContext implementation
-	FetchContext::FetchContext( Rain *r ) :
-		rain( r ) {
+	FetchContext::FetchContext( Measure *r ) :
+		measure( r ) {
 		if ( request.timeout < 1000 )
 			request.timeout = 1000;
 	}
@@ -45,8 +45,8 @@ namespace core {
 		if ( refSelfLua == LUA_NOREF && refCallback == LUA_NOREF )
 			return;
 
-		if ( rain && rain->L ) {
-			lua_State *L = rain->L;
+		if ( measure && measure->L ) {
+			lua_State *L = measure->L;
 
 			if ( refSelfLua != LUA_NOREF ) {
 				luaL_unref( L, LUA_REGISTRYINDEX, refSelfLua );
@@ -209,14 +209,14 @@ namespace core {
 
 
 
-	void ContextRegistry::removeAllByRain( Rain *rain ) {
+	void ContextRegistry::removeAllByMeasure( Measure *measure ) {
 		std::vector<std::shared_ptr<FetchContext>> removed;
 
 		{
 			std::lock_guard<std::mutex> lock( mutex_ );
 
 			for ( auto it = contexts_.begin(); it != contexts_.end(); ) {
-				if ( it->second->rain == rain ) {
+				if ( it->second->measure == measure ) {
 					removed.push_back( it->second );
 					it = contexts_.erase( it );
 				}
@@ -230,7 +230,7 @@ namespace core {
 		// handles, which also aborts in-flight calls so the worker threads wind
 		// down quickly instead of lingering after the skin was unloaded.
 		for ( auto &ctx : removed ) {
-			ctx->rainValid = false;
+			ctx->measureValid = false;
 			ctx->requestCancel();
 		}
 
@@ -258,8 +258,8 @@ namespace core {
 
 
 
-	void CleanupContexts( Rain *rain ) {
-		ContextRegistry::instance().removeAllByRain( rain );
+	void CleanupContexts( Measure *measure ) {
+		ContextRegistry::instance().removeAllByMeasure( measure );
 	}
 
 

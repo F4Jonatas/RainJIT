@@ -40,10 +40,10 @@ namespace trident {
 	 * the Lua registry under GetCallbackKey(). `ctrl.configId` and `ctrl.rain` must already be set.
 	 *
 	 * @param L     Lua state; the options table is at index 1.
-	 * @param rain  Owning Rain instance.
+	 * @param measure  Owning Measure instance.
 	 * @param ctrl  Control to fill.
 	 */
-	void ParseCreateOptions( lua_State *L, Rain *rain, Control &ctrl ) {
+	void ParseCreateOptions( lua_State *L, Measure *measure, Control &ctrl ) {
 		ctrl.width = 800;
 		ctrl.height = 600;
 		ctrl.left = 0;
@@ -52,7 +52,7 @@ namespace trident {
 		ctrl.colorKey = RGB( 255, 0, 255 );
 		ctrl.enabled = true;
 		ctrl.silent = true;
-		ctrl.hwndParent = rain->hwnd;
+		ctrl.hwndParent = measure->hwnd;
 		ctrl.insideSkin = true;
 		ctrl.padLeft = ctrl.padTop = ctrl.padWidth = ctrl.padHeight = 0;
 		ctrl.cornerRadius = 0;
@@ -107,7 +107,7 @@ namespace trident {
 			if ( mode == "locked" )
 				ctrl.navigationMode = NAV_LOCKED;
 			else if ( mode != "free" )
-				RN_LOG( rain, LOG_WARNING, ( L"[RainJIT:Trident] navigation: unknown mode ignored (use \"free\" or \"locked\"): " + utf8_to_wstring( mode ) ).c_str() );
+				RN_LOG( measure, LOG_WARNING, ( L"[RainJIT:Trident] navigation: unknown mode ignored (use \"free\" or \"locked\"): " + utf8_to_wstring( mode ) ).c_str() );
 		}
 		lua_pop( L, 1 );
 
@@ -147,7 +147,7 @@ namespace trident {
 					// so it can be compared with the parsed origin of the document.
 					std::string canonical = ParseOrigin( std::string( lua_tostring( L, -1 ), lua_objlen( L, -1 ) ), true ).canonical();
 					if ( canonical.empty() )
-						RN_LOG( rain, LOG_WARNING, ( L"[RainJIT:Trident] externalOrigins: invalid origin ignored: " + utf8_to_wstring( luaVariant::ToDisplayString( L, -1 ) ) ).c_str() );
+						RN_LOG( measure, LOG_WARNING, ( L"[RainJIT:Trident] externalOrigins: invalid origin ignored: " + utf8_to_wstring( luaVariant::ToDisplayString( L, -1 ) ) ).c_str() );
 					else
 						ctrl.externalOrigins.push_back( canonical );
 				}
@@ -256,7 +256,7 @@ namespace trident {
 			const wchar_t *lvl = ctrl.sanitizeFlags == SANITIZE_ALL ? L"ALL" : ctrl.sanitizeFlags == SANITIZE_NONE ? L"NONE" : L"CUSTOM";
 			wchar_t buf[128];
 			swprintf_s( buf, L"[RainJIT:Trident] sanitize=%s (flags=0x%X)", lvl, ctrl.sanitizeFlags );
-			RN_LOG( rain, LOG_DEBUG, buf );
+			RN_LOG( measure, LOG_DEBUG, buf );
 		}
 
 		// theme = "light" | "dark": written as data-theme on <html>. Without it the Windows app theme is
@@ -266,7 +266,7 @@ namespace trident {
 			bool ok = true;
 			ctrl.themeOption = NormalizeThemeName( lua_tostring( L, -1 ), ok );
 			if ( !ok )
-				RN_LOG( rain, LOG_WARNING, ( L"[RainJIT:Trident] theme: unknown value ignored (use \"light\" or \"dark\"): " + utf8_to_wstring( lua_tostring( L, -1 ) ) ).c_str() );
+				RN_LOG( measure, LOG_WARNING, ( L"[RainJIT:Trident] theme: unknown value ignored (use \"light\" or \"dark\"): " + utf8_to_wstring( lua_tostring( L, -1 ) ) ).c_str() );
 		}
 		lua_pop( L, 1 );
 
@@ -276,15 +276,15 @@ namespace trident {
 			std::vector<std::string> problems;
 			ReadDataTable( L, lua_gettop( L ), ctrl.data, problems );
 			for ( const std::string &p : problems )
-				RN_LOG( rain, LOG_WARNING, ( L"[RainJIT:Trident] data: " + utf8_to_wstring( p ) ).c_str() );
+				RN_LOG( measure, LOG_WARNING, ( L"[RainJIT:Trident] data: " + utf8_to_wstring( p ) ).c_str() );
 		} else if ( !lua_isnil( L, -1 ) ) {
-			RN_LOG( rain, LOG_WARNING, L"[RainJIT:Trident] data: a table is expected; ignored." );
+			RN_LOG( measure, LOG_WARNING, L"[RainJIT:Trident] data: a table is expected; ignored." );
 		}
 		lua_pop( L, 1 );
 
 		lua_getfield( L, 1, "callback" );
 		if ( lua_isfunction( L, -1 ) ) {
-			ctrl.callbackKey = GetCallbackKey( rain, ctrl.configId );
+			ctrl.callbackKey = GetCallbackKey( measure, ctrl.configId );
 			lua_pushvalue( L, -1 );
 			lua_setfield( L, LUA_REGISTRYINDEX, ctrl.callbackKey.c_str() );
 		} else {
@@ -300,13 +300,13 @@ namespace trident {
 	 * @return The URL to navigate to, or "about:blank" when it is missing, unresolvable or refused by the
 	 *         sanitizer policy or by IsNavigationAllowed().
 	 */
-	std::wstring ResolveInitialUrl( lua_State *L, Rain *rain, const Control &ctrl ) {
+	std::wstring ResolveInitialUrl( lua_State *L, Measure *measure, const Control &ctrl ) {
 		std::wstring wurl = L"about:blank";
 		lua_getfield( L, 1, "url" );
 		if ( lua_isstring( L, -1 ) && lua_objlen( L, -1 ) > 0 ) {
 			std::string candidate = lua_tostring( L, -1 );
 			bool isLocal = false;
-			std::wstring resolved = ResolveUrl( rain, candidate, isLocal );
+			std::wstring resolved = ResolveUrl( measure, candidate, isLocal );
 
 			if ( !resolved.empty() ) {
 				if ( ctrl.sanitizeFlags & VALIDATE_URLS ) {
@@ -314,7 +314,7 @@ namespace trident {
 					if ( sanitize::IsUrlSafe( wstring_to_utf8( resolved ), allowLocal ) )
 						wurl = resolved;
 					else
-						RN_LOG( rain, LOG_WARNING, ( L"[RainJIT:Trident] [SECURITY] create() URL blocked - about:blank. Blocked: " + resolved ).c_str() );
+						RN_LOG( measure, LOG_WARNING, ( L"[RainJIT:Trident] [SECURITY] create() URL blocked - about:blank. Blocked: " + resolved ).c_str() );
 				} else {
 					wurl = resolved;
 				}
@@ -324,7 +324,7 @@ namespace trident {
 
 		// Unconditional VBScript / javascript: / local-file guard for the initial URL.
 		if ( wurl != L"about:blank" && !IsNavigationAllowed( ctrl, wurl ) ) {
-			RN_LOG( rain, LOG_WARNING, ( L"[RainJIT:Trident] [SECURITY] create() URL blocked (VBScript, javascript: or disallowed) - about:blank. Blocked: " + wurl ).c_str() );
+			RN_LOG( measure, LOG_WARNING, ( L"[RainJIT:Trident] [SECURITY] create() URL blocked (VBScript, javascript: or disallowed) - about:blank. Blocked: " + wurl ).c_str() );
 			wurl = L"about:blank";
 		}
 

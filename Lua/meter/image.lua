@@ -1,9 +1,10 @@
 --- Image meter extension.
 --
 -- Provides helper methods for manipulating **Rainmeter Image meters**.
--- This submodule extends the base `meter` class with convenience
--- wrappers for common image-related options such as `ImageName`
--- and `ImagePath`.
+-- This submodule adds convenience wrappers for common image-related options
+-- such as `ImageName` and `ImagePath`. From the base `meter` class it exposes
+-- `event`, `update`, `show`, `hide` and `option`; the others are reached
+-- through `.meter`.
 --
 -- Instances of this module are created automatically by the main
 -- `meter` factory when the Rainmeter meter type is `"Image"`.
@@ -12,6 +13,8 @@
 -- @author F4Jonatas
 -- @license GPL v2.0 License
 -- @see https://docs.rainmeter.net/manual/meters/image/
+
+local utils = require( 'meter.utils' )
 
 local M = {}
 M.__index = M
@@ -84,7 +87,7 @@ function M:opacity( value )
 	end
 
 	-- assert( type( value ) == 'number', 'value must be number' )
-	rain:bang( '!setOption', self.name, 'ImageAlpha', value )
+	rain:bang( '!setOption', self.name, 'ImageAlpha', utils.channel( value ))
 	return self
 end
 

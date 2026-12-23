@@ -25,8 +25,8 @@ struct lua_State;
 
 namespace lua {
 
-	HWND GetNotifyWindow( Rain *rain );
-	void DestroyNotifyWindow( Rain *rain );
+	HWND GetNotifyWindow( Measure *measure );
+	void DestroyNotifyWindow( Measure *measure );
 
 	// Helpers shared with the notification window
 	std::shared_ptr<core::FetchContext> GetFetchContext( lua_State *L, int idx );
@@ -45,6 +45,6 @@ namespace lua {
 
 	// Module registration
 	int luaopen_fetch( lua_State *L );
-	void RegisterModule( lua_State *L, Rain *rain );
+	void RegisterModule( lua_State *L, Measure *measure );
 
 } // namespace lua

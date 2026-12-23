@@ -43,10 +43,10 @@ namespace trident {
 	 * FIX #5: AtlAxWinInit() moved outside the mutex (idempotent, no shared state to protect).
 	 */
 	int l_create( lua_State *L ) {
-		Rain *rain = (Rain *)lua_touserdata( L, lua_upvalueindex( 1 ) );
-		if ( !rain || !rain->hwnd ) {
+		Measure *measure = (Measure *)lua_touserdata( L, lua_upvalueindex( 1 ) );
+		if ( !measure || !measure->hwnd ) {
 			lua_pushnil( L );
-			lua_pushstring( L, "Invalid Rain instance" );
+			lua_pushstring( L, "Invalid Measure instance" );
 			return 2;
 		}
 
@@ -69,7 +69,7 @@ namespace trident {
 				} else if ( hr == RPC_E_CHANGED_MODE ) {
 					g_comInitialized = true;
 					g_comNeedsUninitialize = false;
-					RN_LOG( rain, LOG_WARNING, L"[RainJIT:Trident] COM already initialized with incompatible threading model." );
+					RN_LOG( measure, LOG_WARNING, L"[RainJIT:Trident] COM already initialized with incompatible threading model." );
 				} else {
 					lua_pushnil( L );
 					lua_pushstring( L, "OLE initialization failed" );
@@ -80,18 +80,18 @@ namespace trident {
 			BlockVbScriptEngine(); // unconditional VBScript block (idempotent)
 			RegisterSkinProtocol(); // skin:// pluggable protocol (idempotent)
 
-			auto it = g_contexts.find( rain );
+			auto it = g_contexts.find( measure );
 			if ( it == g_contexts.end() ) {
 				ctx = std::make_shared<Context>();
-				ctx->rain = rain;
+				ctx->measure = measure;
 				ctx->hasPendingEvents = false;
 				ctx->hiddenWindow = CreateHiddenWindow( ctx.get() );
-				g_contexts[rain] = ctx;
+				g_contexts[measure] = ctx;
 			} else {
 				ctx = it->second;
 			}
 
-			configId = g_nextControlId.fetch_add( 1 ); // item 22: process-unique, not per Rain
+			configId = g_nextControlId.fetch_add( 1 ); // item 22: process-unique, not per Measure
 		}
 		// g_contextsMutex is now FREE - Trident can call GetExternal safely.
 
@@ -101,13 +101,13 @@ namespace trident {
 		luaL_checktype( L, 1, LUA_TTABLE );
 		Control ctrl = {};
 		ctrl.configId = configId;
-		ctrl.rain = rain;
-		ParseCreateOptions( L, rain, ctrl );
+		ctrl.measure = measure;
+		ParseCreateOptions( L, measure, ctrl );
 
-		const std::wstring wurl = ResolveInitialUrl( L, rain, ctrl );
+		const std::wstring wurl = ResolveInitialUrl( L, measure, ctrl );
 
 		std::string errorMsg;
-		if ( !CreateWebBrowserControl( ctrl, rain, errorMsg ) ) {
+		if ( !CreateWebBrowserControl( ctrl, measure, errorMsg ) ) {
 			// Item 37: ParseCreateOptions() already stored the callback in the Lua registry; nobody owns it now.
 			ClearRegistryKey( L, ctrl.callbackKey );
 			lua_pushnil( L );
@@ -147,7 +147,7 @@ namespace trident {
 			storedCtrl->handle = handle;
 		}
 
-		return PushBrowserObject( L, rain, storedCtrl, handle );
+		return PushBrowserObject( L, measure, storedCtrl, handle );
 	}
 
 

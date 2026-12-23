@@ -30,7 +30,7 @@
 #include <utils/strings.hpp>
 
 struct lua_State;
-struct Rain;
+struct Measure;
 
 
 
@@ -296,7 +296,7 @@ struct Depot {
  * @param L Lua state.
  * @return 1 (module table with __call metamethod).
  *
- * @note Requires a Rain* pointer as upvalue 1.
+ * @note Requires a Measure* pointer as upvalue 1.
  */
 extern "C" int luaopen_depot( lua_State *L );
 
@@ -313,7 +313,7 @@ namespace depot {
  * Consistent with xml::RegisterModule and html::RegisterModule.
  *
  * @param L    Lua state.
- * @param rain Rainmeter measure context (passed as upvalue to luaopen_depot).
+ * @param measure Rainmeter measure context (passed as upvalue to luaopen_depot).
  *
  * @example
  * @code{.cpp}
@@ -328,6 +328,6 @@ namespace depot {
  * local v = d:get("Key")  -- "Value"
  * @endcode
  */
-void RegisterModule( lua_State *L, Rain *rain );
+void RegisterModule( lua_State *L, Measure *measure );
 
 } // namespace depot

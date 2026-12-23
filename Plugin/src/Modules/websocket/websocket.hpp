@@ -25,7 +25,7 @@
  * CleanupContexts() first and CleanupAutoDispatch() afterwards.
  */
 namespace websocket {
-	void CleanupAutoDispatch( Rain *rain );
+	void CleanupAutoDispatch( Measure *measure );
 
 	// Re-export commonly used functions
 	using core::CleanupContexts;

@@ -76,8 +76,8 @@ namespace trident {
 	 * Called both from the hidden window's WndProc (immediate) and from
 	 * ProcessMessages (fallback). The lock must NOT be held by the caller.
 	 */
-	int DrainEventQueue( Context *ctx, Rain *rain ) {
-		if ( !ctx || !ctx->alive || !ctx->hasPendingEvents || !rain )
+	int DrainEventQueue( Context *ctx, Measure *measure ) {
+		if ( !ctx || !ctx->alive || !ctx->hasPendingEvents || !measure )
 			return 0;
 		if ( ctx->draining )
 			return 0; // nested call (a callback pumped messages): the outer drain reposts for what is left
@@ -106,11 +106,11 @@ namespace trident {
 			const MshtmlEvent &ev = events.front();
 			auto ctrlIt = ctx->controls.find( ev.configId );
 
-			if ( ctrlIt != ctx->controls.end() && ctrlIt->second->enabled && rain->L ) {
+			if ( ctrlIt != ctx->controls.end() && ctrlIt->second->enabled && measure->L ) {
 				const Control &ctrl = *ctrlIt->second;
 
 				if ( !ctrl.callbackKey.empty() ) {
-					lua_State *L = rain->L;
+					lua_State *L = measure->L;
 
 					lua_getfield( L, LUA_REGISTRYINDEX, ctrl.callbackKey.c_str() );
 					if ( lua_isfunction( L, -1 ) ) {
@@ -207,7 +207,7 @@ namespace trident {
 
 						if ( lua_pcall( L, 2, 0, 0 ) != LUA_OK ) {
 							// Item 27: the error value may not be a string (lua_tostring would return NULL).
-							RN_LOG( rain, LOG_ERROR, ( L"[RainJIT:Trident] callback error: " + utf8_to_wstring( luaVariant::ToDisplayString( L, -1 ) ) ).c_str() );
+							RN_LOG( measure, LOG_ERROR, ( L"[RainJIT:Trident] callback error: " + utf8_to_wstring( luaVariant::ToDisplayString( L, -1 ) ) ).c_str() );
 							lua_pop( L, 1 );
 						}
 					} else {
@@ -229,8 +229,8 @@ namespace trident {
 	static LRESULT CALLBACK TridentWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam ) {
 		if ( uMsg == WM_TRIDENT_EVENT ) {
 			Context *ctx = (Context *)GetWindowLongPtrW( hWnd, GWLP_USERDATA );
-			if ( ctx && ctx->rain )
-				DrainEventQueue( ctx, ctx->rain );
+			if ( ctx && ctx->measure )
+				DrainEventQueue( ctx, ctx->measure );
 			return 0;
 		}
 
@@ -376,11 +376,11 @@ namespace trident {
 			if ( ctrlIt == m_ctx->controls.end() )
 				return false;
 			Control &ctrl = *ctrlIt->second;
-			if ( !ctrl.enabled || ctrl.callbackKey.empty() || !m_ctx->rain->L )
+			if ( !ctrl.enabled || ctrl.callbackKey.empty() || !m_ctx->measure->L )
 				return false;
 
 			bool allow = false;
-			lua_State *LS = m_ctx->rain->L;
+			lua_State *LS = m_ctx->measure->L;
 			lua_getfield( LS, LUA_REGISTRYINDEX, ctrl.callbackKey.c_str() );
 			if ( lua_isfunction( LS, -1 ) ) {
 				if ( !ctrl.browserKey.empty() )
@@ -413,15 +413,15 @@ namespace trident {
 			std::transform( lower.begin(), lower.end(), lower.begin(), []( unsigned char c ) { return (char)std::tolower( c ); } );
 			const bool safe = lower.compare( 0, 7, "http://" ) == 0 || lower.compare( 0, 8, "https://" ) == 0 || lower.compare( 0, 7, "mailto:" ) == 0;
 			if ( !safe ) {
-				RN_LOG( m_ctx->rain, LOG_WARNING, ( L"[RainJIT:Trident] [SECURITY] popup not opened (only http, https and mailto): " + target ).c_str() );
+				RN_LOG( m_ctx->measure, LOG_WARNING, ( L"[RainJIT:Trident] [SECURITY] popup not opened (only http, https and mailto): " + target ).c_str() );
 				return;
 			}
 			ShellExecuteW( nullptr, L"open", target.c_str(), nullptr, nullptr, SW_SHOWNORMAL );
 		}
 
 		STDMETHODIMP Invoke( DISPID dispIdMember, REFIID, LCID, WORD, DISPPARAMS *pDispParams, VARIANT *, EXCEPINFO *, UINT * ) {
-			// Fix #11: after Cleanup() the Rain instance may be gone; ignore late events.
-			if ( !m_ctx || !m_ctx->alive || !m_ctx->rain )
+			// Fix #11: after Cleanup() the Measure instance may be gone; ignore late events.
+			if ( !m_ctx || !m_ctx->alive || !m_ctx->measure )
 				return S_OK;
 
 			// Item 36: Lua callbacks below run inside this COM event. quit() / navigate() from them must not
@@ -470,7 +470,7 @@ namespace trident {
 						pc.hasPendingWrite = false;
 						std::string werr;
 						if ( !WriteIntoDocument( pc, html, werr ) ) {
-							RN_LOG( m_ctx->rain, LOG_WARNING, ( L"[RainJIT:Trident] deferred write() failed: " + utf8_to_wstring( werr ) ).c_str() );
+							RN_LOG( m_ctx->measure, LOG_WARNING, ( L"[RainJIT:Trident] deferred write() failed: " + utf8_to_wstring( werr ) ).c_str() );
 						} else {
 							ResetThemeState( pc );
 							ApplyThemeData( pc );
@@ -495,7 +495,7 @@ namespace trident {
 							// Unconditional VBScript tripwire (the engine itself is already blocked): drop the page.
 							CComQIPtr<IHTMLDocument2> vbsDoc( docDisp );
 							if ( vbsDoc && DocumentUsesVbScript( vbsDoc ) ) {
-								RN_LOG( m_ctx->rain, LOG_WARNING, L"[RainJIT:Trident] [SECURITY] VBScript detected in the document - about:blank." );
+								RN_LOG( m_ctx->measure, LOG_WARNING, L"[RainJIT:Trident] [SECURITY] VBScript detected in the document - about:blank." );
 								ctrl.programmaticNav = true;
 								ctrl.webBrowser->Stop();
 								CComVariant vBlank( L"about:blank" );
@@ -558,7 +558,7 @@ namespace trident {
 						if ( pUrl->vt == ( VT_BYREF | VT_VARIANT ) && pUrl->pvarVal )
 							pUrl = pUrl->pvarVal;
 						if ( pUrl->vt == VT_BSTR && pUrl->bstrVal && !IsNavigationAllowed( ctrl, pUrl->bstrVal ) ) {
-							RN_LOG( m_ctx->rain, LOG_WARNING, ( L"[RainJIT:Trident] [SECURITY] navigation ended on a blocked URL (redirect?) - about:blank. Blocked: " + std::wstring( pUrl->bstrVal ) ).c_str() );
+							RN_LOG( m_ctx->measure, LOG_WARNING, ( L"[RainJIT:Trident] [SECURITY] navigation ended on a blocked URL (redirect?) - about:blank. Blocked: " + std::wstring( pUrl->bstrVal ) ).c_str() );
 							ctrl.programmaticNav = true;
 							ctrl.webBrowser->Stop();
 							CComVariant vBlank( L"about:blank" );
@@ -590,10 +590,10 @@ namespace trident {
 							bool policyBlocked = false;
 							if ( !IsNavigationAllowed( ctrl, url ) ) {
 								policyBlocked = true;
-								RN_LOG( m_ctx->rain, LOG_WARNING, ( L"[RainJIT:Trident] [SECURITY] navigation blocked: " + url ).c_str() );
+								RN_LOG( m_ctx->measure, LOG_WARNING, ( L"[RainJIT:Trident] [SECURITY] navigation blocked: " + url ).c_str() );
 							} else if ( top && ctrl.navigationMode == NAV_LOCKED && !ctrl.programmaticNav ) {
 								policyBlocked = true; // navigation = "locked": only navigate()/back()/forward()/refresh()
-								RN_LOG( m_ctx->rain, LOG_DEBUG, ( L"[RainJIT:Trident] navigation locked, cancelled: " + url ).c_str() );
+								RN_LOG( m_ctx->measure, LOG_DEBUG, ( L"[RainJIT:Trident] navigation locked, cancelled: " + url ).c_str() );
 							}
 							if ( top ) {
 								ctrl.programmaticNav = false; // the programmatic request (if any) has been consumed
@@ -604,10 +604,10 @@ namespace trident {
 
 							if ( policyBlocked )
 								cancel = true;
-							else if ( top && ctrl.enabled && !ctrl.callbackKey.empty() && m_ctx->rain->L ) {
+							else if ( top && ctrl.enabled && !ctrl.callbackKey.empty() && m_ctx->measure->L ) {
 								// Item 20: the Lua "navigate" callback only sees top-level navigations
 								// (iframe loads would otherwise trigger its bangs/returns). Frames still obey the policy above.
-								lua_State *L = m_ctx->rain->L;
+								lua_State *L = m_ctx->measure->L;
 								lua_getfield( L, LUA_REGISTRYINDEX, ctrl.callbackKey.c_str() );
 								if ( lua_isfunction( L, -1 ) ) {
 									if ( !ctrl.browserKey.empty() )
@@ -624,8 +624,8 @@ namespace trident {
 										cancel = ( lua_isboolean( L, -1 ) && !lua_toboolean( L, -1 ) );
 										lua_pop( L, 1 );
 									} else {
-										if ( m_ctx && m_ctx->rain )
-											RN_LOG( m_ctx->rain, LOG_ERROR, ( L"[RainJIT:Trident] navigate callback error: " + utf8_to_wstring( luaVariant::ToDisplayString( L, -1 ) ) ).c_str() );
+										if ( m_ctx && m_ctx->measure )
+											RN_LOG( m_ctx->measure, LOG_ERROR, ( L"[RainJIT:Trident] navigate callback error: " + utf8_to_wstring( luaVariant::ToDisplayString( L, -1 ) ) ).c_str() );
 										lua_pop( L, 1 );
 									}
 								} else {
@@ -707,7 +707,7 @@ namespace trident {
 					if ( ( vCancel.vt & VT_BYREF ) && vCancel.pboolVal )
 						*vCancel.pboolVal = allow ? VARIANT_FALSE : VARIANT_TRUE;
 					if ( !allow )
-						RN_LOG( m_ctx->rain, LOG_WARNING, L"[RainJIT:Trident] [SECURITY] file download blocked (create{ allowDownloads = true } to allow)." );
+						RN_LOG( m_ctx->measure, LOG_WARNING, L"[RainJIT:Trident] [SECURITY] file download blocked (create{ allowDownloads = true } to allow)." );
 					pushEvent( EVENT_FILE_DOWNLOAD );
 				}
 			}
@@ -745,8 +745,8 @@ namespace trident {
 				auto ctrlIt = m_ctx->controls.find( m_configId );
 				if ( ctrlIt != m_ctx->controls.end() ) {
 					Control &ctrl = *ctrlIt->second;
-					if ( ctrl.enabled && !ctrl.callbackKey.empty() && m_ctx->rain->L ) {
-						lua_State *LS = m_ctx->rain->L;
+					if ( ctrl.enabled && !ctrl.callbackKey.empty() && m_ctx->measure->L ) {
+						lua_State *LS = m_ctx->measure->L;
 						lua_getfield( LS, LUA_REGISTRYINDEX, ctrl.callbackKey.c_str() );
 						if ( lua_isfunction( LS, -1 ) ) {
 							if ( !ctrl.browserKey.empty() )

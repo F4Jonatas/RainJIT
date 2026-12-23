@@ -12,7 +12,7 @@
 /**
  * @brief Window message sent by the worker thread when an HTTP request completes.
  *
- * Posted via PostMessage() to the fetch notify window (HWND per Rain instance).
+ * Posted via PostMessage() to the fetch notify window (HWND per Measure instance).
  * wParam carries the context ID (FetchContext::refSelf) used to retrieve
  * the completed context from ContextRegistry.
  *
@@ -38,7 +38,7 @@
 
 
 // Forward declarations
-struct Rain;
+struct Measure;
 struct lua_State;
 
 
@@ -208,7 +208,7 @@ namespace core {
 		FetchResponse response;
 
 		// Lua integration
-		Rain *rain = nullptr;
+		Measure *measure = nullptr;
 		int refSelf = -1;
 		int refSelfLua = LUA_NOREF;
 		int refCallback = LUA_NOREF;
@@ -216,9 +216,9 @@ namespace core {
 		HWND hNotifyWindow = nullptr;
 
 		// Read by worker threads while the main thread clears it on unload.
-		std::atomic<bool> rainValid{ true };
+		std::atomic<bool> measureValid{ true };
 
-		FetchContext( Rain *r );
+		FetchContext( Measure *r );
 		~FetchContext();
 
 		void releaseLuaRefs();
@@ -300,7 +300,7 @@ namespace core {
 		int registerContext( std::shared_ptr<FetchContext> ctx );
 		std::shared_ptr<FetchContext> getContext( int id );
 		void removeContext( int id );
-		void removeAllByRain( Rain *rain );
+		void removeAllByMeasure( Measure *measure );
 		size_t count();
 
 	private:
@@ -367,6 +367,6 @@ namespace core {
 
 
 	// Public API functions
-	void CleanupContexts( Rain *rain );
+	void CleanupContexts( Measure *measure );
 
 } // namespace core

@@ -27,7 +27,7 @@
 
 #include "depot.hpp"
 
-#include <Includes/rain.hpp>
+#include <Includes/measure.hpp>
 #include <lua.hpp>
 
 #include <memory>
@@ -346,9 +346,9 @@ static int depot_filePath( lua_State *L ) {
  * @endcode
  */
 static int constructor( lua_State *L ) {
-	auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 
-	std::wstring defaultPath = RmReplaceVariables( rain->rm, L"#@#depot\\#CURRENTCONFIG#\\main.depot" );
+	std::wstring defaultPath = RmReplaceVariables( measure->rm, L"#@#depot\\#CURRENTCONFIG#\\main.depot" );
 
 	const char *section = luaL_optstring( L, 2, "root" );
 	const char *path = luaL_optstring( L, 3, nullptr );
@@ -367,7 +367,7 @@ static int constructor( lua_State *L ) {
 			try {
 				std::filesystem::create_directories( dir );
 			} catch ( ... ) {
-				RmLog( rain->rm, LOG_WARNING, L"[RainJIT:Depot] constructor - failed creating directories" );
+				RmLog( measure->rm, LOG_WARNING, L"[RainJIT:Depot] constructor - failed creating directories" );
 			}
 		}
 	}
@@ -485,7 +485,7 @@ static int depot_values( lua_State *L ) {
  * @return int Lua return count.
  */
 static int depot_delete( lua_State *L ) {
-	Rain  *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	Measure  *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 	Depot *D    = checkDepot( L );
 
 	const std::wstring &path = D->getFilePathW();
@@ -498,7 +498,7 @@ static int depot_delete( lua_State *L ) {
 		std::wstring msg = L"[RainJIT:Depot] d:delete() failed - " + path +
 		                   L" (error " + std::to_wstring( err ) + L")";
 
-		RmLog( rain->rm, LOG_ERROR, msg.c_str() );
+		RmLog( measure->rm, LOG_ERROR, msg.c_str() );
 
 		lua_pushboolean( L, 0 );
 		lua_pushinteger( L, static_cast<lua_Integer>( err ) );
@@ -549,10 +549,10 @@ static const luaL_Reg depot_meta[] = {
  * @param L Lua state.
  * @return 1 (module table with __call metamethod).
  *
- * @note Requires a Rain* pointer as upvalue 1.
+ * @note Requires a Measure* pointer as upvalue 1.
  */
 extern "C" int luaopen_depot( lua_State *L ) {
-	auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 
 	luaL_newmetatable( L, DEPOT_META );
 
@@ -562,8 +562,8 @@ extern "C" int luaopen_depot( lua_State *L ) {
 	/* methods (no upvalue needed) */
 	luaL_setfuncs( L, depot::depot_methods, 0 );
 
-	/* d:delete() needs Rain* upvalue - registered separately */
-	lua_pushlightuserdata( L, rain );
+	/* d:delete() needs Measure* upvalue - registered separately */
+	lua_pushlightuserdata( L, measure );
 	lua_pushcclosure( L, depot::depot_delete, 1 );
 	lua_setfield( L, -2, "delete" );
 
@@ -588,7 +588,7 @@ extern "C" int luaopen_depot( lua_State *L ) {
 	lua_newtable( L );
 
 	lua_newtable( L );
-	lua_pushlightuserdata( L, rain );
+	lua_pushlightuserdata( L, measure );
 	lua_pushcclosure( L, depot::constructor, 1 );
 	lua_setfield( L, -2, "__call" );
 
@@ -607,13 +607,13 @@ namespace depot {
 	 * Consistent with xml::RegisterModule and html::RegisterModule.
 	 *
 	 * @param L    Lua state.
-	 * @param rain Rainmeter measure context (passed as upvalue to luaopen_depot).
+	 * @param measure Rainmeter measure context (passed as upvalue to luaopen_depot).
 	 */
-	void RegisterModule( lua_State *L, Rain *rain ) {
+	void RegisterModule( lua_State *L, Measure *measure ) {
 		lua_getglobal( L, "package" );
 		lua_getfield( L, -1, "preload" );
 
-		lua_pushlightuserdata( L, rain );
+		lua_pushlightuserdata( L, measure );
 		lua_pushcclosure( L, luaopen_depot, 1 );
 
 		lua_setfield( L, -2, "depot" );

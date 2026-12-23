@@ -17,7 +17,7 @@
 --
 -- @module glass
 -- @author F4Jonatas
--- @release 1.2.1
+-- @release 1.2.2
 -- @license GPL v2.0 License
 
 
@@ -107,6 +107,10 @@ local ACCENT_ENABLE_ACRYLICBLURBEHIND   = 4
 
 --- Draw borders on all four sides of the window.
 local FLAG_ALLBORDERS = 0x1E0
+
+--- Use `GradientColor`. Without it, the `transparentgradient` state ignores a
+-- zero color and fills the window with a system color.
+local FLAG_GRADIENTCOLOR = 0x2
 
 
 --- DWM window attribute IDs.
@@ -318,10 +322,15 @@ local function applyEffects( hwnd, winver, opt )
 			accent[0].GradientColor = abgr( eo.opacity or 0x0, eo.color or 0x0 )
 
 		elseif effect == 'transparent' then
-			accent[0].AccentState = ACCENT_ENABLE_TRANSPARENTGRADIENT
+			accent[0].AccentState   = ACCENT_ENABLE_TRANSPARENTGRADIENT
+			accent[0].AccentFlags   = bit.bor( FLAG_ALLBORDERS, FLAG_GRADIENTCOLOR )
+			accent[0].GradientColor = 0
 
 		elseif effect == 'solid' then
-			accent[0].AccentState   = ACCENT_ENABLE_GRADIENT
+			-- `ACCENT_ENABLE_GRADIENT` ignores alpha, so the transparent gradient
+			-- is used to honor `opacity`
+			accent[0].AccentState   = ACCENT_ENABLE_TRANSPARENTGRADIENT
+			accent[0].AccentFlags   = bit.bor( FLAG_ALLBORDERS, FLAG_GRADIENTCOLOR )
 			accent[0].GradientColor = abgr( eo.opacity or 0xFF, eo.color or 0x000000 )
 		end
 

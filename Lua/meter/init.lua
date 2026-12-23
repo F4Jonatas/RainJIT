@@ -22,7 +22,25 @@
 -- @license GPL v2.0 License
 
 
-local METEREVENTS = {}
+local utils = require( 'meter.utils' )
+
+
+--- Registered listeners, shared by every instance of a meter.
+-- `LISTENERS[ meterKey ][ event ] = { callback, self, original }`, where
+-- `original` is the action the meter had before the first registration.
+local LISTENERS = {}
+
+
+--- Build the registry key of a meter.
+-- Rainmeter names are case-insensitive, and the key travels inside a bang,
+-- so spaces, colons, quotes and backslashes are replaced.
+--
+-- @param (string) name - Meter name.
+-- @return (string) Registry key.
+local function meterKey( name )
+	local key = name:lower():gsub( '[%s:\'\\]', '_' )
+	return key
+end
 
 
 --- Internal Rainmeter event dispatcher.
@@ -34,14 +52,16 @@ local METEREVENTS = {}
 -- The event object contains information about the action type and,
 -- when available, cursor coordinates.
 --
--- @param (string) target - Unique callback identifier
+-- @param (string) target - Meter registry key
 -- @param (string) action - Event type (eg: `"leftup"`, `"over"`, `"wheelup"`)
 -- @param (number) mousex - Cursor X position in pixels
 -- @param (number) mousey - Cursor Y position in pixels
 -- @param (number) mousexs - Cursor X position in percentage
 -- @param (number) mouseys - Cursor Y position in percentage
 function METERONMESSAGE( target, action, mousex, mousey, mousexs, mouseys )
-	if METEREVENTS[ target ] then
+	local listener = LISTENERS[ target ] and LISTENERS[ target ][ action ]
+
+	if listener then
 		local response = {
 			type = action
 		}
@@ -57,7 +77,7 @@ function METERONMESSAGE( target, action, mousex, mousey, mousexs, mouseys )
 		end
 
 
-		METEREVENTS[ target ]( METEREVENTS[ target ..'__cls' ], response )
+		listener.callback( listener.self, response )
 	end
 end
 
@@ -118,28 +138,33 @@ end
 -- user-defined X/Y translation into a single Rainmeter
 -- `TransformationMatrix` value, then applies it via `!SetOption`.
 --
--- Reads `self._scale`, `self._origW`, `self._origH`, `self._userTx`
--- and `self._userTy` (all default to a neutral value when unset),
--- so it can be called safely even before `scale()` or
--- `translatex()`/`translatey()` have been used.
+-- Reads `self._scale`, `self._userTx` and `self._userTy` (all default to a
+-- neutral value when unset), so it can be called safely even before
+-- `scale()` or `translatex()`/`translatey()` have been used.
+--
+-- The origin of `TransformationMatrix` is the top-left of the skin window,
+-- so the meter position is part of its center. Position and size are read
+-- on each call, as they are not affected by the matrix.
 --
 -- @param (table) self - Meter instance.
 -- @return (string) The resulting matrix string that was applied.
 local function updateMatrix( self )
-	local scale  = self._scale  or 1
-	local width  = self._origW  or 0
-	local height = self._origH  or 0
-	local uTX    = self._userTx or 0
-	local uTY    = self._userTy or 0
+	local scale = tonumber( self._scale ) or 1
+	local TX    = tonumber( self._userTx ) or 0
+	local TY    = tonumber( self._userTy ) or 0
 
 	-- Translation required to maintain the center (scale from the center)
-	local centerTX = width  * ( 1 - scale ) / 2
-	local centerTY = height * ( 1 - scale ) / 2
+	if scale ~= 1 then
+		local function read( prop )
+			return tonumber( rain:var( '[&'.. self.name ..':'.. prop ..']' )) or 0
+		end
 
-	local TX = centerTX + uTX
-	local TY = centerTY + uTY
+		TX = TX + ( read( 'X' ) + read( 'W' ) / 2 ) * ( 1 - scale )
+		TY = TY + ( read( 'Y' ) + read( 'H' ) / 2 ) * ( 1 - scale )
+	end
 
-	local matrix = string.format( '%s;0;0;%s;%s;%s', scale, scale, TX, TY )
+	-- fixed decimals: Rainmeter does not accept exponent notation
+	local matrix = string.format( '%.7f;0;0;%.7f;%.7f;%.7f', scale, scale, TX, TY )
 	rain:bang( '!setOption', self.name, 'transformationMatrix', matrix )
 	return matrix
 end
@@ -154,10 +179,11 @@ end
 --
 -- @usage
 -- local meter = require("meter")
--- local clock = meter("ClockMeter")
+-- local clock = meter("ClockMeter")   -- a String meter
 --
--- clock:left(100)
--- clock:top(50)
+-- -- String, Image and Shape instances reach the base methods through `.meter`
+-- clock.meter:left(100)
+-- clock.meter:top(50)
 -- clock:show()
 local meter = {}
 meter.__index = meter
@@ -166,10 +192,14 @@ meter.__index = meter
 --- Register, dispatch, or remove meter events.
 -- This method manages mouse event handlers attached to a meter.
 --
--- Behavior depends on the arguments provided.
+-- Behavior depends on the arguments provided. Each event of a meter holds one
+-- callback: registering again replaces it. The action defined by the skin is
+-- kept, runs before the callback, and is restored when the event is removed.
+-- Removing an event that has no callback does nothing.
 --
 -- @param (string) events - Event name or multiple events separated by spaces
--- @param (function|nil) [callback] - Function executed when the event occurs
+-- @param (function|boolean|nil) [callback] - Function executed when the event
+--   occurs, `false` to remove it, or `nil` to trigger it
 -- @return (table) Meter instance
 --
 -- **Register event**
@@ -184,63 +214,71 @@ meter.__index = meter
 -- **Remove event**
 -- @usage meter:event("leftup", false)
 function meter:event( events, callback )
-
-	-- fire event
-	if callback == nil and self.EVENTLISTER[ listEvents[ events ]] then
-		rain:bang(
-			'!commandMeasure',
-			rain.name,
-			"METERONMESSAGE('".. self.EVENTLISTER[ listEvents[ events ]] .."','".. events .."')"
-		)
-
-		return self
-	end
-
-
-	-- remove event
-	if callback == false then
-		for action in string.gmatch( events, '[^%s]+' ) do
-			local callID = self.EVENTLISTER[ listEvents[ action ]]
-
-			if callID then
-				METEREVENTS[ callID           ] = nil
-				METEREVENTS[ callID ..'__cls' ] = nil
-				self.EVENTLISTER[ listEvents[ action ]] = nil
-			end
-
-			rain:bang( '!setOption', self.name, listEvents[ action ], '' )
-		end
-
-		return self
-	end
-
-
-	local callID = ( tostring( callback ) ..'_'.. self.name ):gsub( '[%s:]', '_' )
+	local key = meterKey( self.name )
 
 	for action in string.gmatch( events, '[^%s]+' ) do
-		-- obtain the current value and reorganize, if necessary
-		local value = self:option( listEvents[ action ])
-		if value then
-			value = value:sub( 1, 1 ) ~= '[' and '['.. value or value
-			value = value:sub( #value, #value ) ~= ']' and value ..']' or value
+		local option    = listEvents[ action ]
+		local listeners = LISTENERS[ key ]
+		local listener  = listeners and listeners[ action ]
+
+		if not option then
+			utils.warn( 'event "'.. action ..'" does not exist' )
+
+
+		-- fire event
+		elseif callback == nil then
+			if listener then
+				rain:bang(
+					'!commandMeasure',
+					rain.name,
+					"METERONMESSAGE('".. key .."','".. action .."')"
+				)
+
+			else
+				utils.warn( 'event "'.. action ..'" of "'.. self.name ..'" has no callback to trigger' )
+			end
+
+
+		-- remove event
+		elseif callback == false then
+			if listener then
+				rain:bang( '!setOption', self.name, option, listener.original )
+				listeners[ action ] = nil
+			end
+
+
+		-- register event
+		elseif type( callback ) == 'function' then
+			local original = listener and listener.original
+
+			-- read the skin action only once, so commands never accumulate
+			if not original then
+				original = tostring( rain:option( self.name, option ) or '' )
+
+				if original ~= '' and original:sub( 1, 1 ) ~= '[' then
+					original = '['.. original ..']'
+				end
+			end
+
+			if not listeners then
+				listeners = {}
+				LISTENERS[ key ] = listeners
+			end
+
+			listeners[ action ] = { callback = callback, self = self, original = original }
+
+			rain:bang(
+				'!setOption',
+				self.name,
+				option,
+				original ..
+				"[!commandMeasure ".. rain.name .." METERONMESSAGE('".. key .."','".. action .."','$MouseX$','$MouseY$','$MouseX:%$','$MouseY:%$')]"
+			)
+
+
+		else
+			utils.warn( 'event "'.. action ..'" ignored: callback must be a function, false or nil' )
 		end
-
-		if not METEREVENTS[ callID ] then
-			METEREVENTS[ callID           ] = callback
-			METEREVENTS[ callID ..'__cls' ] = self
-		end
-
-		self.EVENTLISTER[ listEvents[ action ]] = callID
-
-		rain:bang(
-			'setOption',
-			self.name,
-			listEvents[ action ],
-			( value or '' ) ..
-			"[!commandMeasure ".. rain.name .." METERONMESSAGE('".. callID .."','".. action .."','$MouseX$','$MouseY$','$MouseX:%$','$MouseY:%$')]"
-			-- ("[!commandMeasure %s METERONMESSAGE('%s','%s','$MouseX$','$MouseY$','$MouseX:%$','$MouseY:%$')]"):format( rain.name, callID, action )
-		)
-
 	end
 
 	return self
@@ -430,10 +468,9 @@ end
 
 
 --- Get or set uniform scale, applied from the meter's center.
--- On first use, captures the meter's original width/height so the
--- scale transformation can be centered correctly. Composes with any
--- active translation (`translatex()`/`translatey()`) via the shared
--- transformation matrix.
+-- Composes with any active translation (`translatex()`/`translatey()`)
+-- via the shared transformation matrix. The mouse area of the meter is not
+-- scaled by Rainmeter.
 --
 -- @param (number) [value] - Scale factor (e.g. `1.5`). Omit to use as getter.
 -- @return (number|table) Current scale factor when used as getter,
@@ -445,12 +482,6 @@ end
 function meter:scale( value )
 	if value == nil then
 		return self._scale
-	end
-
-	-- The first time, it captures the original dimensions of the meter.
-	if not self._origW then
-		self._origW = tonumber( rain:var( '[&'.. self.name ..':W]' )) or 0
-		self._origH = tonumber( rain:var( '[&'.. self.name ..':H]' )) or 0
 	end
 
 	self._scale = value
@@ -465,17 +496,27 @@ end
 -- Forces Rainmeter to re-evaluate variables and measures
 -- referenced by the meter.
 --
--- @param (boolean|nil) force - When true, forces a redraw by resetting
---   the primary content property before updating.
+-- Rainmeter may keep what it already loaded when nothing changed in the meter,
+-- for example an image file replaced on disk under the same name.
+-- `update(true)` first writes to an option the meter does not use (`ImageName`
+-- on String meters, `Text` on the others), so the meter counts as changed and
+-- is read again while its content stays the same. Unlike `DynamicVariables=1`,
+-- which costs on every update, this is only paid when called.
+--
+-- @param (boolean) [force] - When `true`, marks the meter as changed before
+--   updating it.
 -- @return (table) meter
 --
 -- @usage
 -- meter:update()
+--
+-- -- a new cover was downloaded over the previous file
 -- meter:update(true)
 --
 -- https://docs.rainmeter.net/manual/bangs/#UpdateMeter
 function meter:update( force )
-	-- Force update
+	-- Force update. The option written is on purpose one the meter type ignores:
+	-- swapping them would erase the content of the meter
 	if force == true then
 		if self.type ~= 'string' then
 			rain:bang( '!setOption', self.name, 'text', '""' )
@@ -538,19 +579,22 @@ return setmetatable({}, {
 
 
 		local meta = {
-			name        = name,
-			type        = tipo,
-			super       = meter,
-			EVENTLISTER = {}
+			name  = name,
+			type  = tipo,
+			super = meter
 		}
 
 		meta.inherit = setmetatable({ meter = meta }, require( 'meter.inherit' ))
 
 
-		if tipo == 'string' then
-			return setmetatable( meta, setmetatable( require( 'meter.string' ), meter )) end
-		if tipo == 'image' then
-			return setmetatable( meta, setmetatable( require( 'meter.image' ), meter )) end
+		-- submodules expose only the cloned methods, the base stays in `.meter`
+		if tipo == 'string' or tipo == 'image' then
+			local module = require( 'meter.'.. tipo )
+			local base   = setmetatable( meta, meter )
+			local class  = utils.clone({ name = name, type = tipo, meter = base }, base )
+
+			return setmetatable( class, module )
+		end
 
 		if tipo == 'shape' then
 			local module = require( 'meter.shape' )

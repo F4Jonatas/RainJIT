@@ -84,7 +84,7 @@ namespace trident {
 		h->ctrl = nullptr; // disarm all closures
 		ctrl->handle = nullptr; // the handle may be freed right after this call (l_gc)
 
-		RequestCloseControl( ctrl->rain, ctrl->configId );
+		RequestCloseControl( ctrl->measure, ctrl->configId );
 	}
 
 	/**
@@ -99,10 +99,10 @@ namespace trident {
 	static bool DeferInComEvent( Control *ctrl, std::function<void( Control & )> action ) {
 		if ( !InComEvent() )
 			return false;
-		Rain *rain = ctrl->rain;
+		Measure *measure = ctrl->measure;
 		const int id = ctrl->configId;
-		DeferToIdle( rain, [rain, id, action]() {
-			Control *c = FindControl( rain, id );
+		DeferToIdle( measure, [measure, id, action]() {
+			Control *c = FindControl( measure, id );
 			if ( c && c->webBrowser && !c->closing )
 				action( *c );
 		} );
@@ -116,24 +116,24 @@ namespace trident {
 		ReentryGuard guard; // Navigate2 fires BeforeNavigate2 synchronously
 
 		bool isLocal = false;
-		std::wstring wurl = ResolveUrl( ctrl.rain, url.c_str(), isLocal );
+		std::wstring wurl = ResolveUrl( ctrl.measure, url.c_str(), isLocal );
 
 		if ( wurl.empty() ) {
-			RN_LOG( ctrl.rain, LOG_WARNING, ( L"[RainJIT:Trident] navigate() failed to resolve: " + utf8_to_wstring( url.c_str() ) ).c_str() );
+			RN_LOG( ctrl.measure, LOG_WARNING, ( L"[RainJIT:Trident] navigate() failed to resolve: " + utf8_to_wstring( url.c_str() ) ).c_str() );
 			return;
 		}
 
 		if ( ctrl.sanitizeFlags & VALIDATE_URLS ) {
 			bool allowLocal = ( ctrl.sanitizeFlags & ALLOW_LOCAL ) != 0;
 			if ( !sanitize::IsUrlSafe( wstring_to_utf8( wurl ), allowLocal ) ) {
-				RN_LOG( ctrl.rain, LOG_WARNING, ( L"[RainJIT:Trident] [SECURITY] navigate() blocked: " + wurl ).c_str() );
+				RN_LOG( ctrl.measure, LOG_WARNING, ( L"[RainJIT:Trident] [SECURITY] navigate() blocked: " + wurl ).c_str() );
 				return;
 			}
 		}
 
 		// Unconditional VBScript / javascript: / local-file guard (also runs when sanitize = false / allow_urls).
 		if ( !IsNavigationAllowed( ctrl, wurl ) ) {
-			RN_LOG( ctrl.rain, LOG_WARNING, ( L"[RainJIT:Trident] [SECURITY] navigate() blocked (VBScript, javascript: or disallowed URL): " + wurl ).c_str() );
+			RN_LOG( ctrl.measure, LOG_WARNING, ( L"[RainJIT:Trident] [SECURITY] navigate() blocked (VBScript, javascript: or disallowed URL): " + wurl ).c_str() );
 			return;
 		}
 
@@ -280,7 +280,7 @@ namespace trident {
 		// if it mentions VBScript in any spelling. (When the sanitizer runs, its serialiser drops
 		// VBScript structurally, whatever the Options.)
 		if ( !sanitizing && sanitize::ContainsVbScript( html ) ) {
-			RN_LOG( ctrl->rain, LOG_WARNING, L"[RainJIT:Trident] [SECURITY] write() refused: content contains VBScript." );
+			RN_LOG( ctrl->measure, LOG_WARNING, L"[RainJIT:Trident] [SECURITY] write() refused: content contains VBScript." );
 			lua_pushnil( L );
 			lua_pushstring( L, "VBScript is blocked" );
 			return 2;
@@ -289,7 +289,7 @@ namespace trident {
 			sanitize::Options opts = FlagsToOptions( *ctrl );
 			content = sanitize::Html( html, opts ); // item 16: full document (write() resets it with document.open()); keeps DOCTYPE/head/body attributes
 			if ( content != html )
-				RN_LOG( ctrl->rain, LOG_WARNING,
+				RN_LOG( ctrl->measure, LOG_WARNING,
 								L"[RainJIT:Trident] [SECURITY] write() content was modified - "
 								L"dangerous tags, event attributes, or blocked CSS were removed." );
 			if ( content.empty() && !html.empty() ) {
@@ -303,7 +303,7 @@ namespace trident {
 					std::string err;
 					bool deferred = false;
 					if ( !ApplyWrite( c, content, err, deferred ) )
-						RN_LOG( c.rain, LOG_WARNING, ( L"[RainJIT:Trident] write() failed: " + utf8_to_wstring( err.c_str() ) ).c_str() );
+						RN_LOG( c.measure, LOG_WARNING, ( L"[RainJIT:Trident] write() failed: " + utf8_to_wstring( err.c_str() ) ).c_str() );
 				} ) ) {
 			lua_pushboolean( L, 1 );
 			lua_pushstring( L, "deferred" ); // written right after the current browser event
@@ -441,7 +441,7 @@ namespace trident {
 			// "./" or ".\" -> skin directory, same as ResolveUrl
 			if ( warg.size() >= 2 && warg[0] == L'.' && ( warg[1] == L'/' || warg[1] == L'\\' ) )
 				warg = L"#CURRENTPATH#" + warg.substr( 2 );
-			std::wstring resolved = ctrl->rain->absPath( warg );
+			std::wstring resolved = ctrl->measure->absPath( warg );
 			if ( resolved.empty() || !fs::fileExists( resolved ) ) {
 				lua_pushnil( L );
 				lua_pushstring( L, "Script file not found" );

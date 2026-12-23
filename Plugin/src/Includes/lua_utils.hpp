@@ -1,5 +1,5 @@
 /**
- * @file lua.hpp
+ * @file lua_utils.hpp
  * @brief Lua utility functions for RainJIT plugin.
  * @license GPL v2.0 License
  *
@@ -9,8 +9,8 @@
 
 #pragma once
 
-#include <Includes/binding.hpp>
-#include <Includes/rain.hpp>
+#include <Includes/measure_lua.hpp>
+#include <Includes/measure.hpp>
 #include <RainmeterAPI.hpp>
 
 #include "modules/depot/depot.hpp"
@@ -139,19 +139,19 @@ namespace Lua {
 	 * This function safely concatenates new search paths without overwriting
 	 * existing values.
 	 *
-	 * @param rain Rain context.
+	 * @param measure Measure context.
 	 * @param luaPath Optional Lua path entry (e.g. "C:\\MyPlugin\\lua\\?.lua")
 	 */
-	static inline void addPackage( Rain *rain, const char *property, const char *luaPath ) {
-		lua_getglobal( rain->L, "package" );
-		if ( !lua_istable( rain->L, -1 ) ) {
-			lua_pop( rain->L, 1 );
+	static inline void addPackage( Measure *measure, const char *property, const char *luaPath ) {
+		lua_getglobal( measure->L, "package" );
+		if ( !lua_istable( measure->L, -1 ) ) {
+			lua_pop( measure->L, 1 );
 			return;
 		}
 
 		if ( luaPath && *luaPath ) {
-			lua_getfield( rain->L, -1, property );
-			const char *current = lua_tostring( rain->L, -1 );
+			lua_getfield( measure->L, -1, property );
+			const char *current = lua_tostring( measure->L, -1 );
 
 			std::string newPath = current ? current : "";
 			if ( !newPath.empty() && newPath.back() != ';' )
@@ -159,12 +159,12 @@ namespace Lua {
 
 			newPath += luaPath;
 
-			lua_pop( rain->L, 1 );
-			lua_pushlstring( rain->L, newPath.c_str(), newPath.length() );
-			lua_setfield( rain->L, -2, property );
+			lua_pop( measure->L, 1 );
+			lua_pushlstring( measure->L, newPath.c_str(), newPath.length() );
+			lua_setfield( measure->L, -2, property );
 		}
 
-		lua_pop( rain->L, 1 );
+		lua_pop( measure->L, 1 );
 	}
 
 
@@ -172,18 +172,18 @@ namespace Lua {
 	/**
 	 * Register embedded Lua modules (e.g., meter) and expose global `rain` object to Lua
 	 */
-	static inline void registerModules( Rain *rain ) {
-		hotkey::RegisterModule( rain->L, rain );
-		depot::RegisterModule( rain->L, rain );
-		fetch::RegisterModule( rain->L, rain );
-		trident::RegisterModule( rain->L, rain );
-		html::RegisterModule( rain->L, rain );
-		xml::RegisterModule( rain->L, rain );
-		// interval::RegisterModule(rain->L, rain);
-		tooltip::RegisterModule( rain->L, rain );
-		json::RegisterModule( rain->L, rain );
-		websocket::RegisterModule( rain->L, rain );
-		exposeRainToLua( rain->L, rain );
+	static inline void registerModules( Measure *measure ) {
+		hotkey::RegisterModule( measure->L, measure );
+		depot::RegisterModule( measure->L, measure );
+		fetch::RegisterModule( measure->L, measure );
+		trident::RegisterModule( measure->L, measure );
+		html::RegisterModule( measure->L, measure );
+		xml::RegisterModule( measure->L, measure );
+		// interval::RegisterModule(measure->L, rain);
+		tooltip::RegisterModule( measure->L, measure );
+		json::RegisterModule( measure->L, measure );
+		websocket::RegisterModule( measure->L, measure );
+		exposeMeasureToLua( measure->L, measure );
 	}
 
 
@@ -194,25 +194,25 @@ namespace Lua {
 	 * Loads Lua code from file system and executes it.
 	 * Uses Lua's built-in file loading mechanism.
 	 *
-	 * @param rain Rain context.
+	 * @param measure Measure context.
 	 * @param filePath Path to Lua file (UTF-16).
 	 * @return true on success, false on Lua error or file not found.
 	 *
 	 * @note Path is converted from UTF-16 to UTF-8 internally.
 	 */
-	static inline bool importFile( Rain *rain, const std::wstring &filePath ) {
+	static inline bool importFile( Measure *measure, const std::wstring &filePath ) {
 		std::string utf8 = wstring_to_utf8( filePath );
 
-		lua_pushcfunction( rain->L, LuaTraceback );
-		int errfunc = lua_gettop( rain->L );
+		lua_pushcfunction( measure->L, LuaTraceback );
+		int errfunc = lua_gettop( measure->L );
 
-		if ( luaL_loadfile( rain->L, utf8.c_str() ) != LUA_OK || lua_pcall( rain->L, 0, LUA_MULTRET, errfunc ) != LUA_OK ) {
-			// lua_pop( rain->L, 1 );
-			lua_remove( rain->L, errfunc );
+		if ( luaL_loadfile( measure->L, utf8.c_str() ) != LUA_OK || lua_pcall( measure->L, 0, LUA_MULTRET, errfunc ) != LUA_OK ) {
+			// lua_pop( measure->L, 1 );
+			lua_remove( measure->L, errfunc );
 			return false;
 		}
 
-		lua_remove( rain->L, errfunc );
+		lua_remove( measure->L, errfunc );
 		return true;
 	}
 
@@ -224,32 +224,32 @@ namespace Lua {
 	 * Loads Lua code from a buffer and executes it immediately.
 	 * Used for embedded scripts and inline code execution.
 	 *
-	 * @param rain Rain context.
+	 * @param measure Measure context.
 	 * @param script Lua source code (UTF-8).
 	 * @param embedName Name for debug/error reporting.
 	 * @return true on success, false on Lua error.
 	 */
-	static inline bool importScript( Rain *rain, const char *script, const char *embedName ) {
+	static inline bool importScript( Measure *measure, const char *script, const char *embedName ) {
 		// Push error handler
-		lua_pushcfunction( rain->L, LuaTraceback );
-		int errfunc = lua_gettop( rain->L );
+		lua_pushcfunction( measure->L, LuaTraceback );
+		int errfunc = lua_gettop( measure->L );
 
 		// Load chunk
-		if ( luaL_loadbuffer( rain->L, script, strlen( script ), embedName ) != LUA_OK ) {
-			// lua_pop( rain->L, 1 );
-			lua_remove( rain->L, errfunc ); // remove error handler
+		if ( luaL_loadbuffer( measure->L, script, strlen( script ), embedName ) != LUA_OK ) {
+			// lua_pop( measure->L, 1 );
+			lua_remove( measure->L, errfunc ); // remove error handler
 			return false;
 		}
 
 		// Call chunk using error handler
-		if ( lua_pcall( rain->L, 0, LUA_MULTRET, errfunc ) != LUA_OK ) {
-			// lua_pop( rain->L, 1 );
-			lua_remove( rain->L, errfunc ); // remove error handler
+		if ( lua_pcall( measure->L, 0, LUA_MULTRET, errfunc ) != LUA_OK ) {
+			// lua_pop( measure->L, 1 );
+			lua_remove( measure->L, errfunc ); // remove error handler
 			return false;
 		}
 
 		// Remove error handler after success
-		lua_remove( rain->L, errfunc );
+		lua_remove( measure->L, errfunc );
 		return true;
 	}
 
@@ -260,14 +260,14 @@ namespace Lua {
 	 *
 	 * Formats and logs Lua error from stack top with optional prefix.
 	 *
-	 * @param rain Rain context.
+	 * @param measure Measure context.
 	 * @param prefix Error message prefix (UTF-16) or nullptr.
 	 * @param level enum LOGLEVEL( LOG_ERROR | LOG_WARNING | LOG_NOTICE | LOG_DEBUG )
 	 *
 	 * @post Error message is popped from Lua stack.
 	 */
-	static inline void log( Rain *rain, const wchar_t *prefix, int level = LOG_ERROR ) {
-		const char *err = lua_tostring( rain->L, -1 );
+	static inline void log( Measure *measure, const wchar_t *prefix, int level = LOG_ERROR ) {
+		const char *err = lua_tostring( measure->L, -1 );
 		std::wstring msg = prefix ? prefix : L"";
 
 		if ( err && *err ) {
@@ -277,8 +277,8 @@ namespace Lua {
 			}
 		}
 
-		RmLog( rain->rm, level, msg.c_str() );
-		lua_pop( rain->L, 1 );
+		RmLog( measure->rm, level, msg.c_str() );
+		lua_pop( measure->L, 1 );
 	}
 
 
@@ -289,7 +289,7 @@ namespace Lua {
 	 * Similar to Python's traceback, showing full call stack with file,
 	 * line numbers, and function names.
 	 *
-	 * @param rain Rain context.
+	 * @param measure Measure context.
 	 * @param prefix Error message prefix (UTF-16) or nullptr.
 	 * @param level Rainmeter log level.
 	 * @param includeTrace Whether to include stack trace (default: true).
@@ -303,8 +303,8 @@ namespace Lua {
 	 * 	script.lua:15: in function 'foo'
 	 * 	script.lua:10: in main chunk
 	 */
-	static inline void trace( Rain *rain, const wchar_t *prefix, int level = LOG_ERROR, bool includeTrace = true ) {
-		ensureUtf8Error( rain->L );
+	static inline void trace( Measure *measure, const wchar_t *prefix, int level = LOG_ERROR, bool includeTrace = true ) {
+		ensureUtf8Error( measure->L );
 		std::wstring msg;
 
 		if ( prefix && *prefix ) {
@@ -313,7 +313,7 @@ namespace Lua {
 				msg += L" ";
 		}
 
-		const char *err = lua_tostring( rain->L, -1 );
+		const char *err = lua_tostring( measure->L, -1 );
 		if ( err && *err )
 			msg += utf8_to_wstring( err );
 
@@ -321,8 +321,8 @@ namespace Lua {
 			msg += L"Lua Error: (no message)";
 
 
-		RmLog( rain->rm, level, msg.c_str() );
-		lua_pop( rain->L, 1 );
+		RmLog( measure->rm, level, msg.c_str() );
+		lua_pop( measure->L, 1 );
 	}
 
 
@@ -340,7 +340,7 @@ namespace Lua {
 	 * unless it already contains the literal `"return "`. This allows simple
 	 * expressions like `"2 + 2"` to be evaluated and their result captured.
 	 *
-	 * @param rain   Pointer to the Rain context (contains Lua state and Rainmeter
+	 * @param measure   Pointer to the Measure context (contains Lua state and Rainmeter
 	 *               instance).
 	 * @param script Lua script/expression as a null-terminated UTF-16 string
 	 *               (Windows `WCHAR`). The string is converted to UTF-8 before
@@ -398,12 +398,12 @@ namespace Lua {
 	 *
 	 * @see importScript, importFile, Lua::log
 	 */
-	static inline LPCWSTR eval( Rain *rain, const WCHAR *script ) {
+	static inline LPCWSTR eval( Measure *measure, const WCHAR *script ) {
 		std::string luaCodeUTF8;
 		try {
 			luaCodeUTF8 = DetectAndConvertToUTF8( script );
 		} catch ( ... ) {
-			Lua::log( rain, L"eval: Failed to convert Lua code to UTF-8" );
+			Lua::log( measure, L"eval: Failed to convert Lua code to UTF-8" );
 			return L"";
 		}
 
@@ -412,7 +412,7 @@ namespace Lua {
 
 
 		// Store current stack size to restore later
-		int stackTop = lua_gettop( rain->L );
+		int stackTop = lua_gettop( measure->L );
 
 		// RAII helper para garantir limpeza da stack
 		struct StackGuard {
@@ -426,7 +426,7 @@ namespace Lua {
 				if ( L )
 					lua_settop( L, originalTop );
 			}
-		} guard( rain->L, stackTop );
+		} guard( measure->L, stackTop );
 
 		// Prepare the Lua code - wrap in return statement if not present
 		std::string wrappedCode;
@@ -440,10 +440,10 @@ namespace Lua {
 		}
 
 		// Load and execute the Lua code
-		int loadResult = luaL_loadbuffer( rain->L, wrappedCode.c_str(), wrappedCode.length(), "eval" );
+		int loadResult = luaL_loadbuffer( measure->L, wrappedCode.c_str(), wrappedCode.length(), "eval" );
 		if ( loadResult != LUA_OK ) {
 			// Log Lua compilation error
-			const char *err = lua_tostring( rain->L, -1 );
+			const char *err = lua_tostring( measure->L, -1 );
 			if ( err && *err ) {
 				std::wstring werr;
 				try {
@@ -451,16 +451,16 @@ namespace Lua {
 				} catch ( ... ) {
 					werr = L"eval: Lua compile error (failed to convert error message)";
 				}
-				Lua::log( rain, werr.c_str() );
+				Lua::log( measure, werr.c_str() );
 			}
 			return L"";
 		}
 
 		// Execute the loaded chunk
-		int callResult = lua_pcall( rain->L, 0, LUA_MULTRET, 0 );
+		int callResult = lua_pcall( measure->L, 0, LUA_MULTRET, 0 );
 		if ( callResult != LUA_OK ) {
 			// Log Lua runtime error
-			const char *err = lua_tostring( rain->L, -1 );
+			const char *err = lua_tostring( measure->L, -1 );
 			if ( err && *err ) {
 				std::wstring werr;
 				try {
@@ -468,13 +468,13 @@ namespace Lua {
 				} catch ( ... ) {
 					werr = L"eval: Lua runtime error (failed to convert error message)";
 				}
-				Lua::log( rain, werr.c_str() );
+				Lua::log( measure, werr.c_str() );
 			}
 			return L"";
 		}
 
 		// Get the number of returned values
-		int numReturns = lua_gettop( rain->L ) - stackTop;
+		int numReturns = lua_gettop( measure->L ) - stackTop;
 
 		// Convert first return value to string
 		std::wstring result;
@@ -482,15 +482,15 @@ namespace Lua {
 		if ( numReturns > 0 ) {
 			try {
 				// Get value at top of stack (last return value)
-				int valueIndex = lua_gettop( rain->L );
+				int valueIndex = lua_gettop( measure->L );
 
 				// Get type and convert safely
-				int type = lua_type( rain->L, valueIndex );
+				int type = lua_type( measure->L, valueIndex );
 
 				switch ( type ) {
 				case LUA_TSTRING: {
 					size_t len;
-					const char *str = lua_tolstring( rain->L, valueIndex, &len );
+					const char *str = lua_tolstring( measure->L, valueIndex, &len );
 					if ( str && len > 0 ) {
 						// Limit size to prevent huge strings
 						const size_t MAX_RESULT_SIZE = 4095;
@@ -503,10 +503,10 @@ namespace Lua {
 					break;
 				}
 				case LUA_TBOOLEAN:
-					result = lua_toboolean( rain->L, valueIndex ) ? L"true" : L"false";
+					result = lua_toboolean( measure->L, valueIndex ) ? L"true" : L"false";
 					break;
 				case LUA_TNUMBER: {
-					lua_Number num = lua_tonumber( rain->L, valueIndex );
+					lua_Number num = lua_tonumber( measure->L, valueIndex );
 					// Check for NaN/Inf
 					if ( std::isnan( num ) ) {
 						result = L"nan";
@@ -549,13 +549,13 @@ namespace Lua {
 			} catch ( const std::exception &e ) {
 				try {
 					std::wstring werr = L"eval: Conversion error: " + utf8_to_wstring( e.what() );
-					Lua::log( rain, werr.c_str() );
+					Lua::log( measure, werr.c_str() );
 				} catch ( ... ) {
-					Lua::log( rain, L"eval: Conversion error (unknown)" );
+					Lua::log( measure, L"eval: Conversion error (unknown)" );
 				}
 				result = L"";
 			} catch ( ... ) {
-				Lua::log( rain, L"eval: Unexpected conversion error" );
+				Lua::log( measure, L"eval: Unexpected conversion error" );
 				result = L"";
 			}
 		}

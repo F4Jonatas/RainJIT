@@ -30,12 +30,12 @@
 #include "websocket_network.hpp"
 #include "websocket_lua.hpp"
 
-#include <Includes/rain.hpp>
+#include <Includes/measure.hpp>
 #include <RainmeterAPI.hpp>
 #include <Utils/strings.hpp>
 
-// Global map associating each Rain* with the HWND of its notification window
-static std::unordered_map<Rain *, HWND> g_notifyWindows;
+// Global map associating each Measure* with the HWND of its notification window
+static std::unordered_map<Measure *, HWND> g_notifyWindows;
 static std::mutex g_notifyMutex;
 
 // The window class is registered when the first window is created and removed
@@ -83,12 +83,12 @@ namespace websocket::lua {
 
 
 	// Logs through Rainmeter when a log target is available
-	static void LogMsg( Rain *rain, int level, const std::wstring &msg ) {
+	static void LogMsg( Measure *measure, int level, const std::wstring &msg ) {
 #ifdef __RAINMETERAPI_H__
-		if ( rain && rain->rm )
-			RmLog( rain->rm, level, msg.c_str() );
+		if ( measure && measure->rm )
+			RmLog( measure->rm, level, msg.c_str() );
 #else
-		(void)rain;
+		(void)measure;
 		(void)level;
 		(void)msg;
 #endif
@@ -106,8 +106,8 @@ namespace websocket::lua {
 			if ( !ctx )
 				return 0;
 
-			if ( !ctx->stopped.load() && ctx->rain && ctx->rain->L && ctx->refSelfLua != LUA_NOREF ) {
-				lua_State *L = ctx->rain->L;
+			if ( !ctx->stopped.load() && ctx->measure && ctx->measure->L && ctx->refSelfLua != LUA_NOREF ) {
+				lua_State *L = ctx->measure->L;
 
 				// Whatever happens below, the Lua stack ends exactly as it was found.
 				const int top = lua_gettop( L );
@@ -118,7 +118,7 @@ namespace websocket::lua {
 				if ( lua_pcall( L, 1, 0, 0 ) != LUA_OK ) {
 					const char *err = lua_tostring( L, -1 );
 					if ( err )
-						LogMsg( ctx->rain, LOG_ERROR, utf8_to_wstring( err ) );
+						LogMsg( ctx->measure, LOG_ERROR, utf8_to_wstring( err ) );
 				}
 
 				lua_settop( L, top );
@@ -156,11 +156,11 @@ namespace websocket::lua {
 
 
 
-	// Creates the notification window for a Rain*
-	void CreateNotifyWindow( Rain *rain ) {
+	// Creates the notification window for a Measure*
+	void CreateNotifyWindow( Measure *measure ) {
 		std::lock_guard<std::mutex> lock( g_notifyMutex );
 
-		if ( g_notifyWindows.find( rain ) != g_notifyWindows.end() )
+		if ( g_notifyWindows.find( measure ) != g_notifyWindows.end() )
 			return;
 
 		// Register the window class with the first window
@@ -173,7 +173,7 @@ namespace websocket::lua {
 			if ( !RegisterClassEx( &wc ) ) {
 				DWORD err = GetLastError();
 				if ( err != ERROR_CLASS_ALREADY_EXISTS ) {
-					LogMsg( rain, LOG_ERROR, L"Failed to register websocket notify window class" );
+					LogMsg( measure, LOG_ERROR, L"Failed to register websocket notify window class" );
 					return;
 				}
 			}
@@ -194,21 +194,21 @@ namespace websocket::lua {
 		// clang-format on
 
 		if ( hWnd ) {
-			// Store the Rain* pointer in the window (optional, useful for debugging)
-			SetWindowLongPtr( hWnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>( rain ) );
-			g_notifyWindows[rain] = hWnd;
+			// Store the Measure* pointer in the window (optional, useful for debugging)
+			SetWindowLongPtr( hWnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>( measure ) );
+			g_notifyWindows[measure] = hWnd;
 		}
 
 		else
-			LogMsg( rain, LOG_ERROR, L"Failed to create websocket notify window" );
+			LogMsg( measure, LOG_ERROR, L"Failed to create websocket notify window" );
 	}
 
 
 
-	// Returns the HWND associated with the Rain*
-	HWND GetNotifyWindow( Rain *rain ) {
+	// Returns the HWND associated with the Measure*
+	HWND GetNotifyWindow( Measure *measure ) {
 		std::lock_guard<std::mutex> lock( g_notifyMutex );
-		auto it = g_notifyWindows.find( rain );
+		auto it = g_notifyWindows.find( measure );
 		return ( it != g_notifyWindows.end() ) ? it->second : nullptr;
 	}
 
@@ -216,10 +216,10 @@ namespace websocket::lua {
 
 	// Destroys the window, removes it from the map and, with the last window,
 	// unregisters the window class.
-	void DestroyNotifyWindow( Rain *rain ) {
+	void DestroyNotifyWindow( Measure *measure ) {
 		std::lock_guard<std::mutex> lock( g_notifyMutex );
 
-		auto it = g_notifyWindows.find( rain );
+		auto it = g_notifyWindows.find( measure );
 		if ( it != g_notifyWindows.end() ) {
 			HWND hWnd = it->second;
 			g_notifyWindows.erase( it );
@@ -524,7 +524,7 @@ namespace websocket::lua {
 
 
 	// Options that servers and clients share: limits, keep-alive and callbacks.
-	static bool ParseCommonOptions( lua_State *L, int tbl, Rain *rain, core::Context &ctx, std::string &error ) {
+	static bool ParseCommonOptions( lua_State *L, int tbl, Measure *measure, core::Context &ctx, std::string &error ) {
 		core::Config &cfg = ctx.config;
 
 		bool present = false;
@@ -563,7 +563,7 @@ namespace websocket::lua {
 			return false;
 
 		if ( compression )
-			LogMsg( rain, LOG_WARNING, L"[RainJIT:WebSocket] compression is not supported and is ignored" );
+			LogMsg( measure, LOG_WARNING, L"[RainJIT:WebSocket] compression is not supported and is ignored" );
 
 		// Callbacks ("reconnecting" belongs to clients only)
 		for ( int i = 0; i < core::Event::COUNT; i++ ) {
@@ -590,7 +590,7 @@ namespace websocket::lua {
 
 
 
-	static bool ParseOptions( lua_State *L, int tbl, Rain *rain, core::Context &ctx, std::string &error ) {
+	static bool ParseOptions( lua_State *L, int tbl, Measure *measure, core::Context &ctx, std::string &error ) {
 		core::Config &cfg = ctx.config;
 
 		bool present = false;
@@ -662,7 +662,7 @@ namespace websocket::lua {
 		}
 		lua_pop( L, 1 );
 
-		return ParseCommonOptions( L, tbl, rain, ctx, error );
+		return ParseCommonOptions( L, tbl, measure, ctx, error );
 	}
 
 
@@ -972,7 +972,7 @@ namespace websocket::lua {
 
 
 	// url, headers, protocol(s), connectTimeout, reconnect + the common options.
-	static bool ParseClientOptions( lua_State *L, int tbl, Rain *rain, core::Context &ctx, std::string &error ) {
+	static bool ParseClientOptions( lua_State *L, int tbl, Measure *measure, core::Context &ctx, std::string &error ) {
 		core::Config &cfg = ctx.config;
 
 		cfg.isClient = true;
@@ -1013,7 +1013,7 @@ namespace websocket::lua {
 		if ( !ParseReconnect( L, tbl, cfg.client.reconnect, error ) )
 			return false;
 
-		return ParseCommonOptions( L, tbl, rain, ctx, error );
+		return ParseCommonOptions( L, tbl, measure, ctx, error );
 	}
 
 
@@ -1084,7 +1084,7 @@ namespace websocket::lua {
 	// alive in the registry while the thread runs. After a failed start everything is
 	// shut down again (single-use).
 	static bool StartContext( lua_State *L, int selfIdx, const std::shared_ptr<core::Context> &ctx, std::string &error ) {
-		if ( !ctx->rainValid.load() || !ctx->rain || !ctx->rain->L ) {
+		if ( !ctx->measureValid.load() || !ctx->measure || !ctx->measure->L ) {
 			error = "The skin is being unloaded";
 			return false;
 		}
@@ -1176,14 +1176,14 @@ namespace websocket::lua {
 			StartContext( L, 1, ctx, error );
 
 		if ( !error.empty() ) {
-			LogMsg( ctx->rain, LOG_ERROR, L"[RainJIT:WebSocket] " + utf8_to_wstring( error ) );
+			LogMsg( ctx->measure, LOG_ERROR, L"[RainJIT:WebSocket] " + utf8_to_wstring( error ) );
 
 			lua_pushnil( L );
 			lua_pushlstring( L, error.data(), error.size() );
 			return 2;
 		}
 
-		LogMsg( ctx->rain, LOG_DEBUG, L"[RainJIT:WebSocket] Listening on " + utf8_to_wstring( BuildUrl( *ctx ) ) );
+		LogMsg( ctx->measure, LOG_DEBUG, L"[RainJIT:WebSocket] Listening on " + utf8_to_wstring( BuildUrl( *ctx ) ) );
 
 		lua_pushvalue( L, 1 );
 		return 1;
@@ -1386,7 +1386,7 @@ namespace websocket::lua {
 	static void CallHandler( lua_State *L, core::Context &ctx, int nargs, const char *event ) {
 		if ( lua_pcall( L, nargs, 0, 0 ) != LUA_OK ) {
 			const char *err = lua_tostring( L, -1 );
-			LogMsg( ctx.rain, LOG_WARNING, L"[RainJIT:WebSocket] Callback error (" + utf8_to_wstring( event ) + L"): " + utf8_to_wstring( err ? err : "unknown error" ) );
+			LogMsg( ctx.measure, LOG_WARNING, L"[RainJIT:WebSocket] Callback error (" + utf8_to_wstring( event ) + L"): " + utf8_to_wstring( err ? err : "unknown error" ) );
 			lua_pop( L, 1 );
 		}
 	}
@@ -1398,7 +1398,7 @@ namespace websocket::lua {
 		const int top = lua_gettop( L );
 
 		if ( ev.type == core::Event::SERVER_ERROR ) {
-			LogMsg( ctx.rain, LOG_ERROR, L"[RainJIT:WebSocket] Server error: " + utf8_to_wstring( ev.data ) );
+			LogMsg( ctx.measure, LOG_ERROR, L"[RainJIT:WebSocket] Server error: " + utf8_to_wstring( ev.data ) );
 
 			if ( ctx.refHandlers[ev.type] != LUA_NOREF && ctx.refSelfLua != LUA_NOREF ) {
 				lua_rawgeti( L, LUA_REGISTRYINDEX, ctx.refHandlers[ev.type] );
@@ -1690,7 +1690,7 @@ namespace websocket::lua {
 		const int handler = ctx.refHandlers[ev.type];
 
 		if ( ev.type == core::Event::SERVER_ERROR )
-			LogMsg( ctx.rain, ev.retry ? LOG_WARNING : LOG_ERROR, L"[RainJIT:WebSocket] Client error: " + utf8_to_wstring( ev.data ) );
+			LogMsg( ctx.measure, ev.retry ? LOG_WARNING : LOG_ERROR, L"[RainJIT:WebSocket] Client error: " + utf8_to_wstring( ev.data ) );
 
 		if ( handler != LUA_NOREF && ctx.refSelfLua != LUA_NOREF ) {
 			lua_rawgeti( L, LUA_REGISTRYINDEX, handler );
@@ -2050,21 +2050,21 @@ namespace websocket::lua {
 	//   sendPings, auth = { type, name, secret | secrets },
 	//   open, message, close, drain, ping, pong, error (callbacks)
 	int websocket_server( lua_State *L ) {
-		auto rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+		auto measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 		luaL_checktype( L, 1, LUA_TTABLE );
 
-		auto ctx = std::make_shared<core::Context>( rain );
+		auto ctx = std::make_shared<core::Context>( measure );
 		std::string error;
 
 		const int top = lua_gettop( L );
-		const bool ok = ParseOptions( L, 1, rain, *ctx, error );
+		const bool ok = ParseOptions( L, 1, measure, *ctx, error );
 		lua_settop( L, top );
 
 		if ( !ok ) {
 			// Handlers referenced so far are released with the context.
 			ctx.reset();
 
-			LogMsg( rain, LOG_ERROR, L"[RainJIT:WebSocket] " + utf8_to_wstring( error ) );
+			LogMsg( measure, LOG_ERROR, L"[RainJIT:WebSocket] " + utf8_to_wstring( error ) );
 
 			lua_pushnil( L );
 			lua_pushlstring( L, error.data(), error.size() );
@@ -2074,13 +2074,13 @@ namespace websocket::lua {
 		const bool loopback = IsLoopbackHost( ctx->config.host );
 
 		if ( !loopback && ctx->config.auth.type == core::AuthConfig::AUTH_NONE )
-			LogMsg( rain, LOG_WARNING, L"[RainJIT:WebSocket] Listening on a non-loopback address without auth: anyone on the network can connect" );
+			LogMsg( measure, LOG_WARNING, L"[RainJIT:WebSocket] Listening on a non-loopback address without auth: anyone on the network can connect" );
 
 		if ( !loopback )
-			LogMsg( rain, LOG_WARNING, L"[RainJIT:WebSocket] Listening on a non-loopback address: ws is not encrypted, the traffic (and the credential) can be read on the network" );
+			LogMsg( measure, LOG_WARNING, L"[RainJIT:WebSocket] Listening on a non-loopback address: ws is not encrypted, the traffic (and the credential) can be read on the network" );
 
-		ctx->hNotifyWindow = GetNotifyWindow( rain );
-		ctx->rainValid = true;
+		ctx->hNotifyWindow = GetNotifyWindow( measure );
+		ctx->measureValid = true;
 
 		// Register context (the notification window finds it by this id)
 		ctx->refSelf = core::ContextRegistry::instance().registerContext( ctx );
@@ -2108,28 +2108,28 @@ namespace websocket::lua {
 	// Returns at once: the TCP connect and the handshake run on the client thread and are
 	// reported with the open (or error) callback.
 	int websocket_connect( lua_State *L ) {
-		auto rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+		auto measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 		luaL_checktype( L, 1, LUA_TTABLE );
 
-		auto ctx = std::make_shared<core::Context>( rain );
+		auto ctx = std::make_shared<core::Context>( measure );
 		std::string error;
 
 		const int top = lua_gettop( L );
-		const bool ok = ParseClientOptions( L, 1, rain, *ctx, error );
+		const bool ok = ParseClientOptions( L, 1, measure, *ctx, error );
 		lua_settop( L, top );
 
 		if ( !ok ) {
 			ctx.reset();
 
-			LogMsg( rain, LOG_ERROR, L"[RainJIT:WebSocket] " + utf8_to_wstring( error ) );
+			LogMsg( measure, LOG_ERROR, L"[RainJIT:WebSocket] " + utf8_to_wstring( error ) );
 
 			lua_pushnil( L );
 			lua_pushlstring( L, error.data(), error.size() );
 			return 2;
 		}
 
-		ctx->hNotifyWindow = GetNotifyWindow( rain );
-		ctx->rainValid = true;
+		ctx->hNotifyWindow = GetNotifyWindow( measure );
+		ctx->measureValid = true;
 		ctx->refSelf = core::ContextRegistry::instance().registerContext( ctx );
 
 		void *mem = lua_newuserdata( L, sizeof( ClientUD ) );
@@ -2140,7 +2140,7 @@ namespace websocket::lua {
 
 		// A failed start shuts the context down; the object is collected by Lua later.
 		if ( !StartContext( L, lua_gettop( L ), ctx, error ) ) {
-			LogMsg( rain, LOG_ERROR, L"[RainJIT:WebSocket] " + utf8_to_wstring( error ) );
+			LogMsg( measure, LOG_ERROR, L"[RainJIT:WebSocket] " + utf8_to_wstring( error ) );
 
 			lua_pop( L, 1 );
 			lua_pushnil( L );
@@ -2148,7 +2148,7 @@ namespace websocket::lua {
 			return 2;
 		}
 
-		LogMsg( rain, LOG_DEBUG, L"[RainJIT:WebSocket] Connecting to " + utf8_to_wstring( ctx->config.client.url ) );
+		LogMsg( measure, LOG_DEBUG, L"[RainJIT:WebSocket] Connecting to " + utf8_to_wstring( ctx->config.client.url ) );
 
 		return 1;
 	}
@@ -2249,17 +2249,17 @@ namespace websocket::lua {
 
 
 	int luaopen_websocket( lua_State *L ) {
-		auto rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+		auto measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 
 		RegisterMetatables( L );
 
 		lua_newtable( L );
 
-		lua_pushlightuserdata( L, rain );
+		lua_pushlightuserdata( L, measure );
 		lua_pushcclosure( L, websocket_server, 1 );
 		lua_setfield( L, -2, "server" );
 
-		lua_pushlightuserdata( L, rain );
+		lua_pushlightuserdata( L, measure );
 		lua_pushcclosure( L, websocket_connect, 1 );
 		lua_setfield( L, -2, "connect" );
 
@@ -2268,14 +2268,14 @@ namespace websocket::lua {
 
 
 
-	void RegisterModule( lua_State *L, Rain *rain ) {
+	void RegisterModule( lua_State *L, Measure *measure ) {
 		// Create the notification window for this measure
-		CreateNotifyWindow( rain );
+		CreateNotifyWindow( measure );
 
 		lua_getglobal( L, "package" );
 		lua_getfield( L, -1, "preload" );
 
-		lua_pushlightuserdata( L, rain );
+		lua_pushlightuserdata( L, measure );
 		lua_pushcclosure( L, luaopen_websocket, 1 );
 		lua_setfield( L, -2, "websocket" );
 
@@ -2287,8 +2287,8 @@ namespace websocket::lua {
 
 
 namespace websocket {
-	void CleanupAutoDispatch( Rain *rain ) {
-		lua::DestroyNotifyWindow( rain );
+	void CleanupAutoDispatch( Measure *measure ) {
+		lua::DestroyNotifyWindow( measure );
 	}
 
 } // namespace websocket

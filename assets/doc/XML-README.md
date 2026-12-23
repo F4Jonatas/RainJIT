@@ -900,7 +900,7 @@ end
 | [pugixml](https://pugixml.org/) ≥ 1.13 | DOM parsing engine and XPath 1.0 evaluation  |
 | LuaJIT / Lua 5.1                       | Scripting runtime                            |
 | `utils/strings.hpp`                    | UTF-8 ↔ UTF-16 conversion for Rainmeter APIs |
-| `Includes/rain.hpp`                    | Rainmeter plugin interface                   |
+| `Includes/measure.hpp`                 | Rainmeter plugin interface                   |
 
 ---
 

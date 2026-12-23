@@ -50,6 +50,8 @@
 -- @see https://docs.rainmeter.net/manual/meters/shape/
 
 
+local utils = require( 'meter.utils' )
+
 local M   = {}
 M.__index = M
 
@@ -58,18 +60,8 @@ local DRAWS    = 0
 local GRADIENT = 0
 
 
--- Lua Regex
-local REGEX = {
-	rectangle = 'rectangle[%s,%.%d]+',
-	ellipse   = 'ellipse[%s,%.%d]+',
-	curve     = '',
-	line      = '',
-	arc       = '',
-	path      = 'path[%s%w]+'
-}
-
-local SHAPE_PARAM = '([%s,%d%.%(%)%+%*-]+)'
-local REGEX_SHAPE = '^(%s*%w+%s*)'
+-- Shape types backed by a path option
+local PATH_TYPES = { path = true, path1 = true, polygon = true, polyline = true }
 
 
 
@@ -90,55 +82,207 @@ end
 
 
 
---- Copy all inherited methods from a "super" instance onto a new class.
--- Iterates over `super`'s metatable and wraps every method so calls are
--- delegated to `super`, while preserving chainability: if the wrapped
--- call succeeds, `class` itself is returned (for method chaining);
--- otherwise the original result is returned (useful for getters).
+--- Split a shape definition into its `|` separated segments.
+-- The first segment is the geometry, the others are modifiers.
 --
--- @param (table) class - Target table that will receive the wrapped methods.
--- @param (table) super - Source instance (e.g. the base `meter` object) to inherit from.
--- @return (table) The `class` table with inherited methods attached.
---
--- @usage local shape = clone( {}, meterInstance )
-local function clone( class, super )
-	for key, value in pairs( getmetatable( super )) do
-		if type( value ) == 'function' then
-			-- wrapper ignora o primeiro argumento (class) e chama super:method(...)
-			class[ key ] = function( _, ... )
-				local ok, result = pcall( super[ key ], super, ... )
-				return ok and class or result
-			end
+-- @param (string) content - Shape option value.
+-- @return (table) Trimmed, non-empty segments.
+local function split( content )
+	local parts = {}
 
-		-- else
-			-- campos simples (como id) são copiados diretamente
-			-- class[key] = value
+	for part in content:gmatch( '[^|]+' ) do
+		part = part:match( '^%s*(.-)%s*$' )
+
+		if part ~= '' then
+			parts[ #parts + 1 ] = part
 		end
 	end
 
-	return class
+	return parts
 end
 
 
 
---- Change the current shape type.
--- Replaces the primitive type in the internal shape definition.
--- This allows converting an existing shape (for example `rectangle`)
--- into another type such as `path` or `ellipse` while preserving
--- the remaining parameters.
+--- Join the segments and write them to the meter.
 --
--- @param (table) self - Shape instance
--- @param (string) newtype - New shape type (e.g. `"rectangle"`, `"ellipse"`, `"path"`).
--- @return shape Returns the shape instance for chaining.
---
--- @usage changeType( shape, "ellipse")
-local function changeType( self, newType )
-	local shapeType = self.content:lower():match( REGEX_SHAPE ):gsub( '%s*$', '' )
-	assert( REGEX[ shapeType ], 'The Shape type is probably wrong: "'..  shapeType ..'".' )
-
-	self.content = self.content:lower():gsub( REGEX[ shapeType ], newType )
+-- @param (table) self - Shape instance.
+-- @param (table) parts - Segments of the shape definition.
+-- @return (table) Shape instance.
+local function save( self, parts )
+	self.content = table.concat( parts, '|' )
+	self.meter:option( self.name, self.content )
 	return self
 end
+
+
+
+--- Read the value of a modifier.
+--
+-- @param (table) self - Shape instance.
+-- @param (string) name - Modifier keyword (e.g. `"fill"`, `"strokewidth"`).
+-- @return (string|nil) Lowercased value after the keyword.
+local function getModifier( self, name )
+	local parts = split( self.content )
+
+	for index = 2, #parts do
+		local value = parts[ index ]:lower():match( '^'.. name ..'%s+(.*)$' )
+
+		if value then
+			return value
+		end
+	end
+end
+
+
+
+--- Replace or append a modifier, dropping repeated entries.
+--
+-- @param (table) self - Shape instance.
+-- @param (string) name - Modifier keyword.
+-- @param (string) segment - Complete segment, including the keyword.
+-- @return (table) Shape instance.
+local function setModifier( self, name, segment )
+	local parts  = split( self.content )
+	local result = { parts[1] }
+	local done   = false
+
+	for index = 2, #parts do
+		if not parts[ index ]:lower():match( '^'.. name ..'%s' ) then
+			result[ #result + 1 ] = parts[ index ]
+
+		elseif not done then
+			result[ #result + 1 ] = segment
+			done = true
+		end
+	end
+
+	if not done then
+		result[ #result + 1 ] = segment
+	end
+
+	return save( self, result )
+end
+
+
+
+--- Replace the geometry segment and update the shape type.
+--
+-- @param (table) self - Shape instance.
+-- @param (string) definition - New geometry (e.g. `"ellipse 10,10,5,5"`).
+-- @return (table) Shape instance.
+local function setDefinition( self, definition )
+	local parts = split( self.content )
+
+	parts[1]  = definition
+	self.type = definition:match( '^%a+' ):lower()
+
+	return save( self, parts )
+end
+
+
+
+--- Get the geometry segment, lowercased.
+--
+-- @param (table) self - Shape instance.
+-- @return (string)
+local function definitionOf( self )
+	return ( split( self.content )[1] or '' ):lower()
+end
+
+
+
+--- Check whether a geometry method makes sense for the current shape type.
+-- A zero sized rectangle is an empty slot and accepts any geometry.
+--
+-- @param (table) self - Shape instance.
+-- @param (string) method - Method name, used in the warning.
+-- @param (string) kind - Geometry of the method: `rectangle`, `ellipse` or `path`.
+-- @return (boolean) `false` after logging a warning.
+local function accepts( self, method, kind )
+	local current = PATH_TYPES[ self.type ] and 'path' or self.type
+	local isEmpty = definitionOf( self ):match( '^rectangle%s+0%s*,%s*0%s*,%s*0%s*,%s*0[%s,0]*$' )
+
+	if current == kind or isEmpty then
+		return true
+	end
+
+	utils.warn( ('shape:%s() ignored: "%s" %s is a %s shape'):format( method, self.meter.name, self.name, self.type ))
+	return false
+end
+
+
+
+--- Tell a radial gradient definition from a linear one.
+-- The linear head is an angle, the radial head has comma separated values.
+--
+-- @param (string) definition - Gradient definition containing `|`.
+-- @return (boolean)
+local function isRadial( definition )
+	return definition:match( '^[^|]*' ):find( ',' ) ~= nil
+end
+
+
+
+--- Parse a gradient stop written as `"color ; position"` or `"position color"`.
+-- The position may be a fraction (`0.5`) or a percentage (`50%`).
+--
+-- @param (string) stop - Gradient stop.
+-- @return (string|nil) Stop as `"color;position"`, or `nil` when invalid.
+local function parseStop( stop )
+	local color, position = stop:match( '^%s*(.-)%s*;%s*(.-)%s*$' )
+
+	if not color then
+		position, color = stop:match( '^%s*(%-?%d*%.?%d+%%?)%s+(.-)%s*$' )
+	end
+
+	if not color or color == '' then
+		return nil
+	end
+
+	local percent = position:match( '^(%-?%d*%.?%d+)%%$' )
+
+	if percent then
+		position = percent / 100
+
+	elseif not tonumber( position ) then
+		return nil
+	end
+
+	return utils.color( color ) ..';'.. position
+end
+
+
+
+--- Write a gradient option and point a modifier to it.
+--
+-- @param (table) self - Shape instance.
+-- @param ("fill"|"stroke") target - Modifier using the gradient.
+-- @param ("linearGradient"|"radialGradient") kind - Gradient type.
+-- @param (string) definition - Gradient option value.
+-- @return (table) Shape instance.
+local function applyGradient( self, target, kind, definition )
+	local current = getModifier( self, target )
+	local currentKind, name
+
+	if current then
+		currentKind, name = current:match( '^(%a+gradient)1?%s+(%S+)' )
+	end
+
+	if not name then
+		GRADIENT = GRADIENT + 1
+		name = 'gradient'.. GRADIENT
+	end
+
+	self.meter:option( name, definition )
+
+	if currentKind ~= kind:lower() then
+		self.meter:option( self.name, '' )
+		setModifier( self, target, target ..' '.. kind ..' '.. name )
+	end
+
+	return self
+end
+
 
 
 -- local clone = function( self, super )
@@ -165,58 +309,9 @@ end
 
 
 
---- Normalize color arguments into Rainmeter's comma-separated format.
--- Accepts either a single Hex string (`"transparent"`, 3-digit or
--- 6-digit Hex) or separate R, G, B, (A) numeric components, and
--- returns them pre-formatted with leading commas so they can be
--- concatenated directly into a `Fill`/`StrokeColor` option string.
---
--- @param (number|string|"transparent") r - Red value, or a Hex/"transparent" string.
--- @param (number) [g] - Green value (ignored when `r` is a string).
--- @param (number) [b] - Blue value (ignored when `r` is a string).
--- @param (number) [a] - Alpha value (ignored when `r` is a string).
--- @return (string) r - Red value or expanded Hex.
--- @return (string) g - Green value, prefixed with `,` (or empty for Hex).
--- @return (string) b - Blue value, prefixed with `,` (or empty for Hex).
--- @return (string) a - Alpha value, prefixed with `,` (or empty if absent/Hex).
---
--- @usage parseColor(255, 0, 0, 120)  --> "255", ",0", ",0", ",120"
--- @usage parseColor("f00")           --> "ff0000", "", "", ""
--- @usage parseColor("transparent")   --> "0,0,0,0", "", "", ""
-local function parseColor( r, g, b, a )
-	-- if Hex or transparent
-	if r and not g and not b and not a then
-		g = ''
-		b = ''
-		a = ''
-
-		if r:lower() == 'transparent' then
-			r = '0,0,0,0'
-
-		-- using Hex color 3 digits
-		elseif r:len() == 3 then
-			r = r:sub( 1, 1 ):rep( 2 ) ..
-			      r:sub( 2, 2 ):rep( 2 ) ..
-			      r:sub( 3, 3 ):rep( 2 )
-		end
-
-	-- RGB/A
-	else
-		g = ','.. g
-		b = ','.. b
-		a = a and ','.. a or ''
-
-	end
-
-	return r, g, b, a
-end
-
-
-
-
 
 --- Construct a new Shape instance bound to a meter.
--- Builds a shape wrapper (inheriting the base `meter` methods via `clone`)
+-- Builds a shape wrapper (inheriting some `meter` methods via `utils.clone`)
 -- for a specific `Shape`/`Shape2`/`Shape3`... option. If the option does
 -- not yet exist in the meter, it is initialized with a default rectangle
 -- and a placeholder value, avoiding a Rainmeter error state. If it
@@ -230,7 +325,7 @@ end
 -- @usage local shape = construct( meterInstance, "Graph" )      -- Shape
 -- @usage local shape2 = construct( meterInstance, "Graph", 2 )  -- Shape2
 local function construct( super, name, index )
-	local class = clone( {}, super )
+	local class = utils.clone( {}, super )
 	class.name = 'shape'.. ( index and index or '' )
 	class.meter = super
 
@@ -271,15 +366,23 @@ end
 --
 -- @see https://docs.rainmeter.net/manual/meters/shape/#Rectangle
 function M:rectangle( left, top, width, height, radiusX, radiusY )
-	local value = self.content:lower():match( 'rectangle%s*'.. SHAPE_PARAM )
+	local getter = not left and not top and not width
+
+	if not accepts( self, 'rectangle', 'rectangle' ) then
+		if getter then
+			return nil
+		end
+
+		return self
+	end
+
+	if getter then
+		return definitionOf( self ):match( '^rectangle%s+(.*)$' )
+	end
+
 	height = height and height or width
 	radiusX = radiusX and radiusX or 0
 	radiusY = radiusY and radiusY or radiusX
-
-	if not left and not top and not width then
-		local result = value:gsub( '%s*|', '' )
-		return result
-	end
 
 
 	-- support for percentage
@@ -293,17 +396,9 @@ function M:rectangle( left, top, width, height, radiusX, radiusY )
 	end
 
 
-	if value then -- If exists, substitute.
-		self.content = self.content:lower():gsub( '%s*rectangle%s*'.. SHAPE_PARAM ..'%s*',
-			'rectangle '.. left ..','.. top ..','.. width ..','.. height ..','.. radiusX ..','.. radiusY
-		)
-
-	else -- Add/Change
-		changeType( self, 'rectangle ' ..left.. ',' ..top.. ',' ..width.. ',' ..height.. ',' ..radiusX.. ',' ..radiusY )
-	end
-
-	self.meter:option( self.name, self.content )
-	return self
+	return setDefinition( self,
+		'rectangle '.. left ..','.. top ..','.. width ..','.. height ..','.. radiusX ..','.. radiusY
+	)
 end
 
 
@@ -326,28 +421,23 @@ end
 --
 -- @see https://docs.rainmeter.net/manual/meters/shape/#Ellipse
 function M:ellipse( left, top, radiusX, radiusY )
-	local value = self.content:lower():match( 'ellipse%s*'.. SHAPE_PARAM )
+	local getter = not left and not top and not radiusX and not radiusY
+
+	if not accepts( self, 'ellipse', 'ellipse' ) then
+		if getter then
+			return nil
+		end
+
+		return self
+	end
+
+	if getter then
+		return definitionOf( self ):match( '^ellipse%s+(.*)$' )
+	end
+
 	radiusY = radiusY and radiusY or radiusX
 
-	if not left and not top and not radiusX and not radiusY then
-		return value
-	end
-
-
-	if value then -- if exists, substitute.
-		self.content = self.content:lower():gsub(
-			'%s*ellipse%s*'.. SHAPE_PARAM ..'%s*',
-			'ellipse '.. left ..','.. top ..','.. radiusX ..','.. radiusY
-		)
-
-	else -- add
-		changeType( self, 'ellipse '.. left ..','.. top ..','.. radiusX ..','.. radiusY )
-	end
-
-
-	self.type = 'ellipse'
-	self.meter:option( self.name, self.content )
-	return self
+	return setDefinition( self, 'ellipse '.. left ..','.. top ..','.. radiusX ..','.. radiusY )
 end
 
 
@@ -380,7 +470,15 @@ end
 -- Path Editor
 -- @see https://github.com/Yqnn/svg-path-editor
 function M:path( inner )
-	local Name = self.content:lower():match( 'path%s*([%d%w]+)' )
+	if not accepts( self, 'path', 'path' ) then
+		if inner then
+			return self
+		end
+
+		return nil
+	end
+
+	local Name = definitionOf( self ):match( '^path1?%s+(%S+)' )
 
 	-- Getter
 	if not inner then
@@ -410,9 +508,8 @@ function M:path( inner )
 
 	else
 		DRAWS = DRAWS + 1
-		changeType( self, 'path paths' .. DRAWS )
 		self.meter:option( 'paths' .. DRAWS, inner )
-		self.meter:option( self.name, self.content )
+		setDefinition( self, 'path paths' .. DRAWS )
 	end
 
 	self.type = 'path'
@@ -450,7 +547,16 @@ end
 --
 -- @see https://docs.rainmeter.net/manual/meters/shape/#Path
 function M:polyline( points, close )
-	local name = self.content:lower():match( 'path%s*(%w+)' )
+	if not accepts( self, close and 'polygon' or 'polyline', 'path' ) then
+		return self
+	end
+
+	if type( points ) ~= 'table' or #points < 2 then
+		utils.warn( 'shape:polyline() ignored: expected a table of coordinates for "'.. self.meter.name ..'"' )
+		return self
+	end
+
+	local name = definitionOf( self ):match( '^path1?%s+(%S+)' )
 	local out = {}
 
 	out[1] = points[1] ..','.. points[2]
@@ -478,10 +584,11 @@ function M:polyline( points, close )
 	else
 		DRAWS = DRAWS + 1
 		local pathName = 'paths'.. DRAWS
+		local shapeType = self.type
 
-		changeType( self, 'path ' .. pathName )
 		self.meter:option( pathName, inner )
-		self.meter:option( self.name, self.content )
+		setDefinition( self, 'path ' .. pathName )
+		self.type = shapeType
 	end
 
 	return self
@@ -500,7 +607,7 @@ end
 --
 -- @see https://docs.rainmeter.net/manual/meters/shape/#Line
 function M:line( startx, starty, endx, endy )
-	local value = self.content:lower():match( 'line%s*'.. SHAPE_PARAM )
+	local value = definitionOf( self ):match( '^line%s+(.*)$' )
 
 	print( value )
 	return self
@@ -542,49 +649,43 @@ end
 -- @see https://docs.rainmeter.net/manual/meters/shape/#Fill
 function M:fill( red, green, blue, alpha )
 	-- Detects whether gradients will be used and redirects to another function.
-	if type( red ) == 'string' then
-		if red:match( '^[%d%s-]+|' ) then
-			return self:lgradient( red )
-
-		elseif red:match( '^[%d%s-]+,[%d%s-]+|' ) then
+	if type( red ) == 'string' and red:find( '|', 1, true ) then
+		if isRadial( red ) then
 			return self:rgradient( red )
 		end
+
+		return self:lgradient( red )
 	end
 
-
-	local value = self.content:lower():match( 'fill%s+[colringadet]+%s+([%s,%.%d%w]+)' )
 
 	-- Getter
 	if not red and not green and not blue and not alpha then
-		-- if linear or radial gradient
-		if value and self.content:lower():match( 'gradient' ) then
-			return self.meter:option( value:gsub( '%s*', '' )):gsub( '^[%s-+]*%d+%.*%d*%s*|%s*', '' ), value
+		local value = getModifier( self, 'fill' )
 
-		else
-			return value and value or 'FFFFFF'
+		if not value then
+			return 'FFFFFF'
 		end
+
+		-- if linear or radial gradient
+		local name = value:match( '^%a+gradient1?%s+(%S+)' )
+
+		if name then
+			local stops = tostring( self.meter:option( name ) or '' ):gsub( '^[%s%-+]*%d+%.*%d*%s*|%s*', '' )
+			return stops, name
+		end
+
+		return value:match( '^color%s+(.*)$' ) or value
 	end
 
 
-	red, green, blue, alpha = parseColor( red, green, blue, alpha )
+	local color = utils.color( red, green, blue, alpha )
 
-	if value then -- substitute fill, if exist
-		-- remove fill attribute
-		self.content = self.content:lower():gsub(
-			'%s*fill%s+[colringadet]+%s+[%s,%d%.%d%w]+%s*',
-			'fill color '.. red .. green .. blue .. alpha
-		)
-
-
-	else -- add fill.
-		self.content =
-			self.content ..
-			( self.content:find( '|$' ) and '' or '|' ) ..
-			'fill color '.. red .. green .. blue .. alpha
+	if not color then
+		utils.warn( 'shape:fill() ignored: invalid color for "'.. self.meter.name ..'"' )
+		return self
 	end
 
-	self.meter:option( self.name, self.content )
-	return self
+	return setModifier( self, 'fill', 'fill color '.. color )
 end
 
 
@@ -603,49 +704,45 @@ end
 -- @see https://docs.rainmeter.net/manual/meters/shape/#Stroke
 function M:strokecolor( red, green, blue, alpha )
 	-- Detects whether gradients will be used and redirects to another function.
-	if type( red ) == 'string' then
-		if red:match( '^[%d%s-]+|' ) then
-			return self:lgradient( red, 'stroke' )
-
-		elseif red:match( '^[%d%s-]+,[%d%s-]+|' ) then
+	if type( red ) == 'string' and red:find( '|', 1, true ) then
+		if isRadial( red ) then
 			return self:rgradient( red, 'stroke' )
 		end
+
+		return self:lgradient( red, 'stroke' )
 	end
 
 
-	local param = self.content:lower():match( 'stroke%s*[colringadet]+%s*([%s,%.%d%w]+)' )
-
+	-- Getter
 	if not red and not green and not blue and not alpha then
-		-- If linear or radial gradient
-		if param and self.content:lower():match( 'gradient' ) then
-			local attr  = self.meter:option( param:gsub( '%s*', '' ))
-			local angle = attr:match( '^([%s-+]*%d+%.*%d*%s*)|' )
-			local color = attr:gsub( '^[%s-+]*%d+%.*%d*%s*|%s*', '' )
-			return attr, angle, color, param
+		local value = getModifier( self, 'stroke' )
 
-		else
-			return param and param or '000000'
+		if not value then
+			return '000000'
 		end
+
+		-- If linear or radial gradient
+		local name = value:match( '^%a+gradient1?%s+(%S+)' )
+
+		if name then
+			local attr  = tostring( self.meter:option( name ) or '' )
+			local angle = attr:match( '^([%s%-+]*%d+%.*%d*%s*)|' )
+			local color = attr:gsub( '^[%s%-+]*%d+%.*%d*%s*|%s*', '' )
+			return attr, angle, color, name
+		end
+
+		return value:match( '^color%s+(.*)$' ) or value
 	end
 
 
-	red, green, blue, alpha = parseColor( red, green, blue, alpha )
+	local color = utils.color( red, green, blue, alpha )
 
-	if param then
-		self.content = self.content:lower():gsub(
-			'%s*stroke%s*color%s*([%s,%d%.]+)%s*',
-			'stroke color '.. red .. green .. blue .. alpha
-		)
-
-	else
-		self.content = self.content ..
-		( self.content:find( '|$' ) and '' or '|' ) ..
-		'stroke color '.. red .. green .. blue .. alpha
-
+	if not color then
+		utils.warn( 'shape:strokecolor() ignored: invalid color for "'.. self.meter.name ..'"' )
+		return self
 	end
 
-	self.meter:option( self.name, self.content )
-	return self
+	return setModifier( self, 'stroke', 'stroke color '.. color )
 end
 
 
@@ -660,27 +757,11 @@ end
 --
 -- @see https://docs.rainmeter.net/manual/meters/shape/#StrokeWidth
 function M:strokewidth( width )
-	local value = self.content:lower():match( 'strokewidth%s*(%d+)' )
-
 	if width == nil then
-		return value
+		return getModifier( self, 'strokewidth' )
 	end
 
-
-	if value then
-		self.content = self.content:lower():gsub( '%s*strokewidth%s*(%d+)%s*',
-			'strokeWidth '.. width )
-
-	else
-		self.content = self.content ..
-		( self.content:find( '|$' ) and '' or '|' ) ..
-		'strokeWidth '.. width
-
-	end
-
-
-	self.meter:option( self.name, self.content )
-	return self
+	return setModifier( self, 'strokewidth', 'strokeWidth '.. width )
 end
 
 
@@ -697,36 +778,26 @@ end
 --
 -- @see https://docs.rainmeter.net/manual/meters/shape/#StrokeLineJoin
 function M:strokelinejoin( type, limit )
-	local value = self.content:lower():match( 'strokelinejoin%s*([%.,%s%d%w]+)' )
-
 	-- Getter
 	if not type and not limit then
-		return value:match( '[%d%w]+' ), value:match( ',%s*([%d%.]+)' )
+		local value = getModifier( self, 'strokelinejoin' )
+
+		if not value then
+			return nil
+		end
+
+		return value:match( '^%a+' ), value:match( ',%s*([%d%.]+)' )
 	end
 
 
-	if not limit then
-		limit = ''
-	else
-		limit = ','.. limit
+	if not type then
+		utils.warn( 'shape:strokelinejoin() ignored: missing join style for "'.. self.meter.name ..'"' )
+		return self
 	end
 
-	if value then
-		self.content = self.content:lower():gsub(
-			'%s*strokelinejoin%s*([%.,%s%d%w]+)%s*',
-			'strokelinejoin '.. type .. limit
-		)
+	limit = limit and ( ','.. limit ) or ''
 
-	else
-		self.content = self.content ..
-		( self.content:find( '|$' ) and '' or '|' ) ..
-		'strokelinejoin '.. type .. limit
-
-	end
-
-
-	self.meter:option( self.name, self.content )
-	return self
+	return setModifier( self, 'strokelinejoin', 'strokelinejoin '.. type .. limit )
 end
 
 
@@ -734,29 +805,19 @@ end
 --- Set the starting cap style for strokes.
 -- Defines the cap applied to the beginning of stroke segments.
 --
--- @param ("round"|"square"|"butt") captype - Cap style.
+-- @param ("round"|"square"|"butt") [captype] - Cap style. Omit to use as getter.
 -- @return (table) Shape instance
+-- @return (string|nil) When used as getter.
 --
 -- @usage shape:strokestartcap("round")
 --
 -- @see https://docs.rainmeter.net/manual/meters/shape/#StrokeStartCap
 function M:strokestartcap( captype )
-	local Value = self.content:lower():match( 'strokestartcap%s*(%d+)' )
-
-	if Value then
-		self.content = self.content:lower():gsub( '%s*strokestartcap%s*(%d+)%s*',
-			'strokestartcap '.. captype )
-
-	else
-		self.content = self.content ..
-		( self.content:find( '|$' ) and '' or '|' ) ..
-		'strokestartcap '.. captype
-
+	if captype == nil then
+		return getModifier( self, 'strokestartcap' )
 	end
 
-
-	self.meter:option( self.name, self.content )
-	return self
+	return setModifier( self, 'strokestartcap', 'strokestartcap '.. captype )
 end
 
 
@@ -773,22 +834,11 @@ end
 --
 -- @see https://docs.rainmeter.net/manual/meters/shape/#StrokeDashOffset
 function M:strokedashoffset( offset )
-	local value = self.content:lower():match( 'strokedashoffset%s*(%d+)' )
-
-	if value then
-		self.content = self.content:lower():gsub( '%s*strokedashoffset%s*(%d+)%s*',
-			'strokedashoffset '.. offset )
-
-	else
-		self.content = self.content ..
-		( self.content:find( '|$' ) and '' or '|' ) ..
-		'strokedashoffset '.. offset
-
+	if offset == nil then
+		return getModifier( self, 'strokedashoffset' )
 	end
 
-
-	self.meter:option( self.name, self.content )
-	return self
+	return setModifier( self, 'strokedashoffset', 'strokedashoffset '.. offset )
 end
 
 
@@ -804,22 +854,11 @@ end
 --
 -- @see https://docs.rainmeter.net/manual/meters/shape/#StrokeDashCap
 function M:strokedashcap( dashType )
-	local value = self.content:lower():match( 'strokedashcap%s*(%w+)' )
-
-	if value then
-		self.content = self.content:lower():gsub( '%s*strokedashcap%s*(%w+)%s*',
-			'strokedashcap '.. dashType )
-
-	else
-		self.content = self.content ..
-		( self.content:find( '|$' ) and '' or '|' ) ..
-		'strokedashcap '.. dashType
-
+	if dashType == nil then
+		return getModifier( self, 'strokedashcap' )
 	end
 
-
-	self.meter:option( self.name, self.content )
-	return self
+	return setModifier( self, 'strokedashcap', 'strokedashcap '.. dashType )
 end
 
 
@@ -836,27 +875,17 @@ end
 --
 -- @see https://docs.rainmeter.net/manual/meters/shape/#StrokeDashes
 function M:strokedashes( dashSize, gapSize )
-	local val1, val2 = self.content:lower():match( 'strokedashes%s*(%d+)%s*,%s*(%d+)' )
-
 	if not dashSize and not gapSize then
+		local value = getModifier( self, 'strokedashes' ) or ''
+		local val1, val2 = value:match( '^([%d%.]+)%s*,%s*([%d%.]+)' )
 		return tonumber( val1 ), tonumber( val2 )
 	end
 
 
-	if val1 and val2 then
-		self.content = self.content:lower():gsub( '%s*strokedashes%s*(%d+)%s*,%s*(%d+)%s*',
-			'strokedashes '.. dashSize ..','.. gapSize )
+	dashSize = dashSize or gapSize
+	gapSize  = gapSize or dashSize
 
-	else
-		self.content = self.content ..
-		( self.content:find( '|$' ) and '' or '|' ) ..
-		'strokedashes '.. dashSize ..','.. gapSize
-
-	end
-
-
-	self.meter:option( self.name, self.content )
-	return self
+	return setModifier( self, 'strokedashes', 'strokedashes '.. dashSize ..','.. gapSize )
 end
 
 
@@ -877,29 +906,16 @@ end
 --
 -- @see https://docs.rainmeter.net/manual/meters/shape/#Scale
 function M:scale( axisX, axisY, anchorX, anchorY )
-	local value = self.content:lower():match( 'scale%s*([%s,%d]+)' )
+	if not axisX and not axisY and not anchorX and not anchorY then
+		return getModifier( self, 'scale' ) or '1,1'
+	end
+
 	axisY = axisY and axisY or axisX
 	anchorY = anchorY and anchorY or anchorX
 
-	if not axisX and not axisY and not anchorX and not anchorY then
-		return value and value or '1,1'
-	end
+	local anchor = anchorX and ( ','.. anchorX ..','.. anchorY ) or ''
 
-	if value then
-		self.content = self.content:lower():gsub(
-			'%s*scale%s*([%s,%d]+)%s*',
-			'scale '.. axisX ..','.. axisY .. ( anchorX and ','.. anchorX ..','.. anchorY or '' ))
-
-	else
-		self.content = self.content ..
-		( self.content:find( '|$' ) and '' or '|' ) ..
-		'scale '.. axisX ..','.. axisY .. ( anchorX and ','.. anchorX ..','.. anchorY or '' )
-
-	end
-
-
-	self.meter:option( self.name, self.content )
-	return self
+	return setModifier( self, 'scale', 'scale '.. axisX ..','.. axisY .. anchor )
 end
 
 
@@ -939,80 +955,46 @@ end
 
 --- Create a linear gradient fill.
 -- Defines a Rainmeter gradient option and applies it
--- to the current shape fill.
+-- to the current shape fill or stroke.
 --
--- @param (number) x1 Start X.
--- @param (number) y1 Start Y.
--- @param (number) x2 End X.
--- @param (number) y2 End Y.
--- @param (string) ... Gradient color stops.
+-- @param (number|string) angle - Gradient angle, or the whole definition.
+-- @param (string) ... - Color stops, as `"position color"` or `"color ; position"`.
+--   The last argument may be `"fill"` (default) or `"stroke"`.
 -- @return (table) Shape instance
 --
 -- @usage
 -- shape:lgradient(90, "0 255, 10, 10", ".9 20, 20, 255, 250")
 -- shape:lgradient(90, "0% 10, 10, 10", "90% 20, 20, 20, 254")
+-- shape:lgradient(90, "f00 ; 0", "transparent ; 1", "stroke")
 -- shape:lgradient("90 | 10, 10, 10 ; 0.0 | 20, 20, 20, 254 ; 1.0")
 --
 -- @see https://docs.rainmeter.net/manual/meters/shape/#LinearGradient
 function M:lgradient( angle, ... )
 	local result = ''
-	local new    = false
 	local arg    = { ... }
 	local tipo   = 'fill'
 
-	if arg[ #arg ] == 'fill' then
-		table.remove( arg, 1 )
-	elseif arg[ #arg ] == 'stroke' then
-		tipo   = 'stroke'
-		table.remove( arg, 1 )
-	end
-
-	local value  = self.content:lower():match( tipo.. '%s+[lringadet]+%s+([%s,%d%w]+)' )
-
-	-- If not exists gradient.
-	if not value then
-		new = true
-		GRADIENT = GRADIENT + 1
-		value = 'gradient'.. GRADIENT
-
-		-- Remove fill attribute
-		self.content = self.content:lower():gsub( '%s*|%s*' ..tipo.. '%s*color%s*[%s,%d%w]+%s*', '' )
+	if arg[ #arg ] == 'fill' or arg[ #arg ] == 'stroke' then
+		tipo = table.remove( arg )
 	end
 
 
 	-- organize syntax
 	for index = 1, #arg do
-		local percentage = arg[ index ]:match( '([%-%d]+)%%' )
-		if percentage then
-			percentage = percentage / 100
-		else
-			percentage = arg[ index ]:match( '([%-%d]?%.?[%-%d]+)' )
+		local stop = parseStop( arg[ index ])
+
+		if not stop then
+			utils.warn( 'shape:lgradient() ignored: invalid color stop "'.. arg[ index ] ..'"' )
+			return self
 		end
 
-		local color = arg[ index ]:match( '(%d+%s*,%s*%d+%s*,%s*%d+%s*,?%s*%d*)' )
-		if not color then
-			color = arg[ index ]:match( '%x%x%x%x%x%x%x?%x?' )
-		end
-
-		result = result ..'|'.. color ..';'.. percentage
+		result = result ..'|'.. stop
 	end
 
 
 	result = ( angle .. result ):gsub( '%s*', '' )
-	self.meter:option( value:gsub( '%s*', '' ), result )
 
-
-	if new then
-		self.content =
-			self.content ..
-			( self.content:find( '|$' ) and '' or '|' ) ..
-			tipo ..' linearGradient '.. value
-
-		self.meter:option( self.name, '' )
-		self.meter:option( self.name, self.content )
-	end
-
-	return self
+	return applyGradient( self, tipo, 'linearGradient', result )
 end
 
 
@@ -1020,88 +1002,69 @@ end
 --- Create a radial gradient fill.
 -- Similar to `lgradient` but produces a radial gradient.
 --
--- @param (number) x Center X.
--- @param (number) y Center Y.
--- @param (number) radius Gradient radius.
--- @param (string) ... Gradient stops.
+-- Numbers follow Rainmeter's order: `centerX, centerY, offsetX, offsetY,
+-- radiusX, radiusY`. With exactly three numbers, the third one is the radius.
+--
+-- @param (number|string) ... - Numbers and color stops (`"position color"` or
+--   `"color ; position"`), or the whole definition as a single string. The last
+--   argument may be `"fill"` (default) or `"stroke"`.
 -- @return (table) Shape instance
 --
--- @usage shape:rgradient(50,50,40,"255,0,0;0","0,0,255;1")
+-- @usage
+-- shape:rgradient(50, 50, 40, "255,0,0 ; 0", "0,0,255 ; 1")
+-- shape:rgradient("50,50 | 255,0,0 ; 0 | 0,0,255 ; 1", "stroke")
 --
 -- @see https://docs.rainmeter.net/manual/meters/shape/#RadialGradient
 function M:rgradient( ... )
-	local value   = self.content:lower():match( 'fill%s+[radilgent]+%s+([%s,%d%w]+)' )
-	local result  = ''
-	local new     = false
-	local centerX = 0
-	local centerY = 0
-	local offsetX = ''
-	local offsetY = ''
-	local radiusX = ''
-	local radiusY = ''
-	local arg     = {...}
+	local arg  = { ... }
+	local tipo = 'fill'
+	local result
 
-	for index = 1, #arg do -- organize syntax.
-		local tipo = type( arg[ index ])
-		if tipo == 'string' then
-			local percentage = arg[ index ]:match( '(%d+)%%' )
-			if percentage then
-				percentage = percentage / 100
+	if arg[ #arg ] == 'fill' or arg[ #arg ] == 'stroke' then
+		tipo = table.remove( arg )
+	end
+
+
+	if #arg == 1 and type( arg[1] ) == 'string' and arg[1]:find( '|', 1, true ) then
+		result = arg[1]
+
+	else
+		local numbers = {}
+		local stops   = ''
+
+		for index = 1, #arg do -- organize syntax.
+			if type( arg[ index ]) == 'number' then
+				numbers[ #numbers + 1 ] = arg[ index ]
+
 			else
-				percentage = arg[ index ]:match( '(%d?%.?%d+)' )
-			end
+				local stop = parseStop( arg[ index ])
 
+				if not stop then
+					utils.warn( 'shape:rgradient() ignored: invalid color stop "'.. tostring( arg[ index ]) ..'"' )
+					return self
+				end
 
-			local color = arg[ index ]:match( '(%d+%s*,%s*%d+%s*,%s*%d+%s*,?%s*%d*)' )
-			if not color then
-				color = arg[ index ]:match( '%x%x%x%x%x%x%x?%x?' )
-			end
-
-			result = result ..'|'.. color ..';'.. percentage
-
-
-		elseif tipo == 'number' then
-			    if centerX == 0  then centerX = arg[ index ]
-			elseif centerY == 0  then centerY = arg[ index ] ..','
-			elseif offsetX == '' then offsetX = arg[ index ] ..','
-			elseif offsetY == '' then offsetY = arg[ index ] ..','
-			elseif radiusX == '' then radiusX = arg[ index ] ..','
-			elseif radiusY == '' then radiusY = arg[ index ] ..','
-			else error( 'param error' )
+				stops = stops ..'|'.. stop
 			end
 		end
+
+
+		if #numbers == 3 then
+			local radius = numbers[3]
+			numbers = { numbers[1], numbers[2], 0, 0, radius, radius }
+		end
+
+		while #numbers < 2 do
+			numbers[ #numbers + 1 ] = 0
+		end
+
+		result = table.concat( numbers, ',' ) .. stops
 	end
 
 
-	-- If not exists gradient.
-	if not value then
-		new = true
-		GRADIENT = GRADIENT + 1
-		value = 'gradient'.. GRADIENT
-		-- Remove fill attribute
-		self.content = self.content:lower():gsub( '%s*|%s*fill%s*color%s*[%s,%d%w]+%s*', '' )
-	end
+	result = result:gsub( '%s*', '' )
 
-
-	result =
-		centerX ..','..
-		centerY .. offsetX ..
-		offsetY .. radiusX ..
-		radiusY .. result
-
-	self.meter:option( value:gsub( '%s*', '' ), result )
-
-
-	if new then
-		self.content =
-			self.content ..
-			( self.content:find( '|$' ) and '' or '|' ) ..
-			'fill radialgradient '.. value
-
-		self.meter:option( self.name, self.content )
-	end
-
-	return self
+	return applyGradient( self, tipo, 'radialGradient', result )
 end
 
 

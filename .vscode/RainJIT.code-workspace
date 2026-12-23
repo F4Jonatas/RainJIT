@@ -100,8 +100,10 @@
 			"Skins/Radio.net": "layout",
 			"Skins/Rainmeter-Forum": "layout",
 			"Skins/Shortcut": "layout",
-			"Skins/Wallhaven": "layout",
-			"Skins/Weather": "layout"
+			"Skins/Wallpaper": "layout",
+			"Skins/Weather": "layout",
+			"Skins/Paleta": "layout",
+			"Skins/Lumina": "layout"
 		},
 
 		"material-icon-theme.folders.customClones": [

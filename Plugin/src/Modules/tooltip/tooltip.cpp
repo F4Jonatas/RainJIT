@@ -29,7 +29,7 @@
 
 #include "tooltip.hpp"
 
-#include <Includes/rain.hpp>
+#include <Includes/measure.hpp>
 #include <lua.hpp>
 #include <utils/strings.hpp>
 
@@ -64,7 +64,7 @@ namespace tooltip {
 
 
 	/// @brief Writes a (possibly multi-line) warning to the Rainmeter log, one entry per line.
-	static void logLines( Rain *rain, const std::string &warning ) {
+	static void logLines( Measure *measure, const std::string &warning ) {
 		std::size_t pos = 0;
 
 		while ( pos < warning.size() ) {
@@ -75,7 +75,7 @@ namespace tooltip {
 
 			if ( end > pos ) {
 				const std::wstring message = L"[RainJIT:Tooltip] " + utf8_to_wstring( warning.substr( pos, end - pos ) );
-				RmLog( rain->rm, LOG_WARNING, message.c_str() );
+				RmLog( measure->rm, LOG_WARNING, message.c_str() );
 			}
 
 			pos = end + 1;
@@ -85,18 +85,18 @@ namespace tooltip {
 
 
 	/// @brief Forwards a pending warning to the Rainmeter log.
-	static void logWarning( Rain *rain, Tooltip *t ) {
-		logLines( rain, t->takeWarning() );
+	static void logWarning( Measure *measure, Tooltip *t ) {
+		logLines( measure, t->takeWarning() );
 	}
 
 
 
 	/// @brief Reports option keys that are not recognized (usually a typo).
-	static void logUnknown( Rain *rain, const std::string &unknown ) {
+	static void logUnknown( Measure *measure, const std::string &unknown ) {
 		if ( unknown.empty() )
 			return;
 
-		logLines( rain, "unknown option(s): " + unknown );
+		logLines( measure, "unknown option(s): " + unknown );
 	}
 
 
@@ -145,7 +145,7 @@ namespace tooltip {
 
 
 
-	static void createInner( lua_State *L, Rain *rain, Tooltip **slot, ParseError &err ) {
+	static void createInner( lua_State *L, Measure *measure, Tooltip **slot, ParseError &err ) {
 		std::string text;
 
 		if ( readText( L, 2, text ) == TextArg::Invalid ) {
@@ -165,12 +165,12 @@ namespace tooltip {
 		if ( err )
 			return;
 
-		logUnknown( rain, unknown );
+		logUnknown( measure, unknown );
 
 		auto tip = std::make_unique<Tooltip>();
 		const bool opened = tip->open( std::move( text ), std::move( opts ) );
 
-		logWarning( rain, tip.get() );
+		logWarning( measure, tip.get() );
 
 		if ( !opened ) {
 			err.set( "tooltip: failed to create the tooltip window" );
@@ -182,7 +182,7 @@ namespace tooltip {
 
 
 
-	static void updateInner( lua_State *L, Rain *rain, Tooltip *t, ParseError &err ) {
+	static void updateInner( lua_State *L, Measure *measure, Tooltip *t, ParseError &err ) {
 		Options next = t->Opts;
 		std::string text = t->Text;
 		std::string unknown;
@@ -213,11 +213,11 @@ namespace tooltip {
 		if ( err )
 			return;
 
-		logUnknown( rain, unknown );
+		logUnknown( measure, unknown );
 
 		const bool ok = t->commit( std::move( next ), std::move( text ), dirty );
 
-		logWarning( rain, t );
+		logWarning( measure, t );
 
 		if ( !ok )
 			err.set( "tooltip: update failed" );
@@ -269,7 +269,7 @@ namespace tooltip {
 	 * @endcode
 	 */
 	static int constructor( lua_State *L ) {
-		auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+		auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 
 		// Arguments are (module, text, options). Fix the stack at 3 slots first, so
 		// omitted arguments are nil and the userdata pushed below never lands on
@@ -284,7 +284,7 @@ namespace tooltip {
 		lua_setmetatable( L, -2 );
 
 		ParseError err;
-		createInner( L, rain, ud, err );
+		createInner( L, measure, ud, err );
 
 		if ( err )
 			return luaL_error( L, "%s", err.message );
@@ -315,11 +315,11 @@ namespace tooltip {
 	 * @endcode
 	 */
 	static int tooltip_update( lua_State *L ) {
-		auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+		auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 		Tooltip *t = checkTooltip( L );
 
 		ParseError err;
-		updateInner( L, rain, t, err );
+		updateInner( L, measure, t, err );
 
 		if ( err )
 			return luaL_error( L, "%s", err.message );
@@ -503,15 +503,15 @@ static const luaL_Reg tooltip_methods[] = {
  * @param L Lua state.
  * @return 1 (module table with __call metamethod).
  *
- * @note Requires a Rain* pointer as upvalue 1.
+ * @note Requires a Measure* pointer as upvalue 1.
  */
 extern "C" int luaopen_tooltip( lua_State *L ) {
-	auto *rain = static_cast<Rain *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 
 	luaL_newmetatable( L, TOOLTIP_META );
 
-	/* methods + metamethods, all sharing the Rain* upvalue */
-	lua_pushlightuserdata( L, rain );
+	/* methods + metamethods, all sharing the Measure* upvalue */
+	lua_pushlightuserdata( L, measure );
 	luaL_setfuncs( L, tooltip::tooltip_methods, 1 );
 
 	/* enable method lookup: userdata → metatable */
@@ -524,7 +524,7 @@ extern "C" int luaopen_tooltip( lua_State *L ) {
 	lua_newtable( L );
 
 	lua_newtable( L );
-	lua_pushlightuserdata( L, rain );
+	lua_pushlightuserdata( L, measure );
 	lua_pushcclosure( L, tooltip::constructor, 1 );
 	lua_setfield( L, -2, "__call" );
 
@@ -544,13 +544,13 @@ namespace tooltip {
 	 * html::RegisterModule.
 	 *
 	 * @param L    Lua state.
-	 * @param rain Rainmeter measure context (passed as upvalue to luaopen_tooltip).
+	 * @param measure Rainmeter measure context (passed as upvalue to luaopen_tooltip).
 	 */
-	void RegisterModule( lua_State *L, Rain *rain ) {
+	void RegisterModule( lua_State *L, Measure *measure ) {
 		lua_getglobal( L, "package" );
 		lua_getfield( L, -1, "preload" );
 
-		lua_pushlightuserdata( L, rain );
+		lua_pushlightuserdata( L, measure );
 		lua_pushcclosure( L, luaopen_tooltip, 1 );
 
 		lua_setfield( L, -2, "tooltip" );

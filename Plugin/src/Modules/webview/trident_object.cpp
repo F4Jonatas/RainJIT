@@ -38,7 +38,7 @@ namespace trident {
 	 *
 	 * @return 1: the browser table is on top of the stack (the box stays below it).
 	 */
-	int PushBrowserObject( lua_State *L, Rain *rain, Control *storedCtrl, ControlHandle *handle ) {
+	int PushBrowserObject( lua_State *L, Measure *measure, Control *storedCtrl, ControlHandle *handle ) {
 		// Item 23: handle box. A full userdata whose __gc (l_gc) quits the control and frees the handle.
 		// It is the upvalue of EVERY method closure, so the handle outlives every closure that can use it.
 		ControlHandle **handleBox = static_cast<ControlHandle **>( lua_newuserdata( L, sizeof( ControlHandle * ) ) );
@@ -146,7 +146,7 @@ namespace trident {
 		// Item 23: the key no longer depends on the callback (it used to be just "trident_browser_" for
 		// controls without one, shared by all of them). The registry keeps the table - and so the control -
 		// alive until quit() / skin unload; keeping the return value of create() is optional.
-		storedCtrl->browserKey = GetBrowserKey( rain, storedCtrl->configId );
+		storedCtrl->browserKey = GetBrowserKey( measure, storedCtrl->configId );
 		lua_pushvalue( L, -1 );
 		lua_setfield( L, LUA_REGISTRYINDEX, storedCtrl->browserKey.c_str() );
 

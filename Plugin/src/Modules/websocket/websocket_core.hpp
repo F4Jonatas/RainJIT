@@ -19,7 +19,7 @@
 /**
  * @brief Window message posted by the server thread when events are waiting.
  *
- * Posted via PostMessage() to the websocket notify window (HWND per Rain instance).
+ * Posted via PostMessage() to the websocket notify window (HWND per Measure instance).
  * wParam carries the context ID (Context::refSelf) used to retrieve the
  * server from ContextRegistry. Only one message is pending at a time: the
  * handler drains the event queue (see Context::notifyPending).
@@ -44,7 +44,7 @@
 
 
 // Forward declarations
-struct Rain;
+struct Measure;
 struct lua_State;
 
 
@@ -205,7 +205,7 @@ namespace websocket::core {
 		// Thread-safe state
 		std::atomic<bool> running{ false }; // listening and serving
 		std::atomic<bool> stopped{ false }; // stop() was called: no more callbacks
-		std::atomic<bool> rainValid{ true };
+		std::atomic<bool> measureValid{ true };
 		std::atomic<int> workerAlive{ 0 }; // 1 while the detached server thread is running
 		std::atomic<int> boundPort{ 0 };
 		std::atomic<int> connectionCount{ 0 };
@@ -236,7 +236,7 @@ namespace websocket::core {
 		void *waker = nullptr;
 
 		// Lua integration - Rainmeter thread only
-		Rain *rain = nullptr;
+		Measure *measure = nullptr;
 		int refSelf = -1; // id in ContextRegistry
 		int refSelfLua = LUA_NOREF; // keeps the server object alive while it runs
 		int refHandlers[Event::COUNT];
@@ -244,7 +244,7 @@ namespace websocket::core {
 
 		HWND hNotifyWindow = nullptr;
 
-		Context( Rain *r );
+		Context( Measure *r );
 		~Context();
 
 		/**
@@ -271,7 +271,7 @@ namespace websocket::core {
 		int registerContext( std::shared_ptr<Context> ctx );
 		std::shared_ptr<Context> getContext( int id );
 		void removeContext( int id );
-		void removeAllByRain( Rain *rain );
+		void removeAllByMeasure( Measure *measure );
 		size_t count();
 
 	private:
@@ -286,6 +286,6 @@ namespace websocket::core {
 
 
 	// Public API functions
-	void CleanupContexts( Rain *rain );
+	void CleanupContexts( Measure *measure );
 
 } // namespace websocket::core

@@ -182,8 +182,8 @@ namespace trident {
 
 		lua_State *GetLuaState() {
 			Control *ctrl = GetControl();
-			if ( ctrl && ctrl->rain )
-				return ctrl->rain->L;
+			if ( ctrl && ctrl->measure )
+				return ctrl->measure->L;
 			return nullptr;
 		}
 
@@ -347,10 +347,10 @@ namespace trident {
 			if ( lua_pcall( L, (int)argc, 1, 0 ) != LUA_OK ) {
 				std::wstring text = utf8_to_wstring( luaVariant::ToDisplayString( L, -1 ) ); // item 27: never NULL
 				lua_settop( L, top );
-				// FIX #2: use m_ctx->rain directly - ctrl may be null if already removed from map
-				Rain *logRain = m_ctx ? m_ctx->rain : nullptr;
-				if ( logRain )
-					RN_LOG( logRain, LOG_ERROR, ( L"[RainJIT:Trident] bound function error: " + text ).c_str() );
+				// FIX #2: use m_ctx->measure directly - ctrl may be null if already removed from map
+				Measure *logMeasure = m_ctx ? m_ctx->measure : nullptr;
+				if ( logMeasure )
+					RN_LOG( logMeasure, LOG_ERROR, ( L"[RainJIT:Trident] bound function error: " + text ).c_str() );
 				return FillException( pei, text );
 			}
 

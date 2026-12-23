@@ -176,6 +176,27 @@ inline std::string wstring_to_utf8( const std::wstring &wstr ) {
 
 
 /**
+ * @brief Trim leading and trailing whitespace of a wide string.
+ *
+ * Spaces, tabs, carriage returns and line feeds are removed.
+ *
+ * @param[in] s Input string.
+ * @return Trimmed copy.
+ */
+inline std::wstring trimW( const std::wstring &s ) {
+	const wchar_t *ws = L" \t\r\n";
+	size_t first = s.find_first_not_of( ws );
+
+	if ( first == std::wstring::npos )
+		return L"";
+
+	size_t last = s.find_last_not_of( ws );
+	return s.substr( first, last - first + 1 );
+}
+
+
+
+/**
  * @brief Detect and convert text content to valid UTF-8 robustly.
  *
  * Attempts to normalize input string (received as UTF-16) to valid UTF-8,

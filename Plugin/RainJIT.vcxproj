@@ -127,8 +127,8 @@
     <ClCompile Include="src\Modules\webview\trident_window.cpp" />
     <ClCompile Include="src\Modules\xml\xml.cpp" />
     <ClCompile Include="src\RainJIT.cpp" />
-    <ClCompile Include="src\rain.cpp" />
-    <ClCompile Include="src\binding.cpp" />
+    <ClCompile Include="src\measure.cpp" />
+    <ClCompile Include="src\measure_lua.cpp" />
     <ClCompile Include="src\Modules\tooltip\tooltip_text.cpp" />
     <ClCompile Include="src\Modules\webview\trident_protocol.cpp" />
   </ItemGroup>
@@ -164,9 +164,9 @@
     <ClInclude Include="src\Modules\fetch\http.hpp" />
     <ClInclude Include="src\Modules\fetch\lua.hpp" />
     <ClInclude Include="src\Modules\hotkey\hotkey.hpp" />
-    <ClInclude Include="src\Includes\binding.hpp" />
-    <ClInclude Include="src\Includes\lua.hpp" />
-    <ClInclude Include="src\Includes\rain.hpp" />
+    <ClInclude Include="src\Includes\measure_lua.hpp" />
+    <ClInclude Include="src\Includes\lua_utils.hpp" />
+    <ClInclude Include="src\Includes\measure.hpp" />
     <ClInclude Include="src\Includes\wrapper.hpp" />
     <ClInclude Include="src\Modules\html\html.hpp" />
     <ClInclude Include="src\Modules\html\html_document.hpp" />

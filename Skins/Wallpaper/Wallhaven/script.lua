@@ -64,8 +64,8 @@ local animaEffect = {
 
 
 	resolution = {
-		from = { fontalpha = 255 },
-		to   = { fontalpha = 0   }
+		from = { fontalpha = 255, translateX = 0 },
+		to   = { fontalpha = 0,   translateX  = 10 }
 	}
 }
 
