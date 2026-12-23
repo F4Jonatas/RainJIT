@@ -65,6 +65,7 @@ call them on `.meter`.
 
 
 ## Visibility
+
 ```lua
 meter:show()     -- Shows the meter
 meter:hide()     -- Hides the meter
@@ -88,6 +89,7 @@ meter("Cover"):update( true )
 
 
 ## Positioning
+
 ```lua
 -- Getter/Setter
 local x = meter:left()     -- Gets X position
@@ -108,6 +110,7 @@ local numX = tonumber( meter:left() ) or 0
 
 
 ## Dimensions
+
 ```lua
 -- Width
 local width = meter:width()      -- Gets width
@@ -126,6 +129,7 @@ meter:left( 100 ):top( 50 ):width( 300 ):height( 200 ):update()
 
 
 ## Transformations
+
 ```lua
 -- Uniform scale, applied from the meter's center
 meter:scale( 1.5 )
@@ -147,6 +151,7 @@ meter:scale( 1.2 ):translatex( 20 ):translatey( 10 )
 
 
 ## Generic Options
+
 ```lua
 -- Getter: returns the option value
 local text = meter:option( 'Text' )
@@ -168,6 +173,7 @@ meter:option( 'SolidColor', '0,0,0,150' )
 
 
 ## Mouse Events
+
 ```lua
 -- Register an event
 meter:event( 'leftup', function( self, event )
@@ -198,6 +204,7 @@ meter:event( 'leftup', false )
 
 
 ## Colors
+
 `String` and `Shape` meters resolve colors through `meter.utils`.
 
 ```lua
@@ -212,6 +219,7 @@ meter:fontcolor( 'transparent' )
 
 
 ## Meter Properties
+
 ```lua
 -- Meter name (read-only)
 print( meter.name )

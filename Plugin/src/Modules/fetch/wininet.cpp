@@ -414,6 +414,7 @@ namespace wininet {
 
 		// Single completion log
 		auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>( std::chrono::steady_clock::now() - operationStart ).count();
+		response.elapsed = static_cast<int>( totalMs );
 
 #ifdef __RAINMETERAPI_H__
 		if ( ctx->measureValid && ctx->measure && ctx->measure->rm ) {

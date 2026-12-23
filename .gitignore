@@ -20,6 +20,7 @@ assets/images/*.*
 !assets/images/glass-logo.png
 !assets/images/json-logo.png
 !assets/images/websocket-logo.png
+!assets/images/paleta-logo.png
 
 private.md
 .obsidian

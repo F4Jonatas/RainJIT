@@ -63,6 +63,9 @@ namespace core {
 		std::map<std::string, std::string> cookies;
 		std::string error;
 
+		/// Total time of the request in milliseconds (headers and body).
+		int elapsed = 0;
+
 		/// @return Pointer to the payload bytes (text or binary), nullptr when empty.
 		const char *data() const {
 			if ( !text.empty() )

@@ -595,6 +595,9 @@ namespace http {
 			response.error = "Total operation timeout exceeded";
 		}
 
+		// Set last, so failed, cancelled and timed out requests are measured too
+		response.elapsed = static_cast<int>( std::chrono::duration_cast<std::chrono::milliseconds>( std::chrono::steady_clock::now() - operationStart ).count() );
+
 		// Log completion
 		if ( ctx->measureValid && ctx->measure && ctx->measure->rm ) {
 			std::wstring statusMsg = L"[RainJIT:Fetch] Request completed with status: " + std::to_wstring( response.status );

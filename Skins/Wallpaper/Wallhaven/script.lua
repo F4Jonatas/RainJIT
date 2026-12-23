@@ -12,12 +12,14 @@ local menu   = require( 'menu.popupmenu' )
 local HEIGHT = rain:var( 'HEIGHT' )
 local WIDTH  = rain:var( 'WIDTH'  )
 
+local MAX_PIC    = 20
 local dp         = depot()
 local thumbs     = {}
+local pending    = {} -- search results waiting for their downloads
 local fetching   = 'stopped'
 local actualPic  = 1
 local nextPic    = 0
-local totalPic   = 20
+local totalPic   = 0
 local aDuration  = dp:get( 'animation-duration', 1500 )
 local aFunc      = dp:get( 'animation-function', 'OutExpo' )
 local tok        = dp:get( 'animation-delay', 2200 )
@@ -76,6 +78,15 @@ local fetchState
 local upgrade
 
 
+--- Lock the whole skin after an unrecoverable failure.
+-- The slideshow and the mouse actions stop until the skin is refreshed.
+-- @param (string) message - Reason, written to the Rainmeter log
+local function halt( message )
+	fetching = 'failed'
+	print.error( '[wallhaven] ' .. message )
+end
+
+
 -- The entire URL string can be concatenated with the parameters,
 -- but I prefer to use a parser to avoid empty parameters, which can corrupt the request.
 local url = fetch.url( 'https://wallhaven.cc/api/v1/search' )
@@ -86,8 +97,8 @@ url.query.page        = dp:get( 'page'        )
 url.query.ratios      = dp:get( 'ratios'      )
 url.query.resolutions = dp:get( 'resolutions' )
 url.query.seed        = dp:get( 'seed'        )
-url.query.toprange    = dp:get( 'toprange'    )
-url.query.category    = dp:get( 'category', '111', true )
+url.query.topRange    = dp:get( 'topRange'    )
+url.query.categories  = dp:get( 'categories', '111', true )
 url.query.order       = dp:get( 'order'   , 'desc'      )
 url.query.purity      = dp:get( 'purity'  , '100', true )
 url.query.sorting     = dp:get( 'sorting' , 'random'    )
@@ -185,15 +196,58 @@ end
 
 
 
---- Crete one callback for all requests
--- @param (table) list - is a all response
+--- Crete one callback for all requests.
+-- Only the downloaded thumbnails are kept, so `thumbNN.png` always matches
+-- `thumbs[ NN ]`.
+-- @param (table) list - All responses, in the same order as `pending`
 local promise = fetch.promiseAll( function( list )
+	local downloads = {}
+
 	for index, response in ipairs( list ) do
-		local filePath = '#CURRENTPATH#/downloadfile/thumb%02d.png'
-		response:save( filePath:format( index ))
+		if response.ok and response:text() ~= '' then
+			downloads[ #downloads + 1 ] = { response = response, data = pending[ index ] }
+
+		else
+			print.warn(('[wallhaven] download failed: %s (status %d) %s'):format(
+				pending[ index ].thumbs.large, response.status, response.error
+			))
+		end
 	end
 
 
+	local saved = {}
+
+	-- A transition needs two pictures. With fewer, nothing is overwritten
+	if #downloads >= 2 then
+		local filePath = '#CURRENTPATH#/downloadfile/thumb%02d.png'
+
+		for _, item in ipairs( downloads ) do
+			local ok, message = item.response:save( filePath:format( #saved + 1 ))
+
+			if ok then
+				saved[ #saved + 1 ] = item.data
+
+			else
+				print.warn(('[wallhaven] could not save: %s %s'):format( item.data.thumbs.large, message ))
+			end
+		end
+	end
+
+
+	if #saved < 2 then
+		-- There is no previous set, or a partial save already overwrote it
+		if #thumbs == 0 or #saved > 0 then
+			return halt( 'not enough thumbnails for the slideshow' )
+		end
+
+		print.warn( '[wallhaven] keeping the previous thumbnails' )
+		fetching = 'done'
+		return
+	end
+
+
+	thumbs    = saved
+	totalPic  = #saved
 	actualPic = 1
 	nextPic   = 2
 	tik       = 0
@@ -219,25 +273,34 @@ upgrade = function()
 	-- Request sync method
 	local response = fetch( url.href )
 
+	-- `url.href` is never logged, it holds the API key
 	if not response.ok then
-		error( 'Problem performing the fetch.\nERROR: '.. response.error )
+		return halt(('search failed (status %d) %s'):format( response.status, response.error ))
 	end
 
 
-	local index = 1
-	thumbs = response:json().data
+	local result = response:json()
 
-	for name, value in pairs( thumbs ) do
+	if not result or type( result.data ) ~= 'table' or #result.data == 0 then
+		return halt( 'search returned no wallpapers' )
+	end
+
+
+	pending = {}
+
+	for index, value in ipairs( result.data ) do
+		if index > MAX_PIC then break end
+
+		pending[ index ] = value
 		promise( value.thumbs.large )
-
-		index = index + 1
-		if index > 20 then break end
 	end
 end
 
 
 
 function doubleClick()
+	if fetching == 'failed' then return end
+
 	local response = msgbox( 'Do you want to open the image link?' )
 	if response == 6 then
 		rain:bang(
@@ -290,15 +353,17 @@ end
 
 
 function openMenu()
+	if fetching == 'failed' then return end
+
 	local menuPurity = menu()
 		:add( 'SFW\t\t'     .. ( isBitOn( 'purity', 1 ) and '☑' or '☐' ), function() toggleBit( 'purity', 1 ) end )
 		:add( 'Sketchy\t\t' .. ( isBitOn( 'purity', 2 ) and '☑' or '☐' ), function() toggleBit( 'purity', 2 ) end )
 		:add( 'NSFW\t\t'    .. ( isBitOn( 'purity', 3 ) and '☑' or '☐' ), function() toggleBit( 'purity', 3 ) end )
 
 	local menuCategory = menu()
-		:add( 'General\t\t' .. ( isBitOn( 'category', 1 ) and '☑' or '☐' ), function() toggleBit( 'category', 1 ) end )
-		:add( 'Anime\t\t'   .. ( isBitOn( 'category', 2 ) and '☑' or '☐' ), function() toggleBit( 'category', 2 ) end )
-		:add( 'People\t\t'  .. ( isBitOn( 'category', 3 ) and '☑' or '☐' ), function() toggleBit( 'category', 3 ) end )
+		:add( 'General\t\t' .. ( isBitOn( 'categories', 1 ) and '☑' or '☐' ), function() toggleBit( 'categories', 1 ) end )
+		:add( 'Anime\t\t'   .. ( isBitOn( 'categories', 2 ) and '☑' or '☐' ), function() toggleBit( 'categories', 2 ) end )
+		:add( 'People\t\t'  .. ( isBitOn( 'categories', 3 ) and '☑' or '☐' ), function() toggleBit( 'categories', 3 ) end )
 
 	local menuSorting = menu()
 		:add( 'Relevance\t\t'  .. ( isSelected( 'sorting', SORTING_LIST, 1 ) and '◉' or '○' ), function() select( 'sorting', SORTING_LIST, 1 ) end )
@@ -314,13 +379,13 @@ function openMenu()
 		:add( 'Descending\t\t' .. ( isSelected( 'order', ORDER_LIST, 2 ) and '◉' or '○' ), function() select( 'order', ORDER_LIST, 2 ) end )
 
 	local menuTopRange = menu()
-		:add( '1d\t\t' .. ( isSelected( 'toprange', TOPRANGE_LIST, 1 ) and '◉' or '○' ), function() select( 'toprange', TOPRANGE_LIST, 1 ) end )
-		:add( '3d\t\t' .. ( isSelected( 'toprange', TOPRANGE_LIST, 2 ) and '◉' or '○' ), function() select( 'toprange', TOPRANGE_LIST, 2 ) end )
-		:add( '1w\t\t' .. ( isSelected( 'toprange', TOPRANGE_LIST, 3 ) and '◉' or '○' ), function() select( 'toprange', TOPRANGE_LIST, 3 ) end )
-		:add( '1M\t\t' .. ( isSelected( 'toprange', TOPRANGE_LIST, 4 ) and '◉' or '○' ), function() select( 'toprange', TOPRANGE_LIST, 4 ) end )
-		:add( '3M\t\t' .. ( isSelected( 'toprange', TOPRANGE_LIST, 5 ) and '◉' or '○' ), function() select( 'toprange', TOPRANGE_LIST, 5 ) end )
-		:add( '6M\t\t' .. ( isSelected( 'toprange', TOPRANGE_LIST, 6 ) and '◉' or '○' ), function() select( 'toprange', TOPRANGE_LIST, 6 ) end )
-		:add( '1y\t\t' .. ( isSelected( 'toprange', TOPRANGE_LIST, 7 ) and '◉' or '○' ), function() select( 'toprange', TOPRANGE_LIST, 7 ) end )
+		:add( '1d\t\t' .. ( isSelected( 'topRange', TOPRANGE_LIST, 1 ) and '◉' or '○' ), function() select( 'topRange', TOPRANGE_LIST, 1 ) end )
+		:add( '3d\t\t' .. ( isSelected( 'topRange', TOPRANGE_LIST, 2 ) and '◉' or '○' ), function() select( 'topRange', TOPRANGE_LIST, 2 ) end )
+		:add( '1w\t\t' .. ( isSelected( 'topRange', TOPRANGE_LIST, 3 ) and '◉' or '○' ), function() select( 'topRange', TOPRANGE_LIST, 3 ) end )
+		:add( '1M\t\t' .. ( isSelected( 'topRange', TOPRANGE_LIST, 4 ) and '◉' or '○' ), function() select( 'topRange', TOPRANGE_LIST, 4 ) end )
+		:add( '3M\t\t' .. ( isSelected( 'topRange', TOPRANGE_LIST, 5 ) and '◉' or '○' ), function() select( 'topRange', TOPRANGE_LIST, 5 ) end )
+		:add( '6M\t\t' .. ( isSelected( 'topRange', TOPRANGE_LIST, 6 ) and '◉' or '○' ), function() select( 'topRange', TOPRANGE_LIST, 6 ) end )
+		:add( '1y\t\t' .. ( isSelected( 'topRange', TOPRANGE_LIST, 7 ) and '◉' or '○' ), function() select( 'topRange', TOPRANGE_LIST, 7 ) end )
 
 
 	menu( rain.hwnd )

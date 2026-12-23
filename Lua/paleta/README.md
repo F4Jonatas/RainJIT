@@ -2,7 +2,13 @@
 
   # Paleta Module
 
-  ### Colors from images for Rainmeter skins
+  ### Colors from images for Rainmeter Skins
+
+  <br>
+  <br>
+
+
+  <img src="../../assets/images/paleta-logo.png" alt="LOGO" width="200" height="200">
 
 </div>
 
@@ -78,11 +84,11 @@ It offers two independent sets of colors:
 Copy the `paleta` folder to a folder that `require` searches, such as `@Resources\lua`.
 
 ```lua
-local paleta = require( 'paleta' )
+local paleta = require("paleta")
 
 function rain:init()
   -- WIC needs an absolute path.
-  local image, err = paleta.load( rain:absPath( 'cover.jpg' ))
+  local image, err = paleta.load( rain:absPath("cover.jpg"))
   if not image then return end
 
   local vibrant = image:vibrant()
@@ -91,16 +97,16 @@ function rain:init()
   paleta.close()
 
   -- Each color is { r, g, b }
-  rain:var( 'Background', table.concat( theme.Background1, ',' ))
-  rain:var( 'Text', table.concat( theme.Foreground1, ',' ))
+  rain:var("Background", table.concat( theme.Background1, ","))
+  rain:var("Text", table.concat( theme.Foreground1, ","))
 
   -- A role can be absent
   if vibrant.Vibrant then
-    rain:var( 'Accent', table.concat( vibrant.Vibrant, ',' ))
+    rain:var("Accent", table.concat( vibrant.Vibrant, ","))
   end
 
-  rain:bang( '!updateMeter', '*' )
-  rain:bang( '!redraw' )
+  rain:bang("updateMeter", "*")
+  rain:bang("redraw")
 end
 ```
 
@@ -124,10 +130,10 @@ Loads an image. The file is read once, and both `vibrant()` and `extract()` work
 -- @return (table) The image object, or nil
 -- @return (string) Error message, when the first value is nil
 
-local image = paleta.load( rain:absPath( 'photo.jpg' ))
-local small = paleta.load( rain:absPath( 'photo.jpg' ), 300 )
+local image = paleta.load( rain:absPath("photo.jpg"))
+local small = paleta.load( rain:absPath("photo.jpg"), 300)
 
-local missing, err = paleta.load( 'C:\\nothing.jpg' )  -- nil, "WIC failed to ..."
+local missing, err = paleta.load("C:\\nothing.jpg")  -- nil, "WIC failed to ..."
 ```
 
 > [!NOTE]
@@ -196,24 +202,24 @@ print( table.concat( theme.Background1, ',' ))
 print( theme.Luminance )
 ```
 
-| Name          | Description                                                              |
-| :--           | :--                                                                      |
-| `Background1` | Dominant color, favoring the borders of the image                        |
-| `Background2` | Second background, from the image or a near tone of `Background1`        |
-| `Foreground1` | Text color, contrast of at least **4.5:1** on `Background1`              |
-| `Foreground2` | Title color, contrast of at least **3:1** on `Background1`               |
-| `Light1`–`Light4` | Light tones of the most expressive color (L* 95, 87, 79, 70)         |
-| `Dark1`–`Dark4`   | Dark tones of the most expressive color (L* 10, 18, 27, 36)          |
-| `Average`     | Mean color of the image, computed in linear light                        |
-| `Luminance`   | Mean perceived lightness (L*), from 0 (black) to 1 (white)               |
-| `Gray`        | `Luminance` as a color: the gray with that lightness                     |
+| Name              | Description                                                       |
+| :--               | :--                                                               |
+| `Background1`     | Dominant color, favoring the borders of the image                 |
+| `Background2`     | Second background, from the image or a near tone of `Background1` |
+| `Foreground1`     | Text color, contrast of at least **4.5:1** on `Background1`       |
+| `Foreground2`     | Title color, contrast of at least **3:1** on `Background1`        |
+| `Light1`–`Light4` | Light tones of the most expressive color (L* 95, 87, 79, 70)      |
+| `Dark1`–`Dark4`   | Dark tones of the most expressive color (L* 10, 18, 27, 36)       |
+| `Average`         | Mean color of the image, computed in linear light                 |
+| `Luminance`       | Mean perceived lightness (L*), from 0 (black) to 1 (white)        |
+| `Gray`            | `Luminance` as a color: the gray with that lightness              |
 
 `Luminance` follows the eye: 0.5 is the middle gray, so it tells whether a dark or a light interface suits the image. It is a number, while `Gray` is `{ r, g, b }` like the other colors.
 
 ```lua
 local isDark = theme.Luminance < 0.5
 
-meter( 'Box' ):option( 'SolidColor', table.concat( theme.Gray, ',' ))
+meter("Box"):option("SolidColor", table.concat( theme.Gray, ","))
 ```
 
 The result barely depends on the size of the image, because it is computed on a thumbnail. An image without color gives gray tones, and a fully transparent one gives a neutral theme.
@@ -242,11 +248,11 @@ local second = paleta.wallpaper( 2 )  -- image of the second monitor
 
 The sources are asked from the fastest to the slowest one:
 
-| Order | Source                                     | Note                                   |
-| :--:  | :--                                        | :--                                    |
-| 1     | Path registered by Windows                 | The original image                     |
+| Order | Source                                     | Note                                    |
+| :--:  | :--                                        | :--                                     |
+| 1     | Path registered by Windows                 | The original image                      |
 | 2     | `Themes\TranscodedWallpaper`               | Copy kept by Windows, without extension |
-| 3     | `IDesktopWallpaper` interface (Windows 8+) | Knows the monitors                     |
+| 3     | `IDesktopWallpaper` interface (Windows 8+) | Knows the monitors                      |
 
 With a `monitor`, the interface is asked first, since only it knows the image of each one.
 
@@ -304,7 +310,7 @@ The palette depends on the size of the image that is read. Vibrant.js reads the 
 To compare with a web page, pass the width shown by the browser:
 
 ```lua
-local image = paleta.load( rain:absPath( '3.jpg' ), 525 )
+local image = paleta.load( rain:absPath("3.jpg"), 525 )
 local colors = image:vibrant( 64, 5 )
 ```
 
@@ -341,6 +347,11 @@ Pixels are converted to sRGB before any calculation, with no option to set:
 
 The variable `VIBRANT_WIDTH` of the skin sets the width read from the images; `0` keeps the original size.
 
+
+<div align="center">
+  <img src="../../assets/images/screenshot/paleta.png" alt="LOGO" height="700">
+</div>
+
 ---
 
 <br>
@@ -349,13 +360,13 @@ The variable `VIBRANT_WIDTH` of the skin sets the width read from the images; `0
 
 ## :warning: Limitations
 
-| Limitation       | Description                                              |
-| :--              | :--                                                      |
-| Blocking         | Images are processed on the skin thread                  |
-| First frame only | Animated images give the colors of the first frame       |
-| EXIF orientation | Not applied: `width` and `height` refer to the stored image |
-| Image formats    | The ones that WIC has a codec for on the system          |
-| LUT and CMYK     | Conversion left to WIC, not yet tested with a real image |
+| Limitation       | Description                                                       |
+| :--              | :--                                                               |
+| Blocking         | Images are processed on the skin thread                           |
+| First frame only | Animated images give the colors of the first frame                |
+| EXIF orientation | Not applied: `width` and `height` refer to the stored image       |
+| Image formats    | The ones that WIC has a codec for on the system                   |
+| LUT and CMYK     | Conversion left to WIC, not yet tested with a real image          |
 | Live wallpapers  | Programs that draw over the desktop are not seen by `wallpaper()` |
 
 > [!TIP]
@@ -369,15 +380,15 @@ The variable `VIBRANT_WIDTH` of the skin sets the width read from the images; `0
 
 ## Files
 
-| File         | Content                                    |
-| :--          | :--                                        |
-| `init.lua`   | Public interface and `vibrant()`           |
-| `theme.lua`  | Calculations of `extract()`                |
-| `swatch.lua` | The `Swatch` object                        |
-| `vbox.lua`   | Color quantizer (Modified Median Cut)      |
-| `wic.lua`    | Image loading and resizing                 |
-| `wallpaper.lua` | Finds the Windows wallpaper             |
-| `icc.lua`    | Color profile conversion                   |
+| File            | Content                               |
+| :--             | :--                                   |
+| `init.lua`      | Public interface and `vibrant()`      |
+| `theme.lua`     | Calculations of `extract()`           |
+| `swatch.lua`    | The `Swatch` object                   |
+| `vbox.lua`      | Color quantizer (Modified Median Cut) |
+| `wic.lua`       | Image loading and resizing            |
+| `wallpaper.lua` | Finds the Windows wallpaper           |
+| `icc.lua`       | Color profile conversion              |
 
 ---
 

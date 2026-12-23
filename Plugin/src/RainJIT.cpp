@@ -25,8 +25,8 @@
  * Initialization model:
  * - Lua environment is created in Initialize()
  * - Configuration is read in Reload()
- * - rain:init() is deferred via scheduleInit()
- * - Deferred execution is routed through dispatch("init")
+ * - rain:init() is deferred via scheduleInit(), driven by a main thread timer
+ * - Finalize() cancels a pending rain:init()
  *
  * This avoids:
  * - Window procedure hooks
@@ -464,6 +464,9 @@ PLUGIN_EXPORT LPCWSTR dispatch( void *data, int argc, const WCHAR *argv[] ) {
  */
 PLUGIN_EXPORT void Finalize( void *data ) {
 	auto *measure = static_cast<Measure *>( data );
+
+	// A rain:init() still waiting for the fade-in must never run from now on
+	measure->cancelInit();
 
 	// interval::Cleanup(rain);
 	// Sleep(50);

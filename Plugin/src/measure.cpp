@@ -11,11 +11,11 @@
  * - Rainmeter interaction
  */
 
+#include <algorithm>
 #include <charconv>
-#include <chrono>
 #include <string>
 #include <system_error>
-#include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include <Includes/measure.hpp>
@@ -176,6 +176,40 @@ namespace {
 		}
 	}
 
+
+
+	/** Interval between the skin visibility checks that precede the fade countdown. */
+	constexpr UINT INIT_POLL_MS = 50;
+
+	/** Maximum number of checks (5 seconds) before the countdown starts anyway. */
+	constexpr int INIT_MAX_POLLS = 100;
+
+	/** Measures waiting for rain:init(), indexed by timer id. Main thread only. */
+	std::unordered_map<UINT_PTR, Measure *> initTimers;
+
+
+
+	/**
+	 * @brief Timer procedure of the deferred initialization.
+	 *
+	 * The timer is one-shot: it is killed here and armed again when another step
+	 * is needed. An id that is no longer registered belongs to a cancelled timer.
+	 */
+	void CALLBACK initTimerProc( HWND, UINT, UINT_PTR id, DWORD ) {
+		KillTimer( nullptr, id );
+
+		auto it = initTimers.find( id );
+		if ( it == initTimers.end() )
+			return;
+
+		Measure *measure = it->second;
+		initTimers.erase( it );
+		measure->initTimer = 0;
+
+		// Last use of the pointer: rain:init() may run from here
+		measure->onInitTimer();
+	}
+
 } // namespace
 
 
@@ -202,6 +236,8 @@ Measure::Measure() :
  * Safely releases the Lua state.
  */
 Measure::~Measure() {
+	cancelInit();
+
 	if ( L ) {
 		lua_close( L );
 		L = nullptr;
@@ -421,28 +457,71 @@ void Measure::setVar( const std::wstring &name, const std::wstring &value, const
 /**
  * @brief Schedule delayed execution of rain:init().
  *
- * Uses a detached thread to wait and then dispatch
- * execution back to Rainmeter.
+ * Runs entirely on the main thread, driven by a Windows timer.
  */
 void Measure::scheduleInit() {
 	if ( initScheduled.exchange( true ) )
 		return;
 
-	std::wstring bang = L"[&" + std::wstring( RmGetMeasureName( rm ) ) + L":dispatch(init)]";
-	void *skinCopy = skin;
-	HWND hwndCopy = hwnd;
-	int fadeCopy = fadeDurationMs;
+	initPolls = 0;
+	initFading = false;
+	onInitTimer();
+}
 
-	std::thread([ skinCopy, hwndCopy, fadeCopy, bang]() {
-		// Wait until the skin window is visible before starting the fade countdown
-		for ( int i = 0; i < 100; i++ ) {
-			if ( IsWindow( hwndCopy ) && IsWindowVisible( hwndCopy ) )
-				break;
 
-			std::this_thread::sleep_for( std::chrono::milliseconds( 50 ) );
-		}
 
-			std::this_thread::sleep_for( std::chrono::milliseconds( fadeCopy ) );
-			RmExecute( skinCopy, bang.c_str() );
-	}).detach();
+
+/**
+ * @brief One step of the deferred initialization.
+ *
+ * Waits until the skin window is visible, then counts down the fade duration
+ * and runs rain:init().
+ */
+void Measure::onInitTimer() {
+	if ( initFading ) {
+		onInit();
+		return;
+	}
+
+	const bool visible = IsWindow( hwnd ) && IsWindowVisible( hwnd );
+
+	if ( !visible && initPolls < INIT_MAX_POLLS ) {
+		++initPolls;
+		armInitTimer( INIT_POLL_MS );
+		return;
+	}
+
+	initFading = true;
+	armInitTimer( static_cast<UINT>( std::max( fadeDurationMs, 0 ) ) );
+}
+
+
+
+
+/**
+ * @brief Arm the one-shot timer of the deferred initialization.
+ */
+void Measure::armInitTimer( UINT milliseconds ) {
+	initTimer = SetTimer( nullptr, 0, milliseconds, initTimerProc );
+
+	if ( initTimer )
+		initTimers[initTimer] = this;
+
+	else
+		RmLog( rm, LOG_WARNING, L"[RainJIT] Failed to create the timer of rain:init()" );
+}
+
+
+
+
+/**
+ * @brief Cancel a pending deferred initialization.
+ */
+void Measure::cancelInit() {
+	if ( !initTimer )
+		return;
+
+	KillTimer( nullptr, initTimer );
+	initTimers.erase( initTimer );
+	initTimer = 0;
 }

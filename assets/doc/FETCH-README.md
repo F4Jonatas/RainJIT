@@ -41,6 +41,7 @@
   - [`.query`](#large_orange_diamond-property-urlquery)
   - [`url.build()`](#large_orange_diamond-function-urlbuild)
   - [Helpers](#large_orange_diamond-functions-url-helpers)
+- [`fetch.cache`](#large_orange_diamond-api-fetchcache)
 - [Examples](#jigsaw-examples)
 - [Performance](#zap-performance-tips)
 - [Limitations](#warning-limitations)
@@ -78,6 +79,7 @@ Behind the scenes, two network mechanisms are available. WinHTTP is the default:
 - **Binary Support**: Perfect for images, files, and any binary data
 - **`fetch.promiseAll`**: run several requests and get **one** callback with all the responses, in order (like JavaScript's `Promise.allSettled`)
 - **`fetch.url`**: parse, edit and build URLs, with automatic encoding of query values
+- **`fetch.cache`**: download a URL only when it changed (`ETag` / `Last-Modified`)
 - **Flexible Timeouts**: Phase-specific timeouts (DNS, connect, send, receive) plus a total deadline
 - **Modern TLS**: TLS 1.0 through 1.3 negotiation flags enabled
 - **Identity Encoding by Default**: requests uncompressed responses (`Accept-Encoding: identity`) unless you set your own `Accept-Encoding` header — this avoids a known WinHTTP issue where automatic gzip/deflate decompression breaks chunked responses
@@ -576,7 +578,7 @@ When a request completes (synchronously or asynchronously), the result is a **us
 > [!NOTE]
 > The `ok` field is simply a shorthand for `status >= 200 and status < 300`.<br><br>
 > For 2xx/3xx responses, `error` will be an empty string.<br><br>
-> `ok`, `status`, and `error` are read-only fields — everything else described below (`:text()`, `:bytes()`, `:headers()`, `:cookies()`, `:xml()`, `:html()`, `:json()`, `:save()`) is a **method** and must be called with `:`, e.g. `response:text()`, not `response.text`.<br><br>
+> `ok`, `status`, `error`, and `elapsed` are read-only fields — everything else described below (`:text()`, `:bytes()`, `:headers()`, `:cookies()`, `:xml()`, `:html()`, `:json()`, `:save()`) is a **method** and must be called with `:`, e.g. `response:text()`, not `response.text`.<br><br>
 > Header and cookie names are normalized to lowercase internally. Lookups on the tables returned by `:headers()`/`:cookies()` are case-insensitive (`t["Content-Type"]` and `t["content-type"]` both work), but iterating with `pairs()` yields lowercase keys. If a header name appears more than once in the response, only the last occurrence is kept — duplicates are **not** combined into a single comma-separated value.<br><br>
 > Cookies are parsed from `Set-Cookie` headers. Only the cookie name and value are stored; attributes like `Path`, `Expires`, etc. are ignored.
 
@@ -631,6 +633,20 @@ When a request completes (synchronously or asynchronously), the result is a **us
   <tr>
     <td nowrap="nowrap">
       <b>Type:</b> <code>string</code>
+    </td>
+  </tr>
+
+  <tr>
+    <td align="center" nowrap="nowrap">
+      <h5><code>elapsed</code></h5>
+    </td>
+    <td rowspan="2">
+      <p>Total time of the request in milliseconds, including the download of the body. Failed requests are measured too.</p>
+    </td>
+  </tr>
+  <tr>
+    <td nowrap="nowrap">
+      <b>Type:</b> <code>integer</code>
     </td>
   </tr>
 
@@ -961,6 +977,51 @@ local href = fetch.url.build({
 local word = (fetch.url.encode("hello world!"))  -- hello%20world%21
 local kept = (fetch.url.encode("a+b", "+"))      -- a+b
 ```
+
+---
+
+<br>
+<br>
+
+
+## :large_orange_diamond: API `fetch.cache`
+
+Downloads a URL only when it changed on the server. It helps skins that ask for the same content again and again, such as a feed: when nothing changed there is no body to transfer, and nothing to parse or redraw.
+
+The first request stores the response with its [`ETag`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/ETag) and `Last-Modified` headers. The next ones send them back, and a server that supports them answers `304` without a body; the stored response is then delivered.
+
+> [!IMPORTANT]
+> `fetch.cache` is an optional Lua add-on, not part of the native module. Load it with `require("fetch.cache")`, or with `require("fetch.utils")` to load every add-on. Both return the `fetch` module.
+
+```lua
+-- @param (string) url
+-- @param (table|nil) options: fetch options (only GET)
+-- @param (function) callback: function(response, changed, received)
+-- @return (userdata) the request object
+
+local fetch = require("fetch.cache")
+
+fetch.cache("https://api.github.com/users/octocat", function(response, changed, received)
+  if not response.ok then
+    print("Error:", response.status, response.error)
+  elseif changed then
+    print("New content:", #response:text())
+  else
+    print("Not changed:", received.status) -- 304
+  end
+end)
+```
+
+| Callback argument | Description |
+| :-- | :-- |
+| `response` | The new response, or the stored one after a `304` |
+| `changed` | `true` only when new content was downloaded successfully |
+| `received` | What the server answered now, with its own `status` and `elapsed` |
+
+`fetch.cache.clear(url)` forgets one URL, and `fetch.cache.clear()` forgets all of them.
+
+> [!NOTE]
+> The stored responses are kept in memory: they are lost when the skin is reloaded. A server that sends neither header is downloaded every time.
 
 ---
 

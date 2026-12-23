@@ -4,6 +4,7 @@
 
 local fetch = require( 'fetch' )
 
+require( 'fetch.cache' )
 require( 'fetch.promise' )
 require( 'fetch.url' )
 

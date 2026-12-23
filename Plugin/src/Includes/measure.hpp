@@ -96,6 +96,15 @@ struct Measure {
 	/// @details Used to ensure deferred initialization is only queued once.
 	std::atomic<bool> initScheduled{ false };
 
+	/// @brief Pending timer of the deferred initialization, 0 when none.
+	UINT_PTR initTimer = 0;
+
+	/// @brief Number of skin visibility checks already made before the fade countdown.
+	int initPolls = 0;
+
+	/// @brief True once the fade countdown of the deferred initialization started.
+	bool initFading = false;
+
 	/// @brief Last high-resolution tick count.
 	/// @details Used for delta-time calculation.
 	LARGE_INTEGER lastTick{ 0 };
@@ -256,11 +265,45 @@ struct Measure {
 	/**
 	 * @brief Schedule deferred execution of rain:init().
 	 *
-	 * Defers initialization by fadeDurationMs, allowing
-	 * Rainmeter skin animations (fade-in) to complete before
-	 * Lua initialization occurs.
+	 * Waits for the skin window to become visible and then defers the
+	 * initialization by fadeDurationMs, allowing Rainmeter skin animations
+	 * (fade-in) to complete before Lua initialization occurs.
+	 *
+	 * Uses a timer of the calling (main) thread, so no other thread ever runs
+	 * plugin code and cancelInit() is enough to stop it.
 	 *
 	 * @note Scheduling is guaranteed to occur only once.
 	 */
 	void scheduleInit();
+
+
+
+	/**
+	 * @brief Advance the deferred initialization by one step.
+	 *
+	 * Called by scheduleInit() and then by its timer: checks the skin
+	 * visibility, starts the fade countdown and finally runs onInit().
+	 */
+	void onInitTimer();
+
+
+
+	/**
+	 * @brief Cancel a pending deferred initialization.
+	 *
+	 * Must be called from Finalize(), before the Measure is destroyed.
+	 *
+	 * @post The timer no longer fires.
+	 */
+	void cancelInit();
+
+
+
+private:
+	/**
+	 * @brief Arm the one-shot timer of the deferred initialization.
+	 *
+	 * @param milliseconds Delay before the next step.
+	 */
+	void armInitTimer( UINT milliseconds );
 };

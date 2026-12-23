@@ -278,8 +278,8 @@ namespace lua {
 		return 0;
 	}
 
-	// response.ok / response.status / response.error are computed on access;
-	// everything else is looked up in the shared method table (upvalue 1).
+	// response.ok / response.status / response.error / response.elapsed are computed
+	// on access; everything else is looked up in the shared method table (upvalue 1).
 	static int response_index( lua_State *L ) {
 		ResponseUD *r = CheckResponse( L, 1 );
 
@@ -298,6 +298,11 @@ namespace lua {
 
 			if ( strcmp( key, "error" ) == 0 ) {
 				lua_pushlstring( L, r->response.error.data(), r->response.error.size() );
+				return 1;
+			}
+
+			if ( strcmp( key, "elapsed" ) == 0 ) {
+				lua_pushinteger( L, r->response.elapsed );
 				return 1;
 			}
 		}
