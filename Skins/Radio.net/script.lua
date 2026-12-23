@@ -21,7 +21,7 @@ local meter  = require( 'meter' )
 local hotkey = require( 'hotkey' )
 local glass  = require( 'glass' )
 local fetch  = require( 'fetch' )
-local lfs    = require( 'lfs.utils' )
+local lfs    = require( 'lfs' )
 local luacom = import( 'luacom' )
 
 if rain.args.skin == 'waves' then

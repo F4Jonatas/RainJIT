@@ -3,11 +3,7 @@
 require( 'string.utf8' )
 
 local ffi = require( 'ffi' )
-local lfs = require( 'lfs.utils' )
 
-local shell32  = ffi.load( 'shell32' )
-local user32   = ffi.load( 'user32' )
-local gdi32    = ffi.load( 'gdi32' )
 local kernel32 = ffi.load( 'kernel32' )
 
 ffi.cdef[[
@@ -27,50 +23,6 @@ ffi.cdef[[
 	typedef unsigned short WCHAR;
 
 	typedef struct {
-		HICON hIcon;
-		int   iIcon;
-		DWORD dwAttributes;
-		char  szDisplayName[260];
-		char  szTypeName[80];
-	} SHFILEINFOA;
-
-	typedef struct {
-		DWORD biSize;
-		LONG  biWidth;
-		LONG  biHeight;
-		WORD  biPlanes;
-		WORD  biBitCount;
-		DWORD biCompression;
-		DWORD biSizeImage;
-		LONG  biXPelsPerMeter;
-		LONG  biYPelsPerMeter;
-		DWORD biClrUsed;
-		DWORD biClrImportant;
-	} BITMAPINFOHEADER;
-
-	typedef struct {
-		BITMAPINFOHEADER bmiHeader;
-		DWORD bmiColors[1];
-	} BITMAPINFO;
-
-	typedef struct {
-		WORD idReserved;
-		WORD idType;
-		WORD idCount;
-	} ICONDIR;
-
-	typedef struct {
-		BYTE  bWidth;
-		BYTE  bHeight;
-		BYTE  bColorCount;
-		BYTE  bReserved;
-		WORD  wPlanes;
-		WORD  wBitCount;
-		DWORD dwBytesInRes;
-		DWORD dwImageOffset;
-	} ICONDIRENTRY;
-
-	typedef struct {
 		DWORD dwFileAttributes;
 		DWORD ftCreationTime[2];
 		DWORD ftLastAccessTime[2];
@@ -83,18 +35,6 @@ ffi.cdef[[
 		WCHAR cAlternateFileName[14];
 	} WIN32_FIND_DATAW;
 
-	DWORD_PTR SHGetFileInfoA( LPCSTR, DWORD, SHFILEINFOA*, UINT, UINT );
-
-	BOOL      DestroyIcon(HICON);
-
-	HDC       CreateCompatibleDC(HDC);
-	BOOL      DeleteDC(HDC);
-	HANDLE    SelectObject(HDC, HANDLE);
-	BOOL      DeleteObject(HANDLE);
-	HBITMAP   CreateDIBSection( HDC, const BITMAPINFO*, UINT, void**, HANDLE, DWORD );
-	BOOL      DrawIconEx( HDC, int, int, HICON, int, int, UINT, HBRUSH, UINT );
-	HANDLE    CreateFileA( LPCSTR, DWORD, DWORD, void*, DWORD, DWORD, HANDLE );
-	BOOL      WriteFile( HANDLE, const void*, DWORD, DWORD*, void* );
 	BOOL      CloseHandle( HANDLE );
 
 	HANDLE    FindFirstFileW( const WCHAR*, WIN32_FIND_DATAW* );
@@ -113,15 +53,6 @@ ffi.cdef[[
 
 
 -- Constantes
-local SHGFI_ICON       = 0x00000100
-local SHGFI_LARGEICON  = 0x00000000
-local DI_NORMAL        = 0x0003
-local BI_RGB           = 0
-local DIB_RGB_COLORS   = 0
-
-local GENERIC_WRITE         = 0x40000000
-local CREATE_ALWAYS         = 2
-local FILE_ATTRIBUTE_NORMAL = 0x80
 local INVALID_HANDLE_VALUE  = ffi.cast( 'HANDLE', -1 )
 
 local FILE_ATTR_DIR     = 0x10
@@ -191,166 +122,6 @@ local function iterDir( dir )
 
 		return data
 	end
-end
-
-
-
--- Obtém HICON real
-local function GetAssociatedIcon( path )
-	local shfi  = ffi.new( 'SHFILEINFOA' )
-	local flags = bit.bor( SHGFI_ICON, SHGFI_LARGEICON )
-
-	if shell32.SHGetFileInfoA( path, 0, shfi, ffi.sizeof( shfi ), flags ) ~= 0 then
-		return shfi.hIcon
-	end
-
-	return nil
-end
-
-
-
--- Extrai pixels do ícone (32-bit ARGB)
-local function ExtractIconPixels( hIcon, size )
-	local hdc = gdi32.CreateCompatibleDC( nil )
-	if not hdc then return nil end
-
-	local bmi = ffi.new( 'BITMAPINFO' )
-	bmi.bmiHeader.biSize        = ffi.sizeof( 'BITMAPINFOHEADER' )
-	bmi.bmiHeader.biWidth       = size
-	bmi.bmiHeader.biHeight      = -size
-	bmi.bmiHeader.biPlanes      = 1
-	bmi.bmiHeader.biBitCount    = 32
-	bmi.bmiHeader.biCompression = BI_RGB
-
-	local ppBits  = ffi.new( 'void*[1]' )
-	local hBitmap = gdi32.CreateDIBSection( hdc, bmi, DIB_RGB_COLORS, ppBits, nil, 0 )
-	if not hBitmap then
-		gdi32.DeleteDC( hdc )
-		return nil
-	end
-
-	local oldBmp = gdi32.SelectObject( hdc, hBitmap )
-
-	-- Limpar fundo
-	ffi.fill( ppBits[0], size * size * 4, 0x00 )
-
-	-- Desenhar ícone
-	user32.DrawIconEx(
-		hdc, 0, 0, hIcon,
-		size, size, 0, nil, DI_NORMAL
-	)
-
-	local src = ffi.cast( 'uint8_t*', ppBits[0] )
-
-	-- Despremultiplicar alfa
-	for i = 0, size * size - 1 do
-		local p = src + i * 4
-		local a = p[3]
-		if a ~= 0 then
-			p[0] = math.min( 255, p[0] * 255 / a )
-			p[1] = math.min( 255, p[1] * 255 / a )
-			p[2] = math.min( 255, p[2] * 255 / a )
-		end
-	end
-
-	-- Copiar pixels
-	local imageSize = size * size * 4
-	local outPixels = ffi.new( 'uint8_t[?]', imageSize )
-	ffi.copy( outPixels, src, imageSize )
-
-	-- Limpeza GDI
-	gdi32.SelectObject( hdc, oldBmp )
-	gdi32.DeleteObject( hBitmap )
-	gdi32.DeleteDC( hdc )
-
-	return outPixels
-end
-
-
-
--- Salva ICO 32-bit válido
-local function SaveICO( filename, pixels, size )
-	local maskStride = math.ceil( size / 32 ) * 4
-	local maskSize   = maskStride * size
-	local imageSize  = size * size * 4
-
-	local hFile = kernel32.CreateFileA(
-		filename,
-		GENERIC_WRITE,
-		0,
-		nil,
-		CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL,
-		nil
-	)
-
-	if hFile == INVALID_HANDLE_VALUE then return false end
-
-	local written = ffi.new( 'DWORD[1]' )
-
-	local dir   = ffi.new( 'ICONDIR', { 0, 1, 1 } )
-	local entry = ffi.new( 'ICONDIRENTRY' )
-	entry.bWidth        = size
-	entry.bHeight       = size
-	entry.wPlanes       = 1
-	entry.wBitCount     = 32
-	entry.dwImageOffset = ffi.sizeof( 'ICONDIR' ) + ffi.sizeof( 'ICONDIRENTRY' )
-	entry.dwBytesInRes  = ffi.sizeof( 'BITMAPINFOHEADER' ) + imageSize + maskSize
-
-	local bih = ffi.new( 'BITMAPINFOHEADER' )
-	bih.biSize        = ffi.sizeof( 'BITMAPINFOHEADER' )
-	bih.biWidth       = size
-	bih.biHeight      = size * 2
-	bih.biPlanes      = 1
-	bih.biBitCount    = 32
-	bih.biCompression = BI_RGB
-
-	kernel32.WriteFile( hFile, dir,    ffi.sizeof( dir ),   written, nil )
-	kernel32.WriteFile( hFile, entry,  ffi.sizeof( entry ), written, nil )
-	kernel32.WriteFile( hFile, bih,    ffi.sizeof( bih ),   written, nil )
-	kernel32.WriteFile( hFile, pixels, imageSize,           written, nil )
-
-	local mask = ffi.new( 'uint8_t[?]', maskSize )
-	ffi.fill( mask, maskSize, 0x00 )
-	kernel32.WriteFile( hFile, mask, maskSize, written, nil )
-
-	kernel32.CloseHandle( hFile )
-	return true
-end
-
-
-
-local function create_recursive_dir( path )
-	local normalized_path = path:gsub( '\\|', '/' ):gsub( '\\([^\\]+)(%.%w+)$', '' )
-
-	if lfs.attributes( normalized_path ) then
-		return true
-	end
-
-	local success, err = lfs.rmkdir( normalized_path )
-	if success then
-		return true
-	else
-		return false
-	end
-end
-
-
-
-local function ExtractAndSaveAssociatedIcon( path, output, size )
-	size = size or 32
-
-	if not create_recursive_dir( output ) then
-		return error( string.format( 'Failed to create directory: "%s"', output ) )
-	end
-
-	local hIcon = GetAssociatedIcon( path )
-	if not hIcon then return false end
-
-	local pixels = ExtractIconPixels( hIcon, size )
-	user32.DestroyIcon( hIcon )
-
-	if not pixels then return false end
-	return SaveICO( output, pixels, size )
 end
 
 
@@ -756,9 +527,6 @@ local function listShellDirectory( dir, subfolder )
 end
 
 
-local iconPath = rain:var( '#CURRENTPATH#icons\\' )
-
-
 
 --- Lists the contents of a filesystem directory or Windows Shell namespace.
 --
@@ -818,9 +586,6 @@ local function listdir( dir, subfolder )
 
 					item.type = 'file'
 					item.ext  = ext
-					if ext and not lfs.exists( iconPath .. 'cache\\' .. ext .. '.png' ) then
-						ExtractAndSaveAssociatedIcon( filePath, iconPath .. 'cache\\' .. ext .. '.png' )
-					end
 				end
 
 				table.insert( result, item )
@@ -907,7 +672,6 @@ end
 
 
 return {
-	saveICO     = ExtractAndSaveAssociatedIcon,
 	contextMenu = require( 'menu.contextmenu' ),
 	listdir     = listdir,
 	folderInfo  = folderInfo

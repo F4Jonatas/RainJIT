@@ -22,6 +22,7 @@
 #include "modules/tooltip/tooltip.hpp"
 #include "modules/json5/json.hpp"
 #include "modules/websocket/websocket.hpp"
+#include "modules/lfs/lfs.hpp"
 // #include "modules/interval/interval.hpp"
 
 
@@ -183,6 +184,7 @@ namespace Lua {
 		tooltip::RegisterModule( measure->L, measure );
 		json::RegisterModule( measure->L, measure );
 		websocket::RegisterModule( measure->L, measure );
+		lfs::RegisterModule( measure->L, measure );
 		exposeMeasureToLua( measure->L, measure );
 	}
 

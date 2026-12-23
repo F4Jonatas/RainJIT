@@ -64,6 +64,7 @@
 #include <Includes/wrapper.hpp>
 #include <Modules/fetch/fetch.hpp>
 #include <Modules/hotkey/hotkey.hpp>
+#include <Modules/lfs/lfs.hpp>
 #include <Modules/webview/trident.hpp>
 #include <Utils/filesystem.hpp>
 
@@ -504,6 +505,7 @@ PLUGIN_EXPORT void Finalize( void *data ) {
 
 	hotkey::Cleanup( measure );
 	trident::Cleanup( measure );
+	lfs::Cleanup( measure );
 
 	if ( measure->L ) {
 		lua_close( measure->L );

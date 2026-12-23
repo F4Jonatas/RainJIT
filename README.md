@@ -74,7 +74,7 @@
 - [Lifecycle Flowchart](#cyclone-lifecycle-flowchart)
 - [License](#scroll-license)
 - [Links](#paperclip-links)
-  - [Lua Module — LuaFileSystem (lfs)](https://github.com/lunarmodules/luafilesystem)
+  - [Lua Module — LFS](./assets/doc/LFS-README.md)
   - [Lua Module — WinAPI](https://github.com/stevedonovan/winapi/blob/master/readme.md)
   - [Lua Module — LuaCOM](./assets/doc/LuaCOM-README.md)
   - [Lua Module — Hotkey](./assets/doc/HOTKEY-README.md)
@@ -89,8 +89,10 @@
   - [Class Module — Glass](./Lua/glass/README.md)
   - [Class Module — Paleta](./Lua/paleta/README.md)
   - [Class Module — Meter](./Lua/meter/METER-README.md)
-  - [Class Module — Animate](./Lua/meter/ANIMATE-README.md)
-  - [Class Module — Shape](./Lua/meter/SHAPE-README.md)
+    - [Class Module — Animate](./Lua/meter/ANIMATE-README.md)
+    - [Class Module — Shape](./Lua/meter/SHAPE-README.md)
+    - [Class Module — Chart Line](./Lua/meter/chart/LINE-README.md)
+    - [Class Module — Chart Stacked](./Lua/meter/chart/STACKED-README.md)
 - [Contributing](#handshake-contributing)
 - [Monorepo Structure](#file_folder-monorepo-structure)
 
@@ -722,7 +724,7 @@ This method loads architecture-specific native DLLs (.dll) at runtime and regist
 -- @return (any) The value returned by the module loader, or `true` if nil
 -- @raise Error if the DLL cannot be loaded or initialized
 
-local lfs = import("lfs")
+local luacom = import("luacom")
 ```
 
 ---
@@ -898,7 +900,7 @@ If you are contributing documentation or changes to the source code, please ensu
 > I decided to create these modules to reduce the amount of `Measure` required for Skins.
 
 **Lua Modules**
-- [**LuaFileSystem (lfs)**](https://github.com/lunarmodules/luafilesystem) — [**_Lunar Modules_**](https://github.com/lunarmodules)
+- [**LFS**](./assets/doc/LFS-README.md) — **_RainJIT_** — (_Compatible with_ [**LuaFileSystem**](https://github.com/lunarmodules/luafilesystem))
 - [**WinAPI**](https://github.com/stevedonovan/winapi/blob/master/readme.md) — [**_Steve J Donovan_**](https://github.com/stevedonovan/winapi)
 - [**LuaCOM**](./assets/doc/LuaCOM-README.md) — [**_OneLuaPro_**](https://github.com/OneLuaPro/luacom)
 - [**Hotkey**](./assets/doc/HOTKEY-README.md) —  **_RainJIT_** — (_Inspiration_ [**Plugin HotKey**](https://github.com/brianferguson/HotKey.dll))

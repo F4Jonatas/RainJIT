@@ -1,30 +1,38 @@
 
-local lfs    = require( 'lfs.utils' )
-local depot  = require( 'depot' )
-local meter  = require( 'meter' )
+--- Folder storage widget.
+-- Shows how much a folder takes of its disk, with a stacked bar of the file
+-- types that use the most space.
+--
+-- @author F4Jonatas
+-- @license GPL v2.0 License
+
+local lfs     = require( 'lfs' )
+local depot   = require( 'depot' )
+local meter   = require( 'meter' )
+local stacked = require( 'meter.chart.stacked' )
 -- local hotkey = require( 'hotkey' )
-local tools  = require( 'tools' )
-local dict   = require( 'dict' )
-local glass  = require( 'glass' )
+local tools   = require( 'tools' )
+local glass   = require( 'glass' )
+local fGroup  = require( 'lua.fGroup' )
+
+-- `lfs.stats` scans on another thread. Older builds of the plugin don't have it
+local scanner = lfs.stats and lfs or require( 'fallback' )
 
 
--- Forward declarations
-local redraw
+-- Colors of the largest types, then of everything else
+local COLORS = { '255,122,48', '52,130,255', '255,204,77' }
+local OTHERS = '110,110,110'
 
-local iconPath    = rain:var( '#CURRENTPATH#icons/' )
-local dp          = depot()
-local body        = meter( 'body' )
-local useGlass    = dp:get( 'glass', true )
-local skinFocused = false
+-- Group names that don't read well by only removing the underscore
+local LABELS = { three_d = '3D', gis = 'GIS', cad = 'CAD' }
 
 
--- Select a folder
-local path = dp:get( 'path' )
-if not path then
-	selectFolder()
-end
+local dp       = depot()
+local body     = meter( 'body' )
+local useGlass = dp:get( 'glass', true )
+local path     = dp:get( 'path' )
 
-
+local chart, disk, job
 
 
 if useGlass then
@@ -33,65 +41,211 @@ end
 
 
 
--- Skin meter events
-body:event( 'leftdouble', function( self, event )
-	rain:bang( path )
-end )
-
-
-
-
-local function format_size( bytes )
+--- Text of a size in bytes, such as `12.4 GB`.
+local function formatSize( bytes )
 	local units = { 'B', 'KB', 'MB', 'GB', 'TB', 'PB' }
-	if bytes <= 0 then
-		return "0 B"
+	local index = 1
+
+	while bytes >= 1024 and index < #units do
+		bytes = bytes / 1024
+		index = index + 1
 	end
 
-	-- Calculate the exponent scale using log base 1024
-	local i = math.floor( math.log( bytes ) / math.log( 1024 ))
+	local text = string.format( bytes < 100 and '%.1f' or '%.0f', bytes )
+	return ( text:gsub( '%.0$', '' )) .. ' ' .. units[ index ]
+end
 
-	-- Keep scale bounded to the size of the units table
-	i = math.min( i, #units - 1 )
 
-	-- Convert bytes into the target unit size
-	local value = bytes / ( 1024 ^ i )
 
-	-- Return formatted string with 2 decimal places (or 0 decimal places for raw bytes)
-	if i == 0 then
-		return string.format( '%d B', value)
+local function groupLabel( name )
+	local text = LABELS[ name ] or name:gsub( '_', ' ' )
+	return text:sub( 1, 1 ):upper() .. text:sub( 2 )
+end
+
+
+
+local function setText( name, text )
+	meter( name ):text( text ):update()
+end
+
+
+
+--- Largest types of the folder, followed by the rest as a single item.
+local function largest( info )
+	local list = {}
+
+	for name, group in pairs( info.groups ) do
+		if name ~= 'unknown' and group.size > 0 then
+			list[ #list + 1 ] = { label = groupLabel( name ), value = group.size }
+		end
+	end
+
+	table.sort( list, function( a, b )
+		return a.value > b.value
+	end )
+
+	local items, rest = {}, info.size
+
+	for index = 1, math.min( #COLORS, #list ) do
+		local item = list[ index ]
+		item.color = COLORS[ index ]
+		items[ index ] = item
+		rest = rest - item.value
+	end
+
+	if rest > 0 then
+		items[ #items + 1 ] = { label = 'Others', value = rest, color = OTHERS }
+	end
+
+	return items
+end
+
+
+
+local function showLegend( items )
+	local dots = meter( 'dots' )
+
+	for index = 1, #COLORS + 1 do
+		local item = items[ index ]
+		local text = meter( 'legend' .. index )
+
+		if item then
+			text:text( item.label .. ' ' .. formatSize( item.value )):show():update()
+		else
+			text:hide():update()
+		end
+
+		dots:shape( index ):fill( item and item.color or '0,0,0,0' )
+	end
+
+	dots:update()
+end
+
+
+
+--- Write the result of the scan, partial while it runs.
+local function show( info )
+	local items = largest( info )
+	local value = formatSize( info.size )
+
+	if disk then
+		value = value .. ' / ' .. formatSize( disk.total )
+	end
+
+	setText( 'value', value )
+	chart:set( items )
+	showLegend( items )
+
+	if not info.done then
+		setText( 'status', 'Scanning... ' .. info.files .. ' files' )
+
+	elseif disk and disk.total > 0 then
+		local letter = path:match( '^(%a):' )
+		local drive  = letter and letter:upper() .. ':' or 'Disk'
+		local share  = info.size / disk.total * 100
+
+		setText( 'status', string.format(
+			'%s %s used - folder is %.1f%% of the disk',
+			drive, formatSize( disk.used ), share
+		))
+
 	else
-		return string.format( '%.2f %s', value, units[ i + 1 ])
+		setText( 'status', info.files .. ' files' )
+	end
+
+	rain:bang( '!redraw' )
+end
+
+
+
+--- Scan the folder again.
+function rescan()
+	if not ( path and chart ) then
+		return
+	end
+
+	if job then
+		job:cancel()
+		job = nil
+	end
+
+	disk = scanner.space( path )
+
+	-- painted before the scan, which blocks the skin with the fallback
+	setText( 'status', 'Scanning...' )
+	rain:bang( '!redraw' )
+
+	local handle, message = scanner.stats( path, { groups = fGroup, hidden = true }, show )
+
+	if handle then
+		job = handle
+	else
+		chart:set({})
+		showLegend({})
+		setText( 'value', 'Not available' )
+		setText( 'status', message )
+		rain:bang( '!redraw' )
 	end
 end
 
 
 
-redraw = function()
-	local info = tools.folderInfo( path )
-	-- print( info.size, format_size( info.size ))
-	-- print( info.files   )
-	-- print( info.folders )
-
-	local sortDesc = dict.sortvalue( info.groups, false )
-	for index, item in ipairs( sortDesc ) do
-		print( index,item.key, item.value )
-		if index == 5 then break end
-	end
-end
-
-
-
+--- Choose the folder of the widget. Cancelling keeps the current one.
 function selectFolder()
-	path = lfs.selectFolder(
+	local folder = lfs.selectFolder(
 		'Please select a folder for the Shortcut Skin.\n\n' ..
 		'It will scan all folders and files that aren\'t protected by the system.'
 	)
 
-	if path then
+	if folder then
+		path = folder
 		dp:set( 'path', path )
-		redraw()
+		rescan()
 	end
 end
 
 
-redraw()
+
+function contextMenu()
+	if path then
+		tools.contextMenu( rain.hwnd, path )
+	end
+end
+
+
+
+-- Skin meter events
+body:event( 'leftdouble', function()
+	if path then
+		rain:bang( '["' .. path .. '"]' )
+	end
+end )
+
+
+
+-- Meters can be measured and drawn once the skin is loaded
+function rain:init()
+	local scale = tonumber( rain:var( 'SCALE' )) or 1
+
+	chart = stacked({
+		meter   = meter( 'bar' ),
+		width   = tonumber( rain:var( 'BARWIDTH' )) or 190 * scale,
+		height  = tonumber( rain:var( 'BARHEIGHT' )) or 30 * scale,
+		radius  = 8 * scale,
+		stripes = true
+	})
+
+	showLegend({})
+
+	if path then
+		rescan()
+	else
+		selectFolder()
+	end
+
+	if not path then
+		setText( 'value', 'No folder' )
+		setText( 'status', 'Right-click to select a folder' )
+		rain:bang( '!redraw' )
+	end
+end

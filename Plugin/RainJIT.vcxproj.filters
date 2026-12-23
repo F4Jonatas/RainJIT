@@ -154,6 +154,15 @@
     <ClCompile Include="src\Modules\json5\json.cpp">
       <Filter>Modules\json5</Filter>
     </ClCompile>
+    <ClCompile Include="src\Modules\lfs\lfs.cpp">
+      <Filter>Modules\lfs</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Modules\lfs\lfs_icon.cpp">
+      <Filter>Modules\lfs</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Modules\lfs\lfs_stats.cpp">
+      <Filter>Modules\lfs</Filter>
+    </ClCompile>
     <ClCompile Include="src\Modules\websocket\websocket_core.cpp">
       <Filter>Modules\websocket</Filter>
     </ClCompile>
@@ -291,6 +300,15 @@
     <ClInclude Include="src\Modules\json5\json.hpp">
       <Filter>Modules\json5</Filter>
     </ClInclude>
+    <ClInclude Include="src\Modules\lfs\lfs.hpp">
+      <Filter>Modules\lfs</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Modules\lfs\lfs_icon.hpp">
+      <Filter>Modules\lfs</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Modules\lfs\lfs_stats.hpp">
+      <Filter>Modules\lfs</Filter>
+    </ClInclude>
     <ClInclude Include="src\Modules\websocket\websocket_core.hpp">
       <Filter>Modules\websocket</Filter>
     </ClInclude>
@@ -358,6 +376,9 @@
     </Filter>
     <Filter Include="Modules\websocket">
       <UniqueIdentifier>{d21c50f0-d502-46d8-9196-608a9b61ef79}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Modules\lfs">
+      <UniqueIdentifier>{7b2a0f4e-5c31-4d8a-9e6b-1f3c2a9d8b41}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
 </Project>

@@ -100,6 +100,9 @@
     <ClCompile Include="src\Modules\html\html_nodelist.cpp" />
     <ClCompile Include="src\Modules\html\html_selector.cpp" />
     <ClCompile Include="src\Modules\json5\json.cpp" />
+    <ClCompile Include="src\Modules\lfs\lfs.cpp" />
+    <ClCompile Include="src\Modules\lfs\lfs_icon.cpp" />
+    <ClCompile Include="src\Modules\lfs\lfs_stats.cpp" />
     <ClCompile Include="src\Modules\tooltip\tooltip.cpp" />
     <ClCompile Include="src\Modules\tooltip\tooltip_core.cpp" />
     <ClCompile Include="src\Modules\tooltip\tooltip_options.cpp" />
@@ -140,6 +143,9 @@
     <ClInclude Include="src\Modules\hotkey\keyboard.hpp" />
     <ClInclude Include="src\Modules\hotkey\mouse.hpp" />
     <ClInclude Include="src\Modules\json5\json.hpp" />
+    <ClInclude Include="src\Modules\lfs\lfs.hpp" />
+    <ClInclude Include="src\Modules\lfs\lfs_icon.hpp" />
+    <ClInclude Include="src\Modules\lfs\lfs_stats.hpp" />
     <ClInclude Include="src\Modules\tooltip\tooltip.hpp" />
     <ClInclude Include="src\Modules\tooltip\tooltip_gdiplus.hpp" />
     <ClInclude Include="src\Modules\tooltip\tooltip_options.hpp" />
