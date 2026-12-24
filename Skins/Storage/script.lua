@@ -26,7 +26,7 @@ local LABELS = { three_d = '3D', gis = 'GIS', cad = 'CAD' }
 local dp       = depot()
 local body     = meter( 'body' )
 local useGlass = dp:get( 'glass', true )
-local path     = dp:get( 'path' )
+local path     = dp:get( 'path', rain:var( 'SKINSPATH' ))
 
 local chart, disk, job
 

@@ -14,7 +14,7 @@ local current = rain:var( '#CURRENTPATH#' )
 -- `tools`, `icons` and `stylemenu` live in the folder of the tile
 package.path = current .. '..\\?.lua;' .. package.path
 
-local lfs      = require( 'lfs' )
+local lfs       = require( 'lfs' )
 local depot     = require( 'depot' )
 local meter     = require( 'meter' )
 local animate   = require( 'meter.animate' )
@@ -22,7 +22,7 @@ local popupmenu = require( 'menu.popupmenu' )
 local hotkey    = require( 'hotkey' )
 local tooltip   = require( 'tooltip' )
 local monitor   = require( 'winapi.monitor' )
-local tools    = require( 'tools' )
+local tools     = require( 'tools' )
 local icons     = require( 'icons' )
 local stylemenu = require( 'stylemenu' )
 
@@ -50,7 +50,7 @@ local parent   = rain:var( 'CURRENTCONFIG' ):match( '^(.*)\\[^\\]+$' )
 local tileFile = rain:var( '#@#' ) .. 'depot\\' .. parent .. '\\main.depot'
 local request  = depot( 'request', tileFile )
 local dp       = depot( 'stack', tileFile )
-local path     = dp:get( 'path', nil, true )
+local path     = dp:get( 'path', rain:var( 'SKINSPATH' ))
 local style    = stylemenu.value( dp:get( 'view' ))
 
 

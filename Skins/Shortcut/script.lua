@@ -20,7 +20,7 @@ local dp          = depot()
 local body        = meter( 'body' )
 local useGlass    = dp:get( 'glass', true )
 local skinFocused = false
-local path = dp:get( 'path' )
+local path        = dp:get( 'path', rain:var( 'SKINSPATH' ))
 
 
 

@@ -22,7 +22,7 @@ local dp       = depot( 'stack' )
 local request  = depot( 'request' )
 local body     = meter( 'body' )
 local useGlass = settings:get( 'glass', true )
-local path     = dp:get( 'path' )
+local path     = dp:get( 'path', rain:var( 'SKINSPATH' ))
 local stack    = rain:var( 'CURRENTCONFIG' ) .. '\\Stack'
 
 -- Whether the stack was open when the button went down
