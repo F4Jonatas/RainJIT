@@ -919,6 +919,8 @@ If you are contributing documentation or changes to the source code, please ensu
 - [**Meter**](./Lua/meter/METER-README.md) — [**_F4Jonatas_**](https://github.com/F4Jonatas)
   - [**Animate**](./Lua/meter/ANIMATE-README.md) — [**_F4Jonatas_**](https://github.com/F4Jonatas)
   - [**Shape**](./Lua/meter/SHAPE-README.md) — [**_F4Jonatas_**](https://github.com/F4Jonatas)
+  - [**Chart Line**](./Lua/meter/chart/LINE-README.md) — [**_F4Jonatas_**](https://github.com/F4Jonatas)
+  - [**Chart Stacked**](./Lua/meter/chart/STACKED-README.md) — [**_F4Jonatas_**](https://github.com/F4Jonatas)
 
 <br>
 

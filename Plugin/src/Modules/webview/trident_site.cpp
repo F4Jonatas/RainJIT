@@ -29,11 +29,6 @@
 
 namespace trident {
 
-	// -------------------------------------------------------------------------
-	// WebBrowserSite - IOleClientSite + IDocHostUIHandler
-	// FIX #1: added m_ctx member and updated constructor signature
-	// -------------------------------------------------------------------------
-
 	/**
 	 * @brief DOCHOSTUIFLAG_* the control reports to MSHTML.
 	 *

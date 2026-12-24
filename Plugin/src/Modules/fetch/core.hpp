@@ -317,10 +317,6 @@ namespace core {
 
 
 
-	// ------------------------------------------------------------------
-	// Shared helpers used by both drivers
-	// ------------------------------------------------------------------
-
 	/**
 	 * @brief Case-insensitive header lookup in a request header map.
 	 * @return Iterator to the header, or headers.end() when it is not present.

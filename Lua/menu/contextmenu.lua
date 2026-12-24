@@ -32,6 +32,8 @@ ffi.cdef[[
 	typedef void* PCIDLIST_ABSOLUTE;
 	typedef void* PCUITEMID_CHILD;
 	typedef unsigned long DWORD;
+	typedef unsigned int UINT;
+	typedef int BOOL;
 	typedef void* PIDLIST_ABSOLUTE;
 
 	typedef struct {

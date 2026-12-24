@@ -1,0 +1,39 @@
+name: Build Project (MSVC)
+
+on:
+  push:
+    paths:
+      - 'Plugin/**'
+      - '.github/workflows/build.yml'
+
+  pull_request:
+    paths:
+      - 'Plugin/**'
+      - '.github/workflows/build.yml'
+
+jobs:
+  build:
+    # windows-latest ships Visual Studio 2026, which has no ATL for the v143 toolset.
+    runs-on: windows-2022
+
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [x64, x86]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Configure MSBuild
+        uses: microsoft/setup-msbuild@v3
+
+      - name: Build (Release)
+        run: msbuild Plugin/RainJIT.sln /m /p:Configuration=Release /p:Platform=${{ matrix.platform }}
+
+      - name: Upload DLL
+        uses: actions/upload-artifact@v7
+        with:
+          name: RainJIT-${{ matrix.platform }}
+          path: Plugin/build/${{ matrix.platform }}/Release/RainJIT.dll
+          if-no-files-found: error

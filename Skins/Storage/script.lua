@@ -6,17 +6,13 @@
 -- @author F4Jonatas
 -- @license GPL v2.0 License
 
-local lfs     = require( 'lfs' )
-local depot   = require( 'depot' )
-local meter   = require( 'meter' )
-local stacked = require( 'meter.chart.stacked' )
--- local hotkey = require( 'hotkey' )
-local tools   = require( 'tools' )
-local glass   = require( 'glass' )
-local fGroup  = require( 'lua.fGroup' )
-
--- `lfs.stats` scans on another thread. Older builds of the plugin don't have it
-local scanner = lfs.stats and lfs or require( 'fallback' )
+local lfs         = require( 'lfs' )
+local depot       = require( 'depot' )
+local meter       = require( 'meter' )
+local stacked     = require( 'meter.chart.stacked' )
+local contextmenu = require( 'menu.contextmenu' )
+local glass       = require( 'glass' )
+local fGroup      = require( 'fGroup' )
 
 
 -- Colors of the largest types, then of everything else
@@ -169,13 +165,12 @@ function rescan()
 		job = nil
 	end
 
-	disk = scanner.space( path )
+	disk = lfs.space( path )
 
-	-- painted before the scan, which blocks the skin with the fallback
 	setText( 'status', 'Scanning...' )
 	rain:bang( '!redraw' )
 
-	local handle, message = scanner.stats( path, { groups = fGroup, hidden = true }, show )
+	local handle, message = lfs.stats( path, { groups = fGroup, hidden = true }, show )
 
 	if handle then
 		job = handle
@@ -193,7 +188,7 @@ end
 --- Choose the folder of the widget. Cancelling keeps the current one.
 function selectFolder()
 	local folder = lfs.selectFolder(
-		'Please select a folder for the Shortcut Skin.\n\n' ..
+		'Please select a folder for the Storage Skin.\n\n' ..
 		'It will scan all folders and files that aren\'t protected by the system.'
 	)
 
@@ -208,7 +203,7 @@ end
 
 function contextMenu()
 	if path then
-		tools.contextMenu( rain.hwnd, path )
+		contextmenu( rain.hwnd, path )
 	end
 end
 

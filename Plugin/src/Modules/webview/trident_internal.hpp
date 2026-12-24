@@ -97,10 +97,6 @@
 namespace trident {
 
 
-	// -------------------------------------------------------------------------
-	// window.external trust (fix #8) and event queue limits
-	// -------------------------------------------------------------------------
-
 	// Item 9: hard limits on everything a page can make us allocate. The old limits
 	// (2048 events x 64 KB) allowed 128 MB of queued strings, and status/progress/navigate-error
 	// events were not limited at all.
@@ -115,10 +111,6 @@ namespace trident {
 	/// An event produced by our own document.open/write/close must not reach Lua (item 19: write() inside a
 	/// documentcomplete callback would loop forever). The flag is only honoured briefly and is cleared by real navigations.
 	static const ULONGLONG kWriteEventWindowMs = 2000;
-
-	// -------------------------------------------------------------------------
-	// Types shared between modules
-	// -------------------------------------------------------------------------
 
 	/// Subclass data of the skin window (ParentSubclassProc).
 	struct ParentSubclassData {
@@ -169,9 +161,7 @@ namespace trident {
 		Control *ctrl; ///< Non-null while the control is alive; nullptr after DoQuit.
 	};
 
-	// -------------------------------------------------------------------------
-	// Process-wide state (defined in trident_util.cpp)
-	// -------------------------------------------------------------------------
+	// Process-wide state, defined in trident_util.cpp
 
 	/// Live contexts, one per Measure instance (guarded by g_contextsMutex).
 	extern std::unordered_map<Measure *, std::shared_ptr<Context>> g_contexts;
@@ -188,9 +178,7 @@ namespace trident {
 	/// Depth of frames that run inside a COM event of the browser (see ComEventGuard).
 	extern int g_comEvent;
 
-	// -------------------------------------------------------------------------
-	// Shared helpers (trident_util.cpp)
-	// -------------------------------------------------------------------------
+	// Defined in trident_util.cpp
 
 	/// Registered window message used to raise the skin when the browser is clicked.
 	UINT FocusMessage();
@@ -210,16 +198,12 @@ namespace trident {
 	/// COLORREF to a CSS "#rrggbb" string.
 	std::wstring ColorRefToCss( COLORREF c );
 
-	// -------------------------------------------------------------------------
-	// Location resolution (trident_url.cpp)
-	// -------------------------------------------------------------------------
+	// Defined in trident_url.cpp
 
 	/// Resolves a URL, host:port or path into a Navigate2 URL.
 	std::wstring ResolveUrl( Measure *measure, const std::string &url, bool &isLocal );
 
-	// -------------------------------------------------------------------------
-	// skin:// protocol (trident_protocol.cpp)
-	// -------------------------------------------------------------------------
+	// Defined in trident_protocol.cpp
 
 	/// A parsed `skin://` URL.
 	struct SkinUrlParts {
@@ -240,9 +224,7 @@ namespace trident {
 	/// Unregisters the `skin` protocol (same thread, before OleUninitialize).
 	void UnregisterSkinProtocol();
 
-	// -------------------------------------------------------------------------
-	// URL / origin policy (trident_policy.cpp)
-	// -------------------------------------------------------------------------
+	// Defined in trident_policy.cpp
 
 	/// Case-folds a path and normalizes separators for comparisons.
 	std::wstring FoldPath( std::wstring s );
@@ -268,9 +250,7 @@ namespace trident {
 	/// Unconditional navigation guard (schemes, VBScript, local files).
 	bool IsNavigationAllowed( const Control &ctrl, const std::wstring &wurl );
 
-	// -------------------------------------------------------------------------
-	// Process hardening and security objects (trident_security.cpp)
-	// -------------------------------------------------------------------------
+	// Process hardening and security objects, defined in trident_security.cpp
 
 	/// Registers refusing class objects for the VBScript engines (idempotent, STA thread).
 	void BlockVbScriptEngine();
@@ -281,9 +261,7 @@ namespace trident {
 	/// Process-wide Internet Feature Controls that harden the embedded engine (idempotent).
 	void ApplyProcessHardening();
 
-	// -------------------------------------------------------------------------
-	// WebBrowser site (trident_site.cpp)
-	// -------------------------------------------------------------------------
+	// Defined in trident_site.cpp
 
 	/// Pushes the host UI flags and ambient properties to the ATL host of a control.
 	void ApplyAmbientHostUi( const Control &ctrl );
@@ -291,9 +269,7 @@ namespace trident {
 	/// Installs the WebBrowserSite as UI handler of a freshly loaded document.
 	void InstallUiHandler( IDispatch *docDisp, int configId, const std::shared_ptr<Context> &ctx );
 
-	// -------------------------------------------------------------------------
-	// Events (trident_events.cpp)
-	// -------------------------------------------------------------------------
+	// Defined in trident_events.cpp
 
 	/// Queues an event for the Lua callback (bounded; drops when full).
 	bool EnqueueEvent( Context &ctx, MshtmlEvent ev );
@@ -313,16 +289,12 @@ namespace trident {
 	/// Disconnects and releases the event sink of the control.
 	void DisconnectEventSink( Control &ctrl );
 
-	// -------------------------------------------------------------------------
-	// Window and control creation (trident_window.cpp)
-	// -------------------------------------------------------------------------
+	// Defined in trident_window.cpp
 
 	/// Moves/resizes the popup to follow the skin.
 	void UpdateControlPosition( Control *ctrl );
 
-	// -------------------------------------------------------------------------
-	// Theme and data-* attributes (trident_theme.cpp)
-	// -------------------------------------------------------------------------
+	// Theme and data-* attributes, defined in trident_theme.cpp
 
 	/// "dark" or "light": the Windows app theme.
 	std::string WindowsTheme();
@@ -372,9 +344,7 @@ namespace trident {
 	/// Creates the popup window and the hosted WebBrowser control.
 	bool CreateWebBrowserControl( Control &ctrl, Measure *measure, std::string &outError );
 
-	// -------------------------------------------------------------------------
-	// Document operations (trident_document.cpp)
-	// -------------------------------------------------------------------------
+	// Defined in trident_document.cpp
 
 	/// True if the control currently shows about:blank (or nothing).
 	bool IsBlankLocation( Control &ctrl );
@@ -388,9 +358,7 @@ namespace trident {
 	/// Runs a function body in the page and returns its typed result.
 	bool EvalInWindow( IHTMLWindow2 *window, const std::wstring &body, VARIANT *out, std::wstring &error );
 
-	// -------------------------------------------------------------------------
-	// Lua methods (trident_methods.cpp)
-	// -------------------------------------------------------------------------
+	// Lua methods, defined in trident_methods.cpp
 
 	/// Resolves the ControlHandle of the running Lua closure.
 	ControlHandle *HandleFromUpvalue( lua_State *L );
@@ -441,9 +409,7 @@ namespace trident {
 	/// __gc of the handle box
 	int l_gc( lua_State *L );
 
-	// -------------------------------------------------------------------------
-	// trident.create() options (trident_options.cpp)
-	// -------------------------------------------------------------------------
+	// Defined in trident_options.cpp
 
 	/// Reads the trident.create() options table into a Control (defaults included).
 	void ParseCreateOptions( lua_State *L, Measure *measure, Control &ctrl );
@@ -451,23 +417,17 @@ namespace trident {
 	/// Resolves and validates the url option of trident.create().
 	std::wstring ResolveInitialUrl( lua_State *L, Measure *measure, const Control &ctrl );
 
-	// -------------------------------------------------------------------------
-	// Lua browser object (trident_object.cpp)
-	// -------------------------------------------------------------------------
+	// Defined in trident_object.cpp
 
 	/// Builds the Lua browser object (handle box, methods, bind, document/window).
 	int PushBrowserObject( lua_State *L, Measure *measure, Control *storedCtrl, ControlHandle *handle );
 
-	// -------------------------------------------------------------------------
-	// trident.create() (trident_create.cpp)
-	// -------------------------------------------------------------------------
+	// Defined in trident_create.cpp
 
 	/// trident.create( options )
 	int l_create( lua_State *L );
 
-	// -------------------------------------------------------------------------
-	// Control lifetime (trident_lifetime.cpp)
-	// -------------------------------------------------------------------------
+	// Control lifetime, defined in trident_lifetime.cpp
 
 	/**
 	 * @brief Marks a frame that can re-enter Lua or COM (event handlers, Lua callbacks, nested message loops).
@@ -536,9 +496,7 @@ namespace trident {
 	/// Forgets the queued work of a context that is being cleaned up.
 	void DiscardDeferred( Context &ctx );
 
-	// -------------------------------------------------------------------------
-	// window.external (trident_external.cpp) - ExternalDispatch stays private to that file
-	// -------------------------------------------------------------------------
+	// Defined in trident_external.cpp; ExternalDispatch stays private to that file
 
 	/// Creates the window.external object of a control (reference count 1, owned by Control::externalDispatch).
 	void *ExternalCreate( std::shared_ptr<Context> ctx, int configId );
@@ -549,9 +507,7 @@ namespace trident {
 	/// Releases every bound Lua function and drops the owner reference.
 	void ExternalShutdown( void *ext );
 
-	// -------------------------------------------------------------------------
-	// Security objects (trident_security.cpp) - the classes stay private to that file
-	// -------------------------------------------------------------------------
+	// Defined in trident_security.cpp; the classes stay private to that file
 
 	/// Creates the IInternetSecurityManager handed to MSHTML (reference count as returned by `new`).
 	IInternetSecurityManager *CreateSkinSecurityManager( const std::wstring &skinPath, bool allowSkin, bool allowActiveX, bool allowCredentials, bool allowCookies );

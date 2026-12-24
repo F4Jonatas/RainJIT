@@ -17,10 +17,7 @@
 
 namespace html {
 
-	/* ============================================================
-		Internal logging helper
-	============================================================ */
-
+	/** @brief Internal logging helper. */
 	static void HtmlLog( lua_State *L, int level, const char *msg ) {
 #ifdef __RAINMETERAPI_H__
 		lua_getfield( L, LUA_REGISTRYINDEX, "__html_measure" );
@@ -36,10 +33,6 @@ namespace html {
 	}
 
 
-
-	/* ============================================================
-		TEXT EXTRACTION  (shared - used by html_nodelist.cpp too)
-	============================================================ */
 
 	void ExtractText( GumboNode *node, std::string &out ) {
 
@@ -58,10 +51,6 @@ namespace html {
 	}
 
 
-
-	/* ============================================================
-		USERDATA CORE
-	============================================================ */
 
 	void PushNode( lua_State *L, HtmlDocument *doc, GumboNode *node, int docRef ) {
 
@@ -83,10 +72,6 @@ namespace html {
 
 
 
-	/* ============================================================
-		__gc  (Bug 7 - was missing; Bug 2 - releases docRef)
-	============================================================ */
-
 	int node_gc( lua_State *L ) {
 
 		HtmlNode *wrapper = static_cast<HtmlNode *>( lua_touserdata( L, 1 ) );
@@ -100,10 +85,6 @@ namespace html {
 	}
 
 
-
-	/* ============================================================
-		__tostring  (Bug 9)
-	============================================================ */
 
 	static int node_tostring( lua_State *L ) {
 
@@ -128,10 +109,6 @@ namespace html {
 
 
 
-	/* ============================================================
-		node:name()
-	============================================================ */
-
 	int node_name( lua_State *L ) {
 
 		HtmlNode *wrapper = CheckNode( L, 1 );
@@ -149,10 +126,6 @@ namespace html {
 
 
 
-	/* ============================================================
-		node:text()
-	============================================================ */
-
 	int node_text( lua_State *L ) {
 
 		HtmlNode *wrapper = CheckNode( L, 1 );
@@ -165,10 +138,6 @@ namespace html {
 	}
 
 
-
-	/* ============================================================
-		node:children()
-	============================================================ */
 
 	int node_children( lua_State *L ) {
 
@@ -199,10 +168,6 @@ namespace html {
 
 
 
-	/* ============================================================
-		node:parent()
-	============================================================ */
-
 	int node_parent( lua_State *L ) {
 
 		HtmlNode *wrapper = CheckNode( L, 1 );
@@ -222,10 +187,6 @@ namespace html {
 	}
 
 
-
-	/* ============================================================
-		node:attr(name)
-	============================================================ */
 
 	int node_attr( lua_State *L ) {
 
@@ -250,10 +211,6 @@ namespace html {
 	}
 
 
-
-	/* ============================================================
-		node:find(selector)
-	============================================================ */
 
 	int node_find( lua_State *L ) {
 
@@ -281,10 +238,6 @@ namespace html {
 	}
 
 
-
-	/* ============================================================
-		METATABLE
-	============================================================ */
 
 	void CreateNodeMeta( lua_State *L ) {
 

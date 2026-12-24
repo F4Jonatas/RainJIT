@@ -29,7 +29,6 @@
 
 namespace trident {
 
-	// -------------------------------------------------------------------------
 	// VBScript: engine-level block (unconditional)
 	//
 	// The sanitizer, the URL validator, the file scan and the DOM tripwire cover everything
@@ -41,7 +40,6 @@ namespace trident {
 	// with CoRegisterClassObject before the registry, so MSHTML cannot instantiate the engine and
 	// any VBScript block fails to run. (verificar: test with sanitize = false and
 	// <script language="vbscript">MsgBox "x"</script>; no message box must appear.)
-	// -------------------------------------------------------------------------
 	namespace {
 	struct DeniedClassFactory : IClassFactory {
 		STDMETHODIMP QueryInterface( REFIID riid, void **ppv ) override {
@@ -126,7 +124,6 @@ namespace trident {
 			CoInternetSetFeatureEnabled( f, SET_FEATURE_ON_PROCESS, TRUE );
 	}
 
-	// -------------------------------------------------------------------------
 	// SkinSecurityManager - IInternetSecurityManager
 	//
 	// Lets MSHTML load local resources referenced with relative paths from
@@ -142,7 +139,6 @@ namespace trident {
 	//     unless create{ allowActiveX = true };
 	//   - only a small allowlist of benign actions is granted for skin URLs;
 	//   - everything else falls back to the default behavior (INET_E_DEFAULT_ACTION).
-	// -------------------------------------------------------------------------
 	struct SkinSecurityManager : IInternetSecurityManager {
 		LONG m_refCount;
 		std::wstring m_skinPath; ///< Folded skin folder (FoldPath), '/' separators and a trailing slash. Empty = no URL belongs to the skin.
@@ -311,7 +307,6 @@ namespace trident {
 		}
 	};
 
-	// -------------------------------------------------------------------------
 	// FilteringDropTarget (item 7)
 	//
 	// GetDropTarget used to return E_NOTIMPL, so MSHTML used its default drop target:
@@ -319,7 +314,6 @@ namespace trident {
 	// .html with scripts). This wrapper forwards everything that is safe (e.g. text
 	// dragged into an <input>) to MSHTML's default drop target, but refuses data that
 	// carries files (CF_HDROP, FileGroupDescriptor) or URLs.
-	// -------------------------------------------------------------------------
 	struct FilteringDropTarget : IDropTarget {
 		LONG m_refCount;
 		IDropTarget *m_inner; ///< MSHTML's default drop target (AddRef'd), may be nullptr.
@@ -415,9 +409,7 @@ namespace trident {
 		}
 	};
 
-	// -------------------------------------------------------------------------
-	// Factories used by the other modules (the classes stay private to this file)
-	// -------------------------------------------------------------------------
+	// Factories used by the other modules; the classes stay private to this file
 
 	IInternetSecurityManager *CreateSkinSecurityManager( const std::wstring &skinPath, bool allowSkin, bool allowActiveX, bool allowCredentials, bool allowCookies ) {
 		return new SkinSecurityManager( skinPath, allowSkin, allowActiveX, allowCredentials, allowCookies );

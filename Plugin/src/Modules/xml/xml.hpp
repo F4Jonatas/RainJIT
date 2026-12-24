@@ -89,17 +89,9 @@ struct Measure;
 
 namespace xml {
 
-	// ---------------------------------------------------------------------------
-	// Forward declarations
-	// ---------------------------------------------------------------------------
-
 	struct Document;
 	struct Node;
 	struct NodeSet;
-
-	// ---------------------------------------------------------------------------
-	// ParseOptions
-	// ---------------------------------------------------------------------------
 
 	/**
 	 * @brief Options controlling how a document is parsed.
@@ -140,10 +132,6 @@ namespace xml {
 		bool parse_full = false;
 	};
 
-	// ---------------------------------------------------------------------------
-	// Document
-	// ---------------------------------------------------------------------------
-
 	/**
 	 * @brief Owns and manages a parsed DOM tree.
 	 *
@@ -178,10 +166,6 @@ namespace xml {
 
 		Document( Document &&other ) noexcept;
 		Document &operator=( Document &&other ) noexcept;
-
-		// -------------------------------------------------------------------------
-		// Methods exposed to Lua
-		// -------------------------------------------------------------------------
 
 		/**
 		 * @brief Return the root element of the document.
@@ -247,10 +231,6 @@ namespace xml {
 			return cache_enabled;
 		}
 	};
-
-	// ---------------------------------------------------------------------------
-	// Node
-	// ---------------------------------------------------------------------------
 
 	/**
 	 * @brief Lightweight, lifetime-safe reference to a single DOM node.
@@ -323,10 +303,6 @@ namespace xml {
 			return valid();
 		}
 
-		// -------------------------------------------------------------------------
-		// Identity
-		// -------------------------------------------------------------------------
-
 		/**
 		 * @brief Return the node type as a human-readable string.
 		 *
@@ -398,10 +374,6 @@ namespace xml {
 		 */
 		std::string text() const;
 
-		// -------------------------------------------------------------------------
-		// Attributes
-		// -------------------------------------------------------------------------
-
 		/**
 		 * @brief Return the value of a named attribute.
 		 *
@@ -440,10 +412,6 @@ namespace xml {
 		 *       for dynamically iterating attribute sets of unknown structure.
 		 */
 		std::vector<std::pair<std::string, std::string>> attributes() const;
-
-		// -------------------------------------------------------------------------
-		// Navigation
-		// -------------------------------------------------------------------------
 
 		/**
 		 * @brief Return the first direct child element with the given tag name.
@@ -524,10 +492,6 @@ namespace xml {
 		 */
 		Node select_single( const std::string &xpath ) const;
 
-		// -------------------------------------------------------------------------
-		// Serialisation
-		// -------------------------------------------------------------------------
-
 		/**
 		 * @brief Serialise the children of this node as a raw XML string.
 		 *
@@ -561,10 +525,6 @@ namespace xml {
 		 */
 		std::string outer_xml() const;
 	};
-
-	// ---------------------------------------------------------------------------
-	// NodeSet
-	// ---------------------------------------------------------------------------
 
 	/**
 	 * @brief An ordered collection of nodes produced by an XPath query.
@@ -628,10 +588,6 @@ namespace xml {
 		}
 	};
 
-	// ---------------------------------------------------------------------------
-	// C++ parse entry point
-	// ---------------------------------------------------------------------------
-
 	/**
 	 * @brief Parses XML text and pushes the resulting `xml.document` onto the Lua stack.
 	 *
@@ -647,10 +603,6 @@ namespace xml {
 	 *         (stack unchanged, @p err filled).
 	 */
 	bool Parse( lua_State *L, std::string_view text, const ParseOptions &opts, std::string &err );
-
-	// ---------------------------------------------------------------------------
-	// Module registration
-	// ---------------------------------------------------------------------------
 
 	/**
 	 * @brief Register the `xml` module into `package.preload`.

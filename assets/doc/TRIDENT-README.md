@@ -31,6 +31,7 @@
 - [JavaScript Bridge](#javascript-bridge)
 - [Link Navigation](#link-navigation)
 - [Layout & Padding](#layout--padding)
+- [Following the Skin Zoom](#following-the-skin-zoom)
 - [Sanitization](#sanitization)
 - [Security](#security)
 - [Limitations](#limitations)
@@ -702,6 +703,102 @@ finalH = ctrl.height - padHeight
 If `insideSkin` is `true`, the rectangle is first clipped to the parent window bounds before padding is applied. The popup then tracks the parent via a `SetWindowSubclass` hook on `WM_WINDOWPOSCHANGED`, `WM_MOVE` and `WM_SIZE`, and stays directly above it in the z-order (see [**Window Lifecycle**](#window-lifecycle)).
 
 Rounded corners are applied via `SetWindowRgn` with a rounded rectangle region on every reposition.
+
+---
+
+<br>
+<br>
+
+
+## Following the Skin Zoom
+
+`left`, `top`, `width`, `height` and `cornerRadius` are **screen pixels** set by `create()`: they do not follow the skin zoom or the Windows DPI on their own, and there is no method to resize a control. A skin that should follow them needs three things:
+
+1. **Create the control scaled**, multiplying every value by `rain:scale()`.
+2. **Zoom the page** once it has loaded, with a single `zoom` on `<body>`.
+3. **Recreate the control** when `rain:scale()` changes. Nothing notifies the script, so compare it in `rain:update()`.
+
+The delay after a zoom change is one update plus the page load. Set a short interval in the skin so it looks immediate:
+
+```ini
+[Rainmeter]
+; The script checks for zoom changes on each update.
+Update=100
+```
+
+```lua
+local trident = require( 'webview.trident' )
+
+-- Size and position in skin units, as at 100% zoom.
+local VIEW = { left = 0, top = 0, width = 300, height = 200, radius = 8 }
+
+-- Zooms the whole page once. `%d` receives the width at 100%.
+-- The body keeps the 100% size and is enlarged to fill the window. It is
+-- positioned so that absolutely positioned elements are zoomed with it.
+local PAGE_ZOOM = [[
+  (function() {
+    var page = document.documentElement, body = document.body;
+    if ( window.pageZoomed || !page.clientWidth ) return;
+    window.pageZoomed = true;
+
+    var zoom = page.clientWidth / %d;
+    body.style.position = 'relative';
+    body.style.overflow = 'hidden';
+    body.style.width    = Math.round( page.clientWidth / zoom ) + 'px';
+    body.style.height   = Math.round( page.clientHeight / zoom ) + 'px';
+    body.style.zoom     = zoom;
+  })();
+]]
+
+local browser     -- current control
+local viewScale   -- scale used to create it
+
+
+-- Skin units to screen pixels.
+local function px( value )
+  return math.floor( value * viewScale + 0.5 )
+end
+
+
+local function createBrowser()
+  viewScale = rain:scale() or 1
+
+  browser = trident.create({
+    url          = './index.html',
+    sanitize     = false, -- your own local page; the default refuses it
+    left         = px( VIEW.left ),
+    top          = px( VIEW.top ),
+    width        = px( VIEW.width ),
+    height       = px( VIEW.height ),
+    cornerRadius = px( VIEW.radius ),
+
+    callback = function( self, event )
+      if event.type == 'documentcomplete' then
+        self:execScript( PAGE_ZOOM:format( VIEW.width ))
+        -- Fill the page here. Keep the data in Lua: this runs again after
+        -- every zoom change, so there is no need to download it twice.
+      end
+    end
+  })
+end
+
+createBrowser()
+
+
+function rain:update()
+  if ( rain:scale() or 1 ) ~= viewScale then
+    browser:quit()
+    createBrowser()
+  end
+end
+```
+
+Notes:
+
+- The `viewport` `<meta>` and `zoom` on `<html>` have no effect in the desktop WebBrowser control. `zoom` on a child block clips its right side.
+- `overflow: hidden` on `<body>` stops the native page scrolling. Scroll inside a container of the page instead.
+- The scroll position and any other page state are lost when the control is recreated.
+- Complete skins: `Skins/Rainmeter-Forum` and `Skins/Feedi`.
 
 ---
 

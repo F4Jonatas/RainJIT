@@ -12,10 +12,6 @@
 
 namespace html {
 
-	/* ============================================================
-		ENUMS
-	============================================================ */
-
 	typedef enum AttrOperator {
 
 		ATTR_EXISTS,
@@ -41,10 +37,6 @@ namespace html {
 	} HtmlPseudoType;
 
 
-
-	/* ============================================================
-		STRUCTS
-	============================================================ */
 
 	typedef struct HtmlAttributeSelector {
 
@@ -104,10 +96,6 @@ namespace html {
 
 
 
-	/* ============================================================
-		PARSER
-	============================================================ */
-
 	bool ParseSimpleSelector( const char *selector, HtmlSelector &out );
 
 
@@ -117,10 +105,6 @@ namespace html {
 	bool ParseSelectorGroup( const char *selector, SelectorGroup &out );
 
 
-
-	/* ============================================================
-		MATCHING
-	============================================================ */
 
 	bool MatchSelector( GumboNode *node, const HtmlSelector &sel );
 

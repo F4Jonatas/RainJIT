@@ -12,10 +12,7 @@
 
 namespace html {
 
-	/* ============================================================
-		UTILS
-	============================================================ */
-
+	/** @brief Whether the `class` attribute value contains the given class. */
 	static bool MatchClassToken( const char *classList, const std::string &className ) {
 
 		const char *p = classList;
@@ -48,10 +45,7 @@ namespace html {
 
 
 
-	/* ============================================================
-		PARSE SIMPLE
-	============================================================ */
-
+	/** @brief Parse one simple selector (tag, id, classes, attribute, pseudo). */
 	bool ParseSimpleSelector( const char *selector, HtmlSelector &out ) {
 
 		out.tag.clear();
@@ -199,10 +193,7 @@ namespace html {
 
 
 
-	/* ============================================================
-		PARSE CHAIN
-	============================================================ */
-
+	/** @brief Parse a chain of simple selectors joined by combinators. */
 	bool ParseSelectorChain( const char *selector, SelectorChain &out ) {
 
 		out.steps.clear();
@@ -269,10 +260,7 @@ namespace html {
 
 
 
-	/* ============================================================
-		PARSE GROUP
-	============================================================ */
-
+	/** @brief Parse a comma-separated group of selector chains. */
 	bool ParseSelectorGroup( const char *selector, SelectorGroup &out ) {
 
 		out.chains.clear();
@@ -310,10 +298,6 @@ namespace html {
 
 
 
-	/* ============================================================
-		MATCH / FIND (mantém compatível)
-	============================================================ */
-
 	/**
 	 * @brief Match selector against node.
 	 */
@@ -326,10 +310,6 @@ namespace html {
 
 
 
-		/* ============================================================
-			TAG
-		============================================================ */
-
 		if ( !sel.matchAll && !sel.tag.empty() ) {
 
 			const char *tag = gumbo_normalized_tagname( el->tag );
@@ -340,10 +320,6 @@ namespace html {
 
 
 
-		/* ============================================================
-			ID
-		============================================================ */
-
 		if ( !sel.id.empty() ) {
 
 			GumboAttribute *attr = gumbo_get_attribute( &el->attributes, "id" );
@@ -353,10 +329,6 @@ namespace html {
 		}
 
 
-
-		/* ============================================================
-			CLASSES
-		============================================================ */
 
 		if ( !sel.classes.empty() ) {
 
@@ -375,10 +347,6 @@ namespace html {
 		}
 
 
-
-		/* ============================================================
-			ATTRIBUTE
-		============================================================ */
 
 		if ( sel.attribute.enabled ) {
 
@@ -440,10 +408,6 @@ namespace html {
 		}
 
 
-
-		/* ============================================================
-			PSEUDO
-		============================================================ */
 
 		switch ( sel.pseudo ) {
 
@@ -583,10 +547,7 @@ namespace html {
 
 
 
-	/* ============================================================
-		PUBLIC FIND CHAIN
-	============================================================ */
-
+	/** @brief Collect the nodes under `root` that match a selector chain. */
 	void FindNodesChain( GumboNode *root, const SelectorChain &chain, std::vector<GumboNode *> &out ) {
 
 		if ( !root || chain.steps.empty() )
@@ -607,10 +568,7 @@ namespace html {
 
 
 
-	/* ============================================================
-		PUBLIC FIND GROUP
-	============================================================ */
-
+	/** @brief Collect the nodes under `root` that match any chain of a group. */
 	void FindNodesGroup( GumboNode *root, const SelectorGroup &group, std::vector<GumboNode *> &out ) {
 		if ( !root || group.chains.empty() )
 			return;

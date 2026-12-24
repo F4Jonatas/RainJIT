@@ -11,8 +11,7 @@ Shortcut/icons/cache
 Shortcut/inspiration
 Shortcut/skin.yml
 
-Wallpaper/Wallhaven/downloadfile/*
-Wallpaper/UHDWallpaper/downloadfile/*
+Wallpaper/downloadfile/*
 
 Weather/images/inspiration
 Weather/*.ps1

@@ -4,6 +4,9 @@
 -- and renders them inside a Trident webview. N defaults to 5 and can be set
 -- with the skin variable `FeedMax`.
 --
+-- The webview follows the skin zoom: it is sized in screen pixels, so it is
+-- recreated whenever `rain:scale()` changes.
+--
 -- The format handling (root-element detection and per-field fallback chains)
 -- follows the general approach documented in onikun94/obsidian-local-rss
 -- (0BSD). No source code was copied from that project.
@@ -59,6 +62,12 @@ local dp = depot()
 -- Forward declarations
 local upgrade
 local browser
+
+--- Scale used to create the webview.
+local viewScale
+
+--- HTML of the last feed rendered, shown again when the webview is recreated.
+local content
 
 --- Guards against overlapping updates (documentcomplete may fire repeatedly).
 local busy = false
@@ -282,41 +291,85 @@ local function render( entries )
 end
 
 
+--- Zooms the whole page once: the body keeps the 100% size (`%d` = base
+-- width) and is enlarged to fill the window. It is positioned so the absolutely
+-- positioned elements of the scrollbar are zoomed with it.
+local PAGE_ZOOM = [[
+	(function() {
+		var page = document.documentElement, body = document.body;
+		if ( window.pageZoomed || !page.clientWidth ) return;
+		window.pageZoomed = true;
+
+		var zoom = page.clientWidth / %d;
+		body.style.position = 'relative';
+		body.style.overflow = 'hidden';
+		body.style.width    = Math.round( page.clientWidth / zoom ) + 'px';
+		body.style.height   = Math.round( page.clientHeight / zoom ) + 'px';
+		body.style.zoom     = zoom;
+	})();
+]]
+
+
 --- Write HTML into #main and (re)initialize the custom scrollbar.
 -- @tparam string markup HTML to display.
 local function show( markup )
+	browser:execScript( PAGE_ZOOM:format( WIDTH - 1 ))
+
 	local el = browser.document.getElementById( 'main' )
 	el.innerHTML = markup
 	browser:execScript([[
 		var el = document.getElementById('main');
 		if (el)
-			legacyScroll.scrollbar('main',{ width:8,buttons:false,autoHide:true});
+			legacyScroll.scrollbar('main',{ width:8,height:document.body.clientHeight,buttons:false,autoHide:true});
 	]])
 end
 
 
--- Webview instance hosting ./web/index.html.
-browser = trident.create({
-	url          = './web/index.html',
-	width        = WIDTH - 1,
-	height       = HEIGHT,
-	left         = 1,
-	top          = 45,
-	sanitize     = false,
-	cornerRadius = 12,
-	contextMenu  = false,
+--- Returns the effective skin scale (DPI x zoom).
+-- @treturn number Scale, 1 when unavailable.
+local function skin_scale()
+	return rain:scale() or 1
+end
 
-	callback = function( self, event )
-		if event.type == 'documentcomplete' then
-			upgrade()
-		end
 
-		if event.type == 'navigate' then
-			rain:bang( event.data )
-			return false
-		end
+--- Create the webview hosting ./web/index.html, sized for the current scale.
+local function create_browser()
+	viewScale = skin_scale()
+
+	--- Convert skin units to screen pixels.
+	local function px( value )
+		return math.floor( value * viewScale + 0.5 )
 	end
-})
+
+	browser = trident.create({
+		url          = './web/index.html',
+		width        = px( WIDTH - 1 ),
+		height       = px( HEIGHT ),
+		left         = px( 1 ),
+		top          = px( 45 ),
+		sanitize     = false,
+		cornerRadius = px( 12 ),
+		contextMenu  = false,
+
+		callback = function( self, event )
+			if event.type == 'documentcomplete' then
+				if content then
+					show( content )
+				else
+					upgrade()
+				end
+			end
+
+			if event.type == 'navigate' then
+				rain:bang( event.data )
+				return false
+			end
+		end
+	})
+end
+
+
+create_browser()
 
 
 function rain:init()
@@ -324,6 +377,10 @@ end
 
 
 function rain:update( au, dt )
+	if skin_scale() ~= viewScale then
+		browser:quit()
+		create_browser()
+	end
 end
 
 
@@ -348,7 +405,8 @@ function upgrade()
 			error( ferr, 0 )
 		end
 
-		show( render( entries ))
+		content = render( entries )
+		show( content )
 	end )
 
 	if not ok then

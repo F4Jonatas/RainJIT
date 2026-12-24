@@ -325,10 +325,6 @@ namespace trident {
 		return IsWindowTrusted( ctrl, callerWin );
 	}
 
-	// -------------------------------------------------------------------------
-	// Navigation policy helpers (items 4 and 7)
-	// -------------------------------------------------------------------------
-
 	/**
 	 * @brief Unconditional VBScript guard for local documents: true if the file must not be loaded.
 	 *

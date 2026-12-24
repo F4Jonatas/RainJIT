@@ -104,9 +104,7 @@ namespace wininet {
 		HINTERNET hInternet = nullptr;
 		HINTERNET hUrl = nullptr;
 
-		// ----------------------------------------------------------------
 		// Validate: InternetOpenUrlW only supports GET natively.
-		// ----------------------------------------------------------------
 		if ( request.method != L"GET" && request.method != L"get" ) {
 			Log( ctx, LOG_WARNING,
 					 L"[RainJIT:Fetch] driver=\"wininet\" - only GET requests are supported "
@@ -135,13 +133,11 @@ namespace wininet {
 			if ( ctx->cancelled.load() )
 				throw core::FetchError( core::FetchResponse::STATUS_CANCELLED, "Request cancelled before start" );
 
-			// ----------------------------------------------------------------
 			// Open Internet session.
 			//
 			// INTERNET_OPEN_TYPE_PRECONFIG uses the system proxy settings,
 			// exactly as Rainmeter's WebParser does.
 			// The User-Agent is passed here and inherited by InternetOpenUrlW.
-			// ----------------------------------------------------------------
 			const wchar_t *userAgent = WININET_USER_AGENT;
 
 			// If the caller supplied a custom User-Agent header (any letter case), use it.
@@ -173,12 +169,10 @@ namespace wininet {
 			if ( ctx->cancelled.load() || ctx->timedOut.load() )
 				ThrowStopped( *ctx );
 
-			// ----------------------------------------------------------------
 			// Build additional headers string.
 			//
 			// InternetOpenUrlW accepts a raw header block (key: value\r\n).
 			// Skip User-Agent - already passed to InternetOpenW above.
-			// ----------------------------------------------------------------
 			std::wstring extraHeaders;
 			for ( const auto &[key, value] : request.headers ) {
 				if ( _wcsicmp( key.c_str(), L"User-Agent" ) == 0 )
@@ -186,14 +180,12 @@ namespace wininet {
 				extraHeaders += key + L": " + value + L"\r\n";
 			}
 
-			// ----------------------------------------------------------------
 			// Flags - mirror what WebParser uses.
 			//
 			// INTERNET_FLAG_RELOAD       - bypass cache, always fetch fresh.
 			// INTERNET_FLAG_NO_CACHE_WRITE - do not store response in cache.
 			// INTERNET_FLAG_SECURE       - enforce HTTPS when scheme is https.
 			// INTERNET_FLAG_NO_AUTO_REDIRECT - honour followRedirects setting.
-			// ----------------------------------------------------------------
 			DWORD flags = INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE;
 
 			if ( !request.followRedirects )
@@ -204,10 +196,8 @@ namespace wininet {
 			// Optional: percent-encode spaces and non-ASCII characters (never the host).
 			std::wstring url = request.onlyASCII ? core::EncodeUrlToAscii( request.url ) : request.url;
 
-			// ----------------------------------------------------------------
 			// Open URL - the single high-level call that does everything.
 			// This is what WebParser calls and what Cloudflare accepts.
-			// ----------------------------------------------------------------
 			hUrl = InternetOpenUrlW( hInternet, url.c_str(), extraHeaders.empty() ? nullptr : extraHeaders.c_str(), extraHeaders.empty() ? 0 : static_cast<DWORD>( extraHeaders.size() ), flags, 0 );
 
 			if ( !hUrl ) {
@@ -226,17 +216,13 @@ namespace wininet {
 			if ( ctx->cancelled.load() || ctx->timedOut.load() )
 				ThrowStopped( *ctx );
 
-			// ----------------------------------------------------------------
 			// Read HTTP status code.
-			// ----------------------------------------------------------------
 			DWORD statusCode = 0;
 			DWORD statusSize = sizeof( statusCode );
 			HttpQueryInfoW( hUrl, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER, &statusCode, &statusSize, nullptr );
 			response.status = static_cast<int>( statusCode );
 
-			// ----------------------------------------------------------------
 			// Read response headers.
-			// ----------------------------------------------------------------
 			DWORD headerSize = 0;
 			HttpQueryInfoW( hUrl, HTTP_QUERY_RAW_HEADERS_CRLF, nullptr, &headerSize, nullptr );
 
@@ -312,12 +298,10 @@ namespace wininet {
 			if ( ctx->cancelled.load() || ctx->timedOut.load() )
 				ThrowStopped( *ctx );
 
-			// ----------------------------------------------------------------
 			// Read body.
 			//
 			// Responses without a body (204, 304, ...) simply read 0 bytes, which is
 			// not a failure; an actual read error is reported, never hidden.
-			// ----------------------------------------------------------------
 			std::vector<BYTE> body;
 			body.reserve( 65536 );
 
@@ -385,9 +369,6 @@ namespace wininet {
 			response.error = "Unknown error";
 		}
 
-		// ----------------------------------------------------------------
-		// Cleanup
-		// ----------------------------------------------------------------
 		// The handles are owned by the context. Any handle already closed by :cancel()
 		// or by the deadline watchdog (from another thread) was removed from its list,
 		// so nothing is closed twice.
@@ -427,9 +408,7 @@ namespace wininet {
 		}
 #endif
 
-		// ----------------------------------------------------------------
 		// Store the result and notify Lua via window message
-		// ----------------------------------------------------------------
 		{
 			std::lock_guard<std::mutex> lock( ctx->mutex );
 			ctx->response = std::move( response );

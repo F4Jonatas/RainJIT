@@ -72,7 +72,7 @@ namespace tooltip {
 
 
 
-		// ---- system backdrop (resolved at runtime, so the module builds with any SDK) ----
+		// System backdrop, resolved at runtime so the module builds with any SDK
 
 		// DWM attribute ids (dwmapi.h, Windows 11 SDK)
 		constexpr DWORD kDwmUseImmersiveDarkMode = 20;
@@ -694,7 +694,7 @@ namespace tooltip {
 
 		bool ok = true;
 
-		// ---- accent policy: acrylic on, anything else off ----------------------
+		// Accent policy: acrylic on, anything else off
 		if ( setComposition ) {
 			AccentPolicy policy{};
 
@@ -719,7 +719,7 @@ namespace tooltip {
 				ok = result != FALSE;
 		}
 
-		// ---- DWM attributes (Windows 11) ---------------------------------------
+		// DWM attributes (Windows 11)
 		if ( build >= kBuildWindows11 ) {
 			if ( const auto setAttribute = resolveDwmSetWindowAttribute() ) {
 				// DWM_WINDOW_CORNER_PREFERENCE: 0 default, 1 do not round, 2 round, 3 round small

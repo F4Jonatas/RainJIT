@@ -318,7 +318,7 @@ namespace tooltip {
 			const Options &o = rq.Opts;
 			const double s = rq.Scale > 0.0 ? rq.Scale : 1.0;
 
-			// ---- metrics in device pixels --------------------------------------
+			// Metrics in device pixels
 			const float ml = static_cast<float>( o.Padding.Left * s );
 			const float mt = static_cast<float>( o.Padding.Top * s );
 			const float mr = static_cast<float>( o.Padding.Right * s );
@@ -336,7 +336,7 @@ namespace tooltip {
 
 			const float limit = wraps ? ( std::max )( 1.0f, static_cast<float>( o.MaxWidth * s ) - ml - mr ) : kUnbounded;
 
-			// ---- text blocks ---------------------------------------------------
+			// Text blocks
 			const std::wstring textFamily = resolveFamily( factory, o.Font );
 			const std::wstring titleFamily = o.TitleFont.empty() ? textFamily : resolveFamily( factory, o.TitleFont );
 
@@ -421,7 +421,7 @@ namespace tooltip {
 			if ( width > kMaxSurface || height > kMaxSurface )
 				return false;
 
-			// ---- corner radius -------------------------------------------------
+			// Corner radius.
 			// With a backdrop the system clips the window itself, so the drawn shape must
 			// match the system corner (8 = round / default, 4 = small, 0 = none).
 			double radius = o.Radius;
@@ -440,7 +440,7 @@ namespace tooltip {
 				}
 			}
 
-			// ---- draw pass -----------------------------------------------------
+			// Draw pass
 			if ( !surface.resize( width, height ) )
 				return false;
 

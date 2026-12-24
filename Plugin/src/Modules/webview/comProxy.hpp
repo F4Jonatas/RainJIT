@@ -115,10 +115,6 @@ namespace trident {
 		void Push( lua_State *L, IDispatch *disp, IDispatch *parentDisp, DISPID parentDispId );
 	}
 
-	// -------------------------------------------------------------------------
-	// Helpers
-	// -------------------------------------------------------------------------
-
 	/// Returns the IDispatch* from a ComProxy userdata, or nullptr.
 	static inline IDispatch *CheckProxy( lua_State *L, int idx ) {
 		void *ud = lua_touserdata( L, idx );
@@ -219,10 +215,6 @@ namespace trident {
 		else
 			luaVariant::Push( L, v );
 	}
-
-	// -------------------------------------------------------------------------
-	// Metamethods
-	// -------------------------------------------------------------------------
 
 	/// __gc - releases both the wrapped IDispatch and the parent reference (if any).
 	static int proxy_gc( lua_State *L ) {
@@ -500,10 +492,6 @@ namespace trident {
 		PushVariantResult( L, result );
 		return 1;
 	}
-
-	// -------------------------------------------------------------------------
-	// Public API
-	// -------------------------------------------------------------------------
 
 	namespace ComProxy {
 

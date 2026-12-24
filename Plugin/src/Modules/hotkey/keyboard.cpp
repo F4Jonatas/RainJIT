@@ -18,17 +18,12 @@
 #include <utils/strings.hpp>
 
 
-// ---------------------------------------------------------------------------
-// Forward declarations
-// ---------------------------------------------------------------------------
 static int         StringToVK    ( const std::string &str );
 static std::string GetCharFromVK ( int vkCode );
 static bool        ExecuteKeyboardCallback( hotkey::Context *ctx, const hotkey::KeyboardConfig &config, const std::vector<int> &combo, bool isPressed );
 
 
-// ---------------------------------------------------------------------------
-// GetCharFromVK - called only from main thread
-// ---------------------------------------------------------------------------
+/** @brief Character typed by a virtual key with the current modifiers. Main thread only. */
 static std::string GetCharFromVK( int vkCode ) {
 	BYTE keyboardState[256] = {};
 	if ( GetAsyncKeyState( VK_SHIFT )   & 0x8000 ) { keyboardState[VK_SHIFT]    = 0x80; keyboardState[VK_LSHIFT]   = 0x80; keyboardState[VK_RSHIFT]   = 0x80; }
@@ -43,9 +38,7 @@ static std::string GetCharFromVK( int vkCode ) {
 }
 
 
-// ---------------------------------------------------------------------------
-// StringToVK
-// ---------------------------------------------------------------------------
+/** @brief Virtual-key code of a key name (`VK_` optional), hex or decimal value; 0 when unknown. */
 static int StringToVK( const std::string &str ) {
 	if ( str.empty() ) return 0;
 	std::string upper = str;
@@ -115,9 +108,7 @@ static int StringToVK( const std::string &str ) {
 }
 
 
-// ---------------------------------------------------------------------------
-// GetVKNameFromCode
-// ---------------------------------------------------------------------------
+/** @brief `VK_*` name of a virtual-key code, `VK_0x..` when it has none. */
 std::string hotkey::GetVKNameFromCode( int vkCode ) {
 	static const std::map<int, std::string> s_names = {
 		{ VK_LBUTTON,"VK_LBUTTON" },{ VK_RBUTTON,"VK_RBUTTON" },{ VK_CANCEL,"VK_CANCEL" },
@@ -173,9 +164,7 @@ std::string hotkey::GetVKNameFromCode( int vkCode ) {
 }
 
 
-// ---------------------------------------------------------------------------
-// ParseCombination
-// ---------------------------------------------------------------------------
+/** @brief Key codes of a combination such as `ctrl+a`; empty when any key is unknown. */
 std::vector<int> hotkey::ParseCombination( const std::string &str ) {
 	std::vector<int> result;
 	if ( str.empty() ) return result;
@@ -206,9 +195,7 @@ std::vector<int> hotkey::ParseCombination( const std::string &str ) {
 }
 
 
-// ---------------------------------------------------------------------------
-// ExecuteKeyboardCallback - main thread only
-// ---------------------------------------------------------------------------
+/** @brief Run the Lua callback of a hotkey; false when it asks to block the key. Main thread only. */
 static bool ExecuteKeyboardCallback( hotkey::Context *ctx, const hotkey::KeyboardConfig &config,
                                      const std::vector<int> &combo, bool isPressed ) {
 	if ( !ctx || !ctx->measure || !ctx->measure->L ) return true;
@@ -277,9 +264,7 @@ static bool ExecuteKeyboardCallback( hotkey::Context *ctx, const hotkey::Keyboar
 }
 
 
-// ---------------------------------------------------------------------------
-// LowLevelKeyboardProc
-// ---------------------------------------------------------------------------
+/** @brief Low-level keyboard hook: queues matching keys and blocks them on request. */
 LRESULT CALLBACK LowLevelKeyboardProc( int nCode, WPARAM wParam, LPARAM lParam ) {
 	if ( nCode < 0 ) return CallNextHookEx( nullptr, nCode, wParam, lParam );
 
@@ -343,9 +328,7 @@ LRESULT CALLBACK LowLevelKeyboardProc( int nCode, WPARAM wParam, LPARAM lParam )
 }
 
 
-// ---------------------------------------------------------------------------
-// ProcessKeyboardEvents - called from hotkey::ProcessMessages
-// ---------------------------------------------------------------------------
+// Called from hotkey::ProcessMessages
 namespace hotkey {
 
 	bool ProcessKeyboardEvents( Context *ctx ) {
@@ -370,9 +353,7 @@ namespace hotkey {
 } // namespace hotkey
 
 
-// ---------------------------------------------------------------------------
-// Lua object methods - upvalue layout: [1]=ctx [2]=id
-// ---------------------------------------------------------------------------
+// Lua object methods. Upvalues: [1]=ctx [2]=id
 
 static int kb_disable( lua_State *L ) {
 	auto *ctx = static_cast<hotkey::Context *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
@@ -472,9 +453,7 @@ static const luaL_Reg kb_methods[] = {
 // clang-format on
 
 
-// ---------------------------------------------------------------------------
-// hotkeyKeyboard - Lua binding entry point
-// ---------------------------------------------------------------------------
+// Lua binding entry point
 namespace hotkey {
 
 	int hotkeyKeyboard( lua_State *L ) {

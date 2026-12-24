@@ -79,10 +79,6 @@ namespace lfs {
 
 
 
-		// ---------------------------------------------------------------------
-		// Scan
-		// ---------------------------------------------------------------------
-
 		void addFile( const Config &config, const WIN32_FIND_DATAW &data, Totals &totals ) {
 			const unsigned long long size = ( static_cast<unsigned long long>( data.nFileSizeHigh ) << 32 ) | data.nFileSizeLow;
 			size_t group = config.unknown;
@@ -212,9 +208,7 @@ namespace lfs {
 
 
 
-		// ---------------------------------------------------------------------
-		// Delivery (main thread)
-		// ---------------------------------------------------------------------
+		// Delivery runs on the main thread
 
 		void pushNumber( lua_State *L, const char *name, unsigned long long value ) {
 			lua_pushnumber( L, static_cast<lua_Number>( value ) );
@@ -331,10 +325,6 @@ namespace lfs {
 		}
 
 
-
-		// ---------------------------------------------------------------------
-		// Lua
-		// ---------------------------------------------------------------------
 
 		/// Lowercase extension without the dot.
 		std::wstring extensionKey( const char *text ) {

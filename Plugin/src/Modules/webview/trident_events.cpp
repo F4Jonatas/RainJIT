@@ -66,10 +66,6 @@ namespace trident {
 		return true;
 	}
 
-	// -------------------------------------------------------------------------
-	// Event drain
-	// -------------------------------------------------------------------------
-
 	/**
 	 * @brief Drains the event queue for a context and invokes Lua callbacks.
 	 *
@@ -222,10 +218,6 @@ namespace trident {
 		return processed;
 	}
 
-	// -------------------------------------------------------------------------
-	// Hidden window
-	// -------------------------------------------------------------------------
-
 	static LRESULT CALLBACK TridentWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam ) {
 		if ( uMsg == WM_TRIDENT_EVENT ) {
 			Context *ctx = (Context *)GetWindowLongPtrW( hWnd, GWLP_USERDATA );
@@ -249,13 +241,11 @@ namespace trident {
 		return DefWindowProcW( hWnd, uMsg, wParam, lParam );
 	}
 
-	// -------------------------------------------------------------------------
 	// Hidden window class (item 35)
 	//
 	// The class belongs to THIS module (not to the host executable): its window procedure lives in this
 	// DLL, so registering it with the exe's HINSTANCE left a class with a dangling procedure behind when
 	// the plugin was unloaded and loaded again. It is unregistered when the last context is cleaned up.
-	// -------------------------------------------------------------------------
 
 	static const wchar_t kHiddenClassName[] = L"RainJIT_Trident_Hidden";
 	static bool g_hiddenClassRegistered = false;
@@ -313,10 +303,6 @@ namespace trident {
 			return false;
 		return SameObject( p->pdispVal, ctrl.webBrowser );
 	}
-
-	// -------------------------------------------------------------------------
-	// EventSink - DWebBrowserEvents2
-	// -------------------------------------------------------------------------
 
 	/**
 	 * @brief Implements IDispatch to receive DWebBrowserEvents2.
@@ -787,10 +773,6 @@ namespace trident {
 			return S_OK;
 		}
 	};
-
-	// -------------------------------------------------------------------------
-	// Event sink connection management
-	// -------------------------------------------------------------------------
 
 	void ConnectEventSink( Control &ctrl, std::shared_ptr<Context> ctx ) {
 		if ( !ctrl.webBrowser )

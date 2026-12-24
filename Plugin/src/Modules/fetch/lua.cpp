@@ -204,10 +204,6 @@ namespace lua {
 
 
 
-	// ------------------------------------------------------------------
-	// Userdata helpers
-	// ------------------------------------------------------------------
-
 	// Raises a Lua error unless argument `idx` is a request object.
 	static RequestUD *CheckRequest( lua_State *L, int idx ) {
 		return static_cast<RequestUD *>( luaL_checkudata( L, idx, REQUEST_MT ) );
@@ -223,10 +219,6 @@ namespace lua {
 	}
 
 
-
-	// ------------------------------------------------------------------
-	// Response object
-	// ------------------------------------------------------------------
 
 	// Builds a table with the given header/cookie pairs. Keys are stored lowercased
 	// and a shared metatable lowercases every lookup, so t["Content-Type"] works.
@@ -506,10 +498,6 @@ namespace lua {
 	}
 
 
-
-	// ------------------------------------------------------------------
-	// Request object (fetch.async)
-	// ------------------------------------------------------------------
 
 	// __gc: the request object is no longer reachable from Lua. A request that is
 	// still running is kept alive through ctx->refSelfLua, so here no worker can be
@@ -956,7 +944,7 @@ namespace lua {
 		luaL_newmetatable( L, "json.object" );
 		lua_pop( L, 1 );
 
-		// --- Request object: methods send / hasCompleted / cancel
+		// Request object: methods send / hasCompleted / cancel
 		if ( luaL_newmetatable( L, REQUEST_MT ) ) {
 			// clang-format off
 			static const struct luaL_Reg methods[] = {
@@ -979,7 +967,7 @@ namespace lua {
 		}
 		lua_pop( L, 1 );
 
-		// --- Response object: ok / status / error are computed, the rest are methods
+		// Response object: ok / status / error are computed, the rest are methods
 		if ( luaL_newmetatable( L, RESPONSE_MT ) ) {
 			lua_newtable( L ); // method table (upvalue of __index)
 
@@ -1025,7 +1013,7 @@ namespace lua {
 		}
 		lua_pop( L, 1 );
 
-		// --- Headers / cookies tables (case-insensitive lookups)
+		// Headers / cookies tables (case-insensitive lookups)
 		if ( luaL_newmetatable( L, HEADERS_MT ) ) {
 			lua_pushcfunction( L, headers_index );
 			lua_setfield( L, -2, "__index" );

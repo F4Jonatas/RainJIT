@@ -15,15 +15,10 @@
 #include <utils/strings.hpp>
 
 
-// ---------------------------------------------------------------------------
-// Forward declarations
-// ---------------------------------------------------------------------------
 static bool ExecuteMouseCallback( hotkey::Context *ctx, const hotkey::MouseConfig &config, const hotkey::MouseEvent &ev );
 
 
-// ---------------------------------------------------------------------------
-// ExecuteMouseCallback - main thread only
-// ---------------------------------------------------------------------------
+/** @brief Run the Lua callback of a mouse event; false when it asks to block it. Main thread only. */
 static bool ExecuteMouseCallback( hotkey::Context *ctx, const hotkey::MouseConfig &config,
                                   const hotkey::MouseEvent &ev ) {
 	if ( !ctx || !ctx->measure || !ctx->measure->L ) return true;
@@ -63,9 +58,7 @@ static bool ExecuteMouseCallback( hotkey::Context *ctx, const hotkey::MouseConfi
 }
 
 
-// ---------------------------------------------------------------------------
-// LowLevelMouseProc
-// ---------------------------------------------------------------------------
+/** @brief Low-level mouse hook: queues events and blocks them on request. */
 LRESULT CALLBACK LowLevelMouseProc( int nCode, WPARAM wParam, LPARAM lParam ) {
 	if ( nCode < 0 ) return CallNextHookEx( nullptr, nCode, wParam, lParam );
 
@@ -114,9 +107,7 @@ LRESULT CALLBACK LowLevelMouseProc( int nCode, WPARAM wParam, LPARAM lParam ) {
 }
 
 
-// ---------------------------------------------------------------------------
-// ProcessMouseEvents - called from hotkey::ProcessMessages
-// ---------------------------------------------------------------------------
+// Called from hotkey::ProcessMessages
 namespace hotkey {
 
 	bool ProcessMouseEvents( Context *ctx ) {
@@ -275,9 +266,7 @@ namespace hotkey {
 } // namespace hotkey
 
 
-// ---------------------------------------------------------------------------
-// Lua object methods - upvalue layout: [1]=ctx [2]=id
-// ---------------------------------------------------------------------------
+// Lua object methods. Upvalues: [1]=ctx [2]=id
 
 static int ms_disable( lua_State *L ) {
 	auto *ctx = static_cast<hotkey::Context *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
@@ -377,9 +366,7 @@ static const luaL_Reg ms_methods[] = {
 // clang-format on
 
 
-// ---------------------------------------------------------------------------
-// hotkeyMouse - Lua binding entry point
-// ---------------------------------------------------------------------------
+// Lua binding entry point
 namespace hotkey {
 
 	int hotkeyMouse( lua_State *L ) {

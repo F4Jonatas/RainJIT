@@ -187,9 +187,7 @@ namespace websocket::network {
 
 
 
-	// ------------------------------------------------------------------
 	// Server thread -> Lua
-	// ------------------------------------------------------------------
 
 	// Answers the start-up handshake. Only the first answer counts.
 	static void SignalStart( core::Context &ctx, bool ok, const std::string &error ) {
@@ -257,10 +255,6 @@ namespace websocket::network {
 	}
 
 
-
-	// ------------------------------------------------------------------
-	// Small helpers
-	// ------------------------------------------------------------------
 
 	static char LowerAscii( char c ) {
 		return ( c >= 'A' && c <= 'Z' ) ? static_cast<char>( c - 'A' + 'a' ) : c;
@@ -1930,7 +1924,7 @@ namespace websocket::network {
 
 		// A client is done when its only connection is gone.
 		while ( !( s.stopping && ( s.peers.empty() || Now() >= s.stopDeadline ) ) && !( cfg.isClient && s.peers.empty() && !s.reconnectPending ) ) {
-			// ---- What to wait for ------------------------------------------------
+			// What to wait for
 			fds.clear();
 			polled.clear();
 
@@ -1977,7 +1971,7 @@ namespace websocket::network {
 			if ( ready == SOCKET_ERROR )
 				throw std::runtime_error( "WSAPoll failed (error " + std::to_string( WSAGetLastError() ) + ")" );
 
-			// ---- Commands from Lua (every round, whether or not the wake-up arrived) -
+			// Commands from Lua (every round, whether or not the wake-up arrived)
 			if ( fds[0].revents & POLLRDNORM ) {
 				while ( recv( s.waker.sock, drain, sizeof( drain ), 0 ) > 0 ) {
 				}
@@ -1993,7 +1987,7 @@ namespace websocket::network {
 
 			CheckConnecting( s );
 
-			// ---- Network ---------------------------------------------------------
+			// Network
 			for ( size_t i = 0; i < polled.size(); i++ ) {
 				Peer &p = *polled[i];
 				const short revents = fds[firstPeer + i].revents;

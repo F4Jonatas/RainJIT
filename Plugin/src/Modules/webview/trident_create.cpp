@@ -53,9 +53,7 @@ namespace trident {
 		// FIX #5: outside the lock - idempotent Win32 class registration.
 		AtlAxWinInit();
 
-		// -------------------------------------------------------------------
-		// PHASE 1 - shared state only, safe to hold the lock.
-		// -------------------------------------------------------------------
+		// Phase 1: shared state only, safe to hold the lock.
 		std::shared_ptr<Context> ctx;
 		int configId = 0;
 		{
@@ -95,9 +93,7 @@ namespace trident {
 		}
 		// g_contextsMutex is now FREE - Trident can call GetExternal safely.
 
-		// -------------------------------------------------------------------
-		// PHASE 2 - Lua parsing + COM operations. No lock held.
-		// -------------------------------------------------------------------
+		// Phase 2: Lua parsing and COM operations. No lock held.
 		luaL_checktype( L, 1, LUA_TTABLE );
 		Control ctrl = {};
 		ctrl.configId = configId;
@@ -121,9 +117,7 @@ namespace trident {
 		CComVariant vFlags( NavigateFlags( ctrl ) ); // item 32: isolated from IE's cache unless create{ cache = true }
 		ctrl.webBrowser->Navigate2( &vUrl, &vFlags, nullptr, nullptr, nullptr );
 
-		// -------------------------------------------------------------------
-		// PHASE 3 - insert into map, build Lua object. Lock re-acquired.
-		// -------------------------------------------------------------------
+		// Phase 3: insert into the map and build the Lua object. Lock re-acquired.
 		Control *storedCtrl = nullptr;
 		ControlHandle *handle = nullptr;
 		{

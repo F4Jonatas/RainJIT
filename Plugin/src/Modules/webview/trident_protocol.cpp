@@ -337,10 +337,6 @@ namespace trident {
 			return INET_E_OBJECT_NOT_FOUND;
 		}
 
-		// ---------------------------------------------------------------------
-		// IInternetProtocol
-		// ---------------------------------------------------------------------
-
 		/**
 		 * @brief One load of a `skin://` URL.
 		 *
@@ -518,10 +514,6 @@ namespace trident {
 		IInternetSession *g_skinSession = nullptr;
 
 	} // namespace
-
-	// -------------------------------------------------------------------------
-	// Public API
-	// -------------------------------------------------------------------------
 
 	bool ParseSkinUrl( const std::string &url, SkinUrlParts &out ) {
 		out = SkinUrlParts();

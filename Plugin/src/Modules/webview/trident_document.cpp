@@ -148,7 +148,7 @@ namespace trident {
 			return false;
 		}
 
-		// ---- Path 1: window.eval ------------------------------------------------------------------
+		// Path 1: window.eval
 		DISPID evalId = DISPID_UNKNOWN;
 		{
 			OLECHAR *n = const_cast<OLECHAR *>( L"eval" );
@@ -181,7 +181,7 @@ namespace trident {
 			return false;
 		}
 
-		// ---- Path 2: execScript + temporary window property ---------------------------------------
+		// Path 2: execScript and a temporary window property
 		const std::wstring wrapped =
 				L"try{window.__tridentErr='';window.__tridentRet=(function(){\n" + body +
 				L"\n})();}catch(e){window.__tridentErr=String(e&&e.message?e.message:e);window.__tridentRet=null;}";

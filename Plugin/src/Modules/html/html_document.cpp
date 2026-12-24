@@ -15,10 +15,7 @@
 
 namespace html {
 
-	/* ============================================================
-		Internal logging helper
-	============================================================ */
-
+	/** @brief Internal logging helper. */
 	static void HtmlLog( lua_State *L, int level, const char *msg ) {
 #ifdef __RAINMETERAPI_H__
 		lua_getfield( L, LUA_REGISTRYINDEX, "__html_measure" );
@@ -35,20 +32,12 @@ namespace html {
 
 
 
-	/* ============================================================
-		CORE
-	============================================================ */
-
 	HtmlDocument *CheckDocument( lua_State *L, int index ) {
 
 		return static_cast<HtmlDocument *>( luaL_checkudata( L, index, "HtmlDocument" ) );
 	}
 
 
-
-	/* ============================================================
-		__tostring  (Bug 9)
-	============================================================ */
 
 	static int document_tostring( lua_State *L ) {
 
@@ -81,10 +70,6 @@ namespace html {
 
 
 
-	/* ============================================================
-		doc:root()
-	============================================================ */
-
 	int document_root( lua_State *L ) {
 
 		HtmlDocument *doc = CheckDocument( L, 1 );
@@ -104,10 +89,6 @@ namespace html {
 	}
 
 
-
-	/* ============================================================
-		doc:find(selector)
-	============================================================ */
 
 	int document_find( lua_State *L ) {
 
@@ -141,10 +122,6 @@ namespace html {
 
 
 
-	/* ============================================================
-		GC
-	============================================================ */
-
 	int document_gc( lua_State *L ) {
 
 		HtmlDocument *doc = CheckDocument( L, 1 );
@@ -158,10 +135,6 @@ namespace html {
 	}
 
 
-
-	/* ============================================================
-		METATABLE
-	============================================================ */
 
 	void CreateDocumentMeta( lua_State *L ) {
 

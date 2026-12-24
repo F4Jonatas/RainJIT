@@ -29,10 +29,6 @@
 
 namespace trident {
 
-	// -------------------------------------------------------------------------
-	// l_create
-	// -------------------------------------------------------------------------
-
 	/**
 	 * @brief Reads the options table at stack index 1 into `ctrl` (defaults included).
 	 *

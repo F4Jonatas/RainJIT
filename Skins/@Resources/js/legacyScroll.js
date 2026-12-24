@@ -113,8 +113,6 @@
 			pageOverlap:      40
 		};
 
-	/* ---------- Helpers ---------- */
-
 	/**
 	 * Shallow merge of source into target.
 	 * @param {Object} target
@@ -223,8 +221,6 @@
 			tag === 'BUTTON' || el.isContentEditable === true;
 	}
 
-	/* ---------- Feature detection ---------- */
-
 	/**
 	 * Detect CSS transition support (used for fade effect in autoHide).
 	 *
@@ -280,8 +276,6 @@
 		frameRequest.call(window, fn);
 	}
 
-	/* ---------- Dynamic style injection ---------- */
-
 	/**
 	 * Create a <style> element with base classes for the scrollbar.
 	 * For auto-hide, we inject different rules depending on CSS transition support.
@@ -325,8 +319,6 @@
 		var max      = c.scrollHeight - c.clientHeight;
 		return max > 0 ? max : 0;
 	}
-
-	/* ---------- Geometry refresh ---------- */
 
 	/**
 	 * Read an integer CSS property from an element (IE7+ safe).
@@ -426,8 +418,6 @@
 			refreshOne(containers[i]);
 		}
 	}
-
-	/* ---------- Scroll position engine (instant + smooth) ---------- */
 
 	/**
 	 * Clamp a scroll position to the valid range of an instance.
@@ -529,8 +519,6 @@
 		}
 	}
 
-	/* ---------- Arrow button smooth scrolling ---------- */
-
 	/**
 	 * Stop arrow/drag scrolling and release any mouse capture.
 	 * @param {HTMLElement|null} cont - container whose state should be reset.
@@ -587,8 +575,6 @@
 		}, scrollDelay);
 		scrollDelay = 32;
 	}
-
-	/* ---------- Main bar events (drag, track click, wheel, native scroll) ---------- */
 
 	/**
 	 * Give the keyboard focus to the scrollbar wrapper (when keyboard is on).
@@ -735,8 +721,6 @@
 		}
 	}
 
-	/* ---------- Keyboard ---------- */
-
 	/**
 	 * Document-level key handler: scrolls the focused or hovered instance.
 	 * Up/Down: one line. PageUp/PageDown and Space/Shift+Space: one page.
@@ -777,8 +761,6 @@
 		if (data._autoHideShow) data._autoHideShow();   // reveal on key scroll
 		scrollToPos(data, target);
 	}
-
-	/* ---------- Auto-hide logic ---------- */
 
 	/**
 	 * Set up auto-hide behaviour: show on hover/scroll, hide after delay.
@@ -866,8 +848,6 @@
 
 		data._autoHideTimer = hideTimer;
 	}
-
-	/* ---------- Lifecycle (destroy, update) ---------- */
 
 	/**
 	 * Fully removes the scrollbar for a container: unwraps the container,
@@ -986,8 +966,6 @@
 		return container;
 	}
 
-	/* ---------- Global event handlers (drag, mouseup, resize, keyboard) ---------- */
-
 	/**
 	 * Initialise global mouse/keyboard/resize listeners and inject the shared stylesheet.
 	 * Must be called with a valid DOM element so injectStyles can insert the <style> tag.
@@ -1037,8 +1015,6 @@
 		}
 	}
 
-	/* ---------- Public API ---------- */
-
 	/**
 	 * Create a custom scrollbar for a given container.
 	 * @public
@@ -1062,7 +1038,7 @@
 		var opts = extend({}, _defaults);
 		opts = extend(opts, userOptions || {});
 
-		// ---- 1. Create wrapper (clone of original element without content) ----
+		// 1. Create wrapper (clone of original element without content)
 		var wrapper = container.cloneNode(false);
 		wrapper.removeAttribute('id');   // id belongs to the real container only
 
@@ -1109,7 +1085,7 @@
 		}
 		container.appendChild(inner);
 
-		// ---- 2. Create scrollbar elements ----
+		// 2. Create scrollbar elements
 		var track = document.createElement('div'); track.className = 'ls-track';
 		var thumb = document.createElement('div'); thumb.className = 'ls-thumb';
 
@@ -1124,7 +1100,7 @@
 		if (up)   wrapper.appendChild(up);
 		if (down) wrapper.appendChild(down);
 
-		// ---- 3. Store instance data ----
+		// 3. Store instance data
 		var factor = parseFloat(opts.smoothFactor);
 		if (isNaN(factor)) factor = _defaults.smoothFactor;
 		factor = Math.max(0.01, Math.min(factor, 1));
@@ -1163,21 +1139,21 @@
 		container._lsdata = data;
 		containers.push(container);
 
-		// ---- 4. Apply colors from options ----
+		// 4. Apply colors from options
 		track.style.backgroundColor = opts.colorTrack;
 		thumb.style.backgroundColor = opts.colorThumb;
 		if (up)   up.style.backgroundColor   = opts.colorUp;
 		if (down) down.style.backgroundColor = opts.colorDown;
 
-		// ---- 5. Attach event handlers ----
+		// 5. Attach event handlers
 		setupBarEvents(container, data);
 
-		// ---- 6. Setup auto-hide if requested ----
+		// 6. Setup auto-hide if requested
 		if (opts.autoHide) {
 			setupAutoHide(data, opts);
 		}
 
-		// ---- 7. Initial refresh ----
+		// 7. Initial refresh
 		refreshOne(container);
 
 		return container;

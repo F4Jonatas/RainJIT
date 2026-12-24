@@ -264,10 +264,6 @@ namespace core {
 
 
 
-	// ------------------------------------------------------------------
-	// Shared helpers
-	// ------------------------------------------------------------------
-
 	std::map<std::wstring, std::wstring>::const_iterator FindHeader( const std::map<std::wstring, std::wstring> &headers, const wchar_t *name ) {
 		for ( auto it = headers.begin(); it != headers.end(); ++it ) {
 			if ( _wcsicmp( it->first.c_str(), name ) == 0 )

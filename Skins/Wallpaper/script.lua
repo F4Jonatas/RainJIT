@@ -1,16 +1,22 @@
---- Slideshow of wallpapers from uhdpaper.com.
--- The site has no API. It runs on Blogger, so the posts are read from its JSON
--- feed, and the image of each post is taken from the post HTML.
+--- Wallpaper slideshow.
+-- The wallpapers come from a provider of the `providers` folder, chosen in the
+-- menu. This script holds what is common to all of them: animation, download,
+-- failure lock and the main menu.
 --
--- Only the preview images are downloaded. The full sizes are protected against
--- direct download and are meant to be saved from the post page, which the
--- double click opens.
+-- A provider is a module with:
 --
+--  `name`    key of the provider in the depot
+--  `title`   text of the header and of the menu
+--  `home`    address opened while there is no picture
+--  `search( limit )` returns a list of `{ url, image, label }`, or `nil` and
+--   the failure reason
+--  `menu()`  returns the menu with its filters
+--
+-- @script script
 -- @author F4Jonatas
 -- @license GPL v2.0 License
 
 
-local html   = require( 'html' )
 local depot  = require( 'depot' )
 local meter  = require( 'meter' )
 local anima  = require( 'meter.animate' )
@@ -23,16 +29,7 @@ local menu   = require( 'menu.popupmenu' )
 local HEIGHT = rain:var( 'HEIGHT' )
 local WIDTH  = rain:var( 'WIDTH'  )
 
-local FEED_URL = 'https://www.uhdpaper.com/feeds/posts/default'
-local MAX_PIC  = 20
-
--- The feed is untrusted: only these addresses are downloaded or opened
-local IMAGE_URL = '^https://img%.uhdpaper%.com/wallpaper/'
-local POST_URL  = '^https://www%.uhdpaper%.com/[%w%-%._/]+%.html$'
-
--- Highest `start-index` of the random order, until the feed tells a better one
-local DEFAULT_CEILING = 1000
-
+local MAX_PIC    = 20
 local dp         = depot()
 local thumbs     = {}
 local pending    = {} -- wallpapers waiting for their downloads
@@ -47,15 +44,25 @@ local effect     = dp:get( 'animation-effect', 'zoomfade' ):lower()
 local tik        = 0
 local reload     = 40000
 local upgradable = false
-local ceiling    = DEFAULT_CEILING
 
-local settings = {
-	query = dp:get( 'query', '', true ),
-	order = dp:get( 'order', 'random' ),
-	nsfw  = dp:get( 'nsfw', false )
+
+
+-- The providers, in the order of the menu. The first one is the default
+local providers = {
+	require( 'providers.wallhaven' ),
+	require( 'providers.uhdpaper'  )
 }
 
-math.randomseed( os.time() )
+local Provider = providers[1]
+
+for _, item in ipairs( providers ) do
+	if item.name == dp:get( 'provider' ) then
+		Provider = item
+	end
+end
+
+-- Data of the chosen provider
+local store = depot( Provider.name )
 
 
 
@@ -106,12 +113,13 @@ local animaEffect = {
 local upgrade
 
 
---- Lock the whole skin after an unrecoverable failure.
--- The slideshow and the mouse actions stop until the skin is refreshed.
+--- Lock the skin after an unrecoverable failure.
+-- The slideshow and the double click stop until the skin is refreshed, and the
+-- menu only offers the provider switch and the restart.
 -- @param (string) message - Reason, written to the Rainmeter log
 local function halt( message )
 	fetching = 'failed'
-	print.error( '[uhdwallpaper] ' .. message )
+	print.error( '[wallpaper] ' .. Provider.name .. ': ' .. message )
 end
 
 
@@ -146,6 +154,7 @@ cover.anima = anima( cover, aDuration, aFunc )
 
 
 function rain:init()
+	meter( 'title' ):text( Provider.title ):update()
 	upgrade()
 end
 
@@ -189,7 +198,7 @@ function rain:update( au, dt )
 		-- The animation for meter[resolution] finishes first, and I change the fade.
 		-- Then, the animation for meter[image-front] will finish, and the other 'if' will reverse the fade again.
 		elseif restn.anima.playState == 'finished' then
-			restn:text( thumbs[ nextPic ].quality ):update()
+			restn:text( thumbs[ nextPic ].label ):update()
 			restn.anima:reverse()
 	end
 
@@ -218,7 +227,7 @@ local promise = fetch.promiseAll( function( list )
 			downloads[ #downloads + 1 ] = { response = response, data = pending[ index ] }
 
 		else
-			print.warn(('[uhdwallpaper] download failed: %s (status %d) %s'):format(
+			print.warn(('[wallpaper] download failed: %s (status %d) %s'):format(
 				pending[ index ].image, response.status, response.error
 			))
 		end
@@ -238,7 +247,7 @@ local promise = fetch.promiseAll( function( list )
 				saved[ #saved + 1 ] = item.data
 
 			else
-				print.warn(('[uhdwallpaper] could not save: %s %s'):format( item.data.image, message ))
+				print.warn(('[wallpaper] could not save: %s %s'):format( item.data.image, message ))
 			end
 		end
 	end
@@ -250,7 +259,7 @@ local promise = fetch.promiseAll( function( list )
 			return halt( 'not enough pictures for the slideshow' )
 		end
 
-		print.warn( '[uhdwallpaper] keeping the previous pictures' )
+		print.warn( '[wallpaper] keeping the previous pictures' )
 		fetching = 'done'
 		return
 	end
@@ -271,101 +280,25 @@ local promise = fetch.promiseAll( function( list )
 
 	fetching = 'done'
 
-	dp:set( 'wall-url', thumbs[1].url )
-	restn:text( thumbs[1].quality ):update()
+	store:set( 'wall-url', thumbs[1].url )
+	restn:text( thumbs[1].label ):update()
 end )
 
-
-
-
---- Turn a feed entry into a wallpaper.
--- @param (table) entry - Post of the feed
--- @return (table|nil) `{ url, image, quality }`, or `nil` when the post is
---   hidden or has no usable address
-local function parseEntry( entry )
-	local labels = {}
-
-	for _, label in ipairs( entry.category or {} ) do
-		labels[ label.term ] = true
-	end
-
-	if labels.NSFW and not settings.nsfw then return end
-
-
-	local document = entry.content and html.parse( entry.content[ '$t' ])
-	local image    = document and document:find( 'img' ):attr( 'src' )
-
-	if not image or not image:find( IMAGE_URL ) then return end
-
-
-	for _, link in ipairs( entry.link or {} ) do
-		if link.rel == 'alternate' and link.href:find( POST_URL ) then
-			return {
-				url     = link.href,
-				image   = image .. '-preview.jpg?dl',
-				quality = labels[ '8K-Wallpaper' ] and '8K' or labels[ '4K-Wallpaper' ] and '4K' or ''
-			}
-		end
-	end
-end
-
-
-
---- Read one page of the feed.
--- @param (number) start - Position of the first post, counting from 1
--- @return (table|nil) Wallpapers of the page, `nil` when the request failed
--- @return (number|string) Total of posts told by the feed, or the failure reason
-local function readFeed( start )
-	local url = fetch.url( FEED_URL )
-	url.query.alt              = 'json'
-	url.query.q                = settings.query
-	url.query[ 'max-results' ] = MAX_PIC
-	url.query[ 'start-index' ] = start
-
-	-- Request sync method
-	local response = fetch( url.href )
-
-	if not response.ok then
-		return nil, ('status %d %s'):format( response.status, response.error )
-	end
-
-
-	local result = response:json()
-
-	if not result or type( result.feed ) ~= 'table' then
-		return nil, 'unexpected answer'
-	end
-
-
-	local list = {}
-
-	-- `entry` is absent when there are no results
-	for _, entry in ipairs( result.feed.entry or {} ) do
-		list[ #list + 1 ] = parseEntry( entry )
-	end
-
-	local total = result.feed[ 'openSearch$totalResults' ]
-
-	return list, total and tonumber( total[ '$t' ]) or 0
-end
 
 
 
 upgrade = function()
 	fetching = 'working'
 
-	local start = settings.order == 'random' and math.random( 1, ceiling ) or 1
-	local list, detail = readFeed( start )
+	-- protected, so an unexpected answer also locks the skin
+	local ok, list, reason = pcall( Provider.search, MAX_PIC )
 
-	-- Past the end of the results: narrow the range and show the first page
-	if list and #list < 2 and start > 1 then
-		ceiling = math.max( 1, math.floor( start / 2 ))
-		list, detail = readFeed( 1 )
+	if not ok then
+		return halt( 'search failed: ' .. tostring( list ))
 	end
 
-
 	if not list then
-		return halt( 'search failed: ' .. detail )
+		return halt( 'search failed: ' .. tostring( reason ))
 	end
 
 	if #list == 0 then
@@ -373,16 +306,13 @@ upgrade = function()
 	end
 
 
-	-- Without a search term, the total is the number of posts of the site.
-	-- With one, the feed only tells the size of the page
-	if settings.query == '' and detail > MAX_PIC then
-		ceiling = detail - MAX_PIC
-	end
+	pending = {}
 
+	for index, item in ipairs( list ) do
+		if index > MAX_PIC then break end
 
-	pending = list
+		pending[ index ] = item
 
-	for _, item in ipairs( list ) do
 		-- some image addresses have spaces
 		promise( item.image, { onlyASCII = true })
 	end
@@ -396,7 +326,7 @@ function doubleClick()
 	-- read before the dialog, the slideshow goes on while it is open
 	local address = thumbs[ actualPic ]
 		and thumbs[ actualPic ].url
-		or  dp:get( 'wall-url', 'https://www.uhdpaper.com' )
+		or  store:get( 'wall-url', Provider.home )
 
 	if msgbox( 'Do you want to open the image link?' ) == 6 then
 		rain:bang( address )
@@ -406,69 +336,31 @@ end
 
 
 
--- `name` is shown in the menu, `query` is the search sent to the feed
-local CATEGORIES = {
-	{ name = 'All',    query = ''           },
-	{ name = 'Anime',  query = 'Anime'      },
-	{ name = 'Game',   query = 'Video Game' },
-	{ name = 'Movie',  query = 'Movie'      },
-	{ name = 'Series', query = 'TV Series'  },
-	{ name = 'Nature', query = 'Nature'     },
-	{ name = 'Space',  query = 'Space'      }
-}
-
-local ORDERS = {
-	{ name = 'Random', value = 'random' },
-	{ name = 'Latest', value = 'latest' }
-}
-
-
-local function setQuery( query )
-	settings.query = query
-	ceiling = DEFAULT_CEILING
-
-	if query == '' then
-		dp:remove( 'query' )
-	else
-		dp:set( 'query', query )
-	end
+local function restart()
+	rain:bang( '!refresh' )
 end
-
-
-local function setOrder( order )
-	settings.order = order
-	dp:set( 'order', order )
-end
-
-
-local function toggleNsfw()
-	settings.nsfw = not settings.nsfw
-	dp:set( 'nsfw', settings.nsfw )
-end
-
-
 
 
 function openMenu()
-	if fetching == 'failed' then return end
+	local menuProvider = menu()
 
-	local menuCategory = menu()
-
-	for _, category in ipairs( CATEGORIES ) do
-		menuCategory:add(
-			category.name .. '\t\t' .. ( settings.query == category.query and '◉' or '○' ),
-			function() setQuery( category.query ) end
-		)
+	for _, item in ipairs( providers ) do
+		menuProvider:add( item.title .. '\t\t' .. ( item == Provider and '◉' or '○' ), function()
+			dp:set( 'provider', item.name )
+			restart()
+		end)
 	end
 
 
-	local menuOrder = menu()
+	-- locked: only the way out
+	if fetching == 'failed' then
+		menu( rain.hwnd )
+			:sub( menuProvider, 'Provider' )
+			:add( '---' )
+			:add( 'Restart Skin', restart )
+			:show()
 
-	for _, order in ipairs( ORDERS ) do
-		menuOrder:add(
-			order.name .. '\t\t' .. ( settings.order == order.value and '◉' or '○' ),
-			function() setOrder( order.value ) end
-		)
+		return
 	end
 
 
@@ -480,16 +372,11 @@ function openMenu()
 
 		:add( '---' )
 		:add( 'Settings' )
-
-		:sub(
-			menu()
-				:sub( menuCategory, 'Category' )
-				:sub( menuOrder,    'Order'    )
-				:add( 'NSFW\t\t' .. ( settings.nsfw and '☑' or '☐' ), toggleNsfw )
-		, 'Filters' )
+		:sub( menuProvider,    'Provider' )
+		:sub( Provider.menu(), 'Filters'  )
 
 		:add( '---' )
-		:add( 'Restart Skin', function() rain:bang( '!refresh'  ) end )
+		:add( 'Restart Skin', restart )
 		:add( 'Default Menu', function() rain:bang( '!skinMenu' ) end )
 		:show()
 end

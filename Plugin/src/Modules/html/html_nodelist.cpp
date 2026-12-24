@@ -11,10 +11,6 @@
 
 namespace html {
 
-	/* ============================================================
-		CORE
-	============================================================ */
-
 	void PushNodeList( lua_State *L, HtmlDocument *doc, const std::vector<GumboNode *> &nodes, int docRef ) {
 
 		HtmlNodeList *list = static_cast<HtmlNodeList *>( lua_newuserdata( L, sizeof( HtmlNodeList ) ) );
@@ -36,10 +32,6 @@ namespace html {
 
 
 
-	/* ============================================================
-		__tostring  (Bug 9)
-	============================================================ */
-
 	static int list_tostring( lua_State *L ) {
 
 		HtmlNodeList *list = static_cast<HtmlNodeList *>( lua_touserdata( L, 1 ) );
@@ -55,10 +47,7 @@ namespace html {
 
 
 
-	/* ============================================================
-		list:count()
-	============================================================ */
-
+	/** @brief `list:count()`: number of nodes. */
 	static int list_count( lua_State *L ) {
 
 		HtmlNodeList *list = CheckNodeList( L, 1 );
@@ -69,10 +58,7 @@ namespace html {
 
 
 
-	/* ============================================================
-		list:first()
-	============================================================ */
-
+	/** @brief `list:first()`. */
 	static int list_first( lua_State *L ) {
 
 		HtmlNodeList *list = CheckNodeList( L, 1 );
@@ -91,10 +77,7 @@ namespace html {
 
 
 
-	/* ============================================================
-		list:last()
-	============================================================ */
-
+	/** @brief `list:last()`. */
 	static int list_last( lua_State *L ) {
 
 		HtmlNodeList *list = CheckNodeList( L, 1 );
@@ -113,10 +96,7 @@ namespace html {
 
 
 
-	/* ============================================================
-		list:eq(index)  - 1-based
-	============================================================ */
-
+	/** @brief `list:eq(index)`, with a 1-based index. */
 	static int list_eq( lua_State *L ) {
 
 		HtmlNodeList *list  = CheckNodeList( L, 1 );
@@ -136,10 +116,7 @@ namespace html {
 
 
 
-	/* ============================================================
-		list:text()  - uses shared ExtractText from html_node.cpp
-	============================================================ */
-
+	/** @brief `list:text()`, using the shared ExtractText() of html_node.cpp. */
 	static int list_text( lua_State *L ) {
 
 		HtmlNodeList *list = CheckNodeList( L, 1 );
@@ -155,13 +132,13 @@ namespace html {
 
 
 
-	/* ============================================================
-		list:attr(name)
-		Returns the attribute from nodes[0] (the first matched element),
-		consistent with jQuery's .attr() behaviour on a collection.
-		Returns nil if the list is empty or the first node lacks the attribute.
-	============================================================ */
-
+	/**
+	 * @brief `list:attr(name)`.
+	 *
+	 * Returns the attribute from nodes[0] (the first matched element), consistent
+	 * with jQuery's .attr() behaviour on a collection. Returns nil if the list is
+	 * empty or the first node lacks the attribute.
+	 */
 	static int list_attr( lua_State *L ) {
 
 		HtmlNodeList *list = CheckNodeList( L, 1 );
@@ -193,10 +170,7 @@ namespace html {
 
 
 
-	/* ============================================================
-		GC  (Bug 2 - releases docRef)
-	============================================================ */
-
+	/** @brief `__gc`: releases docRef. */
 	static int list_gc( lua_State *L ) {
 
 		HtmlNodeList *list = CheckNodeList( L, 1 );
@@ -212,10 +186,6 @@ namespace html {
 	}
 
 
-
-	/* ============================================================
-		METATABLE
-	============================================================ */
 
 	void CreateNodeListMeta( lua_State *L ) {
 

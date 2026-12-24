@@ -62,10 +62,6 @@ namespace trident {
 
 	} // namespace
 
-	// -------------------------------------------------------------------------
-	// Theme
-	// -------------------------------------------------------------------------
-
 	/**
 	 * @brief The Windows app theme: "dark" when "Choose your default app mode" is dark, otherwise "light".
 	 */
@@ -95,10 +91,6 @@ namespace trident {
 		ok = false;
 		return std::string();
 	}
-
-	// -------------------------------------------------------------------------
-	// data table <-> Lua
-	// -------------------------------------------------------------------------
 
 	void ReadDataTable( lua_State *L, int idx, std::map<std::string, std::string> &out, std::vector<std::string> &problems ) {
 		if ( idx < 0 && idx > LUA_REGISTRYINDEX )
@@ -160,10 +152,6 @@ namespace trident {
 			lua_setfield( L, -2, kv.first.c_str() );
 		}
 	}
-
-	// -------------------------------------------------------------------------
-	// Applying to the document
-	// -------------------------------------------------------------------------
 
 	/// Forgets which attributes were written on the previous document.
 	void ResetThemeState( Control &ctrl ) {

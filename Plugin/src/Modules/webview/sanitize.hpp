@@ -153,9 +153,6 @@ namespace sanitize {
 		std::vector<std::string> reservedNames; ///< Extra lowercase id/name values to drop (e.g. the skin's own JS globals).
 	};
 
-	// =============================================================================
-	// Internal implementation
-	// =============================================================================
 	namespace detail {
 
 		static constexpr std::size_t kNpos = std::string::npos;
@@ -165,10 +162,6 @@ namespace sanitize {
 		static constexpr int kMaxDomDepth = 256; ///< Deeper DOM subtrees are dropped (stack safety).
 		static constexpr size_t kMaxHtmlBytes = 8 * 1024 * 1024; ///< Larger HTML input is rejected (empty result).
 		static constexpr int kMaxNesting = 8192; ///< Estimated element nesting above this is rejected (gumbo frees the tree recursively).
-
-		// -------------------------------------------------------------------------
-		// String helpers
-		// -------------------------------------------------------------------------
 
 		inline std::string ToLower( const std::string &s ) {
 			std::string out = s;
@@ -262,10 +255,6 @@ namespace sanitize {
 			return -1;
 		}
 
-		// -------------------------------------------------------------------------
-		// HTML entity decoder
-		// -------------------------------------------------------------------------
-
 		/**
 		 * @brief Decode HTML entities in a string.
 		 *
@@ -338,10 +327,6 @@ namespace sanitize {
 			}
 			return out;
 		}
-
-		// -------------------------------------------------------------------------
-		// URL normalization and validation
-		// -------------------------------------------------------------------------
 
 		/**
 		 * @brief Normalize a URL for safe protocol comparison.
@@ -503,10 +488,6 @@ namespace sanitize {
 			return false;
 		}
 
-		// -------------------------------------------------------------------------
-		// PreProcess
-		// -------------------------------------------------------------------------
-
 		/**
 		 * @brief Remove null bytes and dangerous control characters from raw HTML.
 		 *
@@ -534,10 +515,6 @@ namespace sanitize {
 			}
 			return out;
 		}
-
-		// -------------------------------------------------------------------------
-		// CSS: tokenizing helpers
-		// -------------------------------------------------------------------------
 
 		inline bool IsIdentChar( unsigned char c ) {
 			return std::isalnum( c ) || c == '-' || c == '_' || c >= 0x80;
@@ -600,10 +577,6 @@ namespace sanitize {
 			parts.push_back( s.substr( start ) );
 			return parts;
 		}
-
-		// -------------------------------------------------------------------------
-		// CSS: normalisation (escapes, comments)
-		// -------------------------------------------------------------------------
 
 		/**
 		 * @brief Decodes CSS escapes (`\65 `, `\000065`, `\(`, line continuations).
@@ -740,10 +713,6 @@ namespace sanitize {
 			std::replace( t.begin(), t.end(), '<', ' ' );
 			return t;
 		}
-
-		// -------------------------------------------------------------------------
-		// CSS: values
-		// -------------------------------------------------------------------------
 
 		/// Conservative character set for text outside strings and function arguments.
 		inline bool IsAllowedValueChar( unsigned char c ) {
@@ -974,10 +943,6 @@ namespace sanitize {
 			return SanitizeDeclList( prepared, o );
 		}
 
-		// -------------------------------------------------------------------------
-		// CSS: stylesheets (<style> elements)
-		// -------------------------------------------------------------------------
-
 		/// Index of the first ';', '{' or '}' outside strings/parentheses at or after `from`, or kNpos.
 		inline size_t FindPreludeEnd( const std::string &s, size_t from ) {
 			int depth = 0;
@@ -1167,10 +1132,6 @@ namespace sanitize {
 			return out;
 		}
 
-		// -------------------------------------------------------------------------
-		// DOM clobbering
-		// -------------------------------------------------------------------------
-
 		/**
 		 * @brief true if an id/name value would shadow a built-in member.
 		 *
@@ -1214,10 +1175,6 @@ namespace sanitize {
 			}
 			return false;
 		}
-
-		// -------------------------------------------------------------------------
-		// Tag / attribute data sets
-		// -------------------------------------------------------------------------
 
 		inline const std::unordered_set<std::string> &BlockedTags() {
 			static const std::unordered_set<std::string> s = {
@@ -1296,13 +1253,7 @@ namespace sanitize {
 			return s;
 		}
 
-		// -------------------------------------------------------------------------
-		// Tree serialization
-		// -------------------------------------------------------------------------
-
-		// -------------------------------------------------------------------------
 		// VBScript: blocked unconditionally (independent of every Option)
-		// -------------------------------------------------------------------------
 
 		/// Lowercase, entity-decoded, whitespace/control-free form of an attribute value.
 		inline std::string CompactValue( const std::string &v ) {
@@ -1674,10 +1625,6 @@ namespace sanitize {
 
 	} // namespace detail
 
-
-	// =============================================================================
-	// Public API
-	// =============================================================================
 
 	/**
 	 * @brief Decodes HTML entities in a string.

@@ -24,12 +24,10 @@ static constexpr const char *MT_NODE = "xml.node";
 static constexpr const char *MT_NODESET = "xml.nodeSet";
 
 
-// ---------------------------------------------------------------------------
 // Internal logging helper
 //
 // Retrieves the Measure* stored in the Lua registry by RegisterModule and logs
 // via RmLog. Falls back silently if Measure* is unavailable (e.g. unit-test env).
-// ---------------------------------------------------------------------------
 
 static Measure *GetMeasure( lua_State *L ) {
 	lua_getfield( L, LUA_REGISTRYINDEX, "__xml_measure" );
@@ -163,10 +161,6 @@ static std::string FixVoidTags( const std::string &html ) {
 	return result;
 }
 
-// ---------------------------------------------------------------------------
-// node_type_string
-// ---------------------------------------------------------------------------
-
 /**
  * @brief Convert a `pugi::xml_node_type` enum value to a Lua-friendly string.
  *
@@ -198,22 +192,17 @@ static std::string node_type_string( pugi::xml_node_type type ) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Forward declarations of push helpers (defined after Lua bindings)
-// ---------------------------------------------------------------------------
-
+// Push helpers, defined after the Lua bindings
 static void push_document( lua_State *L, std::shared_ptr<Document> doc );
 static void push_node( lua_State *L, const Node &node );
 static void push_nodeset( lua_State *L, const NodeSet &set );
 static void register_metatables( lua_State *L );
 
-// ---------------------------------------------------------------------------
 // Type-checked userdata accessors
 //
 // These use luaL_checkudata, which looks up the metatable name in the Lua
 // registry. This only works correctly after luaL_newmetatable has been called
 // for that name (done once inside luaopen_xml → register_metatables).
-// ---------------------------------------------------------------------------
 
 /**
  * @brief Extract and validate a `xml.document` userdata from the Lua stack.
@@ -273,10 +262,6 @@ static ParseOptions parse_options_from_table( lua_State *L, int idx ) {
 	}
 	return opts;
 }
-
-// ---------------------------------------------------------------------------
-// Document implementation
-// ---------------------------------------------------------------------------
 
 Document::Document() :
 	doc( std::make_unique<pugi::xml_document>() ) {
@@ -358,10 +343,6 @@ Node Document::select_single( const std::string &xpath ) {
 	}
 	return Node( xn.node(), shared_from_this() );
 }
-
-// ---------------------------------------------------------------------------
-// Node implementation
-// ---------------------------------------------------------------------------
 
 std::string Node::type() const {
 	if ( doc.expired() )
@@ -505,10 +486,6 @@ std::string Node::outer_xml() const {
 	return oss.str();
 }
 
-// ---------------------------------------------------------------------------
-// NodeSet implementation
-// ---------------------------------------------------------------------------
-
 NodeSet::NodeSet( pugi::xpath_node_set set, std::shared_ptr<Document> d ) :
 	doc( std::move( d ) ) {
 	for ( const auto &xn : set ) {
@@ -522,10 +499,6 @@ Node NodeSet::get( int index ) const {
 		return Node();
 	return nodes[index - 1];
 }
-
-// ---------------------------------------------------------------------------
-// Lua bindings - module functions
-// ---------------------------------------------------------------------------
 
 /**
  * @brief C++ entry point of `xml.parse()`; see xml.hpp.
@@ -628,10 +601,6 @@ static int l_parse_html( lua_State *L ) {
 	return 1;
 }
 
-// ---------------------------------------------------------------------------
-// Lua bindings - Document methods
-// ---------------------------------------------------------------------------
-
 /// @brief Lua: `doc:root()` → Node
 static int doc_root( lua_State *L ) {
 	push_node( L, ( *check_document( L, 1 ) )->root() );
@@ -651,10 +620,6 @@ static int doc_select_single( lua_State *L ) {
 	push_node( L, ( *check_document( L, 1 ) )->select_single( xpath ) );
 	return 1;
 }
-
-// ---------------------------------------------------------------------------
-// Lua bindings - Node methods
-// ---------------------------------------------------------------------------
 
 /// @brief Lua: `node:type()` → string
 static int node_type( lua_State *L ) {
@@ -807,7 +772,7 @@ static int node_html( lua_State *L ) {
 		return 2;
 	}
 
-	// --- Detect content type and extract the raw HTML string ---
+	// Detect content type and extract the raw HTML string.
 	//
 	// If the node's first child is a CDATA or plain-text node, the HTML is
 	// stored as character data (typical for RSS <description> with CDATA).
@@ -833,10 +798,10 @@ static int node_html( lua_State *L ) {
 		return 2;
 	}
 
-	// --- Fix HTML5 void elements to be XHTML self-closing ---
+	// Fix HTML5 void elements to be XHTML self-closing
 	std::string fixed_html = FixVoidTags( html_content );
 
-	// --- Parse as a document fragment ---
+	// Parse as a document fragment.
 	// parse_fragment: allows multiple root-level elements (common in HTML snippets).
 	// parse_embed_pcdata + parse_ws_pcdata: tolerate mixed content.
 	auto new_doc = std::make_shared<Document>();
@@ -862,10 +827,6 @@ static int node_html( lua_State *L ) {
 	push_document( L, std::move( new_doc ) );
 	return 1;
 }
-
-// ---------------------------------------------------------------------------
-// Lua bindings - NodeSet methods
-// ---------------------------------------------------------------------------
 
 /// @brief Lua: `set:size()` → integer
 static int nodeset_size( lua_State *L ) {
@@ -928,14 +889,12 @@ static int nodeset_iter( lua_State *L ) {
 	return 1;
 }
 
-// ---------------------------------------------------------------------------
 // __tostring metamethods
 //
 // Provide human-readable descriptions for Rainmeter log and Lua debug output.
 //   xml.document  → "xml.document<root_tag_name>"
 //   xml.node      → "xml.node<tag_name>" or "xml.node<invalid>"
 //   xml.nodeSet   → "xml.nodeSet[N]"
-// ---------------------------------------------------------------------------
 
 static int doc_tostring( lua_State *L ) {
 	auto *ptr = static_cast<std::shared_ptr<Document> *>( lua_touserdata( L, 1 ) );
@@ -970,12 +929,10 @@ static int nodeset_tostring( lua_State *L ) {
 }
 
 
-// ---------------------------------------------------------------------------
 // __gc metamethods
 //
 // Each calls the C++ destructor in-place via the canonical
 // `ptr->~Type()` form (no explicit template args needed).
-// ---------------------------------------------------------------------------
 
 static int doc_gc( lua_State *L ) {
 	auto *ptr = static_cast<std::shared_ptr<Document> *>( lua_touserdata( L, 1 ) );
@@ -998,7 +955,6 @@ static int nodeset_gc( lua_State *L ) {
 	return 0;
 }
 
-// ---------------------------------------------------------------------------
 // push_* helpers
 //
 // Each function:
@@ -1009,7 +965,6 @@ static int nodeset_gc( lua_State *L ) {
 //
 // The metatable has __index = itself (set in register_metatables), so
 // method calls like `doc:root()` resolve correctly without a wrapper table.
-// ---------------------------------------------------------------------------
 
 static void push_document( lua_State *L, std::shared_ptr<Document> doc ) {
 	void *ud = lua_newuserdata( L, sizeof( std::shared_ptr<Document> ) );
@@ -1036,10 +991,6 @@ static void push_nodeset( lua_State *L, const NodeSet &set ) {
 	lua_setmetatable( L, -2 );
 }
 
-// ---------------------------------------------------------------------------
-// Metatable registration
-// ---------------------------------------------------------------------------
-
 /**
  * @brief Register the three metatables into the Lua registry.
  *
@@ -1057,7 +1008,7 @@ static void push_nodeset( lua_State *L, const NodeSet &set ) {
  */
 static void register_metatables( lua_State *L ) {
 
-	// ---- xml.document -------------------------------------------------------
+	// xml.document
 	if ( luaL_newmetatable( L, MT_DOCUMENT ) ) {
 		lua_pushvalue( L, -1 );
 		lua_setfield( L, -2, "__index" );
@@ -1075,7 +1026,7 @@ static void register_metatables( lua_State *L ) {
 	}
 	lua_pop( L, 1 );
 
-	// ---- xml.node -----------------------------------------------------------
+	// xml.node
 	if ( luaL_newmetatable( L, MT_NODE ) ) {
 		lua_pushvalue( L, -1 );
 		lua_setfield( L, -2, "__index" );
@@ -1113,7 +1064,7 @@ static void register_metatables( lua_State *L ) {
 	}
 	lua_pop( L, 1 );
 
-	// ---- xml.nodeSet --------------------------------------------------------
+	// xml.nodeSet
 	if ( luaL_newmetatable( L, MT_NODESET ) ) {
 		lua_pushvalue( L, -1 );
 		lua_setfield( L, -2, "__index" );
@@ -1131,10 +1082,6 @@ static void register_metatables( lua_State *L ) {
 	}
 	lua_pop( L, 1 );
 }
-
-// ---------------------------------------------------------------------------
-// Module entry point
-// ---------------------------------------------------------------------------
 
 extern "C" int luaopen_xml( lua_State *L ) {
 	register_metatables( L ); // must run before any push_* call

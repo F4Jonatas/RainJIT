@@ -57,10 +57,7 @@ struct Measure;
 
 namespace hotkey {
 
-	// =========================================================================
-	// Context - one per Measure instance
-	// =========================================================================
-
+	/** @brief State of the module, one per Measure instance. */
 	struct Context {
 		// Keyboard
 		std::unordered_map<int, KeyboardConfig> configs;
@@ -83,10 +80,7 @@ namespace hotkey {
 	};
 
 
-	// =========================================================================
-	// Internal - shared state between keyboard.cpp, mouse.cpp, hotkey.cpp
-	// =========================================================================
-
+	/** @brief State and helpers shared by keyboard.cpp, mouse.cpp and hotkey.cpp. */
 	namespace internal {
 
 		extern std::unordered_map<Measure *, Context *> g_contexts;
@@ -154,10 +148,6 @@ namespace hotkey {
 
 	} // namespace internal
 
-
-	// =========================================================================
-	// Public API
-	// =========================================================================
 
 	/// @brief Register hotkey module in Lua package.preload.
 	void RegisterModule( lua_State *L, Measure *measure );

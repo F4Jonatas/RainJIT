@@ -41,13 +41,6 @@ ffi.cdef[[
 	BOOL      FindNextFileW( HANDLE, WIN32_FIND_DATAW* );
 	BOOL      FindClose( HANDLE );
 
-	DWORD     GetFileAttributesW( const WCHAR* lpFileName );
-	DWORD     GetLastError(void);
-
-	static const DWORD INVALID_FILE_ATTRIBUTES = 0xFFFFFFFF;
-	static const DWORD FILE_ATTRIBUTE_HIDDEN    = 0x2;
-	static const DWORD FILE_ATTRIBUTE_SYSTEM    = 0x4;
-	static const DWORD FILE_ATTRIBUTE_DIRECTORY = 0x10;
 ]]
 
 
@@ -58,8 +51,6 @@ local INVALID_HANDLE_VALUE  = ffi.cast( 'HANDLE', -1 )
 local FILE_ATTR_DIR     = 0x10
 local FILE_ATTR_HIDDEN  = 0x02
 local FILE_ATTR_SYSTEM  = 0x04
--- Reparse point (junction / symlink) — evita recursão infinita
-local FILE_ATTR_REPARSE = 0x400
 
 
 
@@ -124,26 +115,6 @@ local function iterDir( dir )
 	end
 end
 
-
-
---- Retrieves filesystem attributes for a physical Windows path.
---
--- @param (string) fullpath Absolute filesystem path.
--- @return (table|nil) Attributes table.
--- @return (string|nil) Error message when the Win32 call fails.
-local function win_attributes( fullpath )
-	local wpath = string.wcs( fullpath )
-	local attrs = kernel32.GetFileAttributesW(wpath)
-
-	if attrs == ffi.C.INVALID_FILE_ATTRIBUTES then
-		return nil, 'GetFileAttributesW failed (' .. ffi.C.GetLastError() .. ')'
-	end
-
-	return {
-		hidden = bit.band( attrs, ffi.C.FILE_ATTRIBUTE_HIDDEN ) ~= 0,
-		system = bit.band( attrs, ffi.C.FILE_ATTRIBUTE_SYSTEM ) ~= 0
-	}
-end
 
 
 -- @submodule listdir
@@ -598,81 +569,7 @@ end
 
 
 
--- fGroup carregado uma única vez fora da recursão
-local fGroup = require( 'lua.fGroup' )
-
-local function folderInfo( dir, _depth )
-	-- Proteção contra recursão profunda demais (ex: junctions circulares)
-	_depth = _depth or 0
-	if _depth > 64 then return { size = 0, files = 0, folders = 0, groups = {} } end
-
-	local result = {
-		path    = dir,
-		size    = 0,
-		files   = 0,   -- total de arquivos (recursivo)
-		folders = 0,   -- total de subpastas (recursivo)
-		groups  = {}
-	}
-
-	for data in iterDir( dir ) do
-		local nameUtf = string.mbs( data.cFileName )
-		if nameUtf and nameUtf ~= '.' and nameUtf ~= '..' then
-			local attrs   = data.dwFileAttributes
-			local hidden  = bit.band( attrs, FILE_ATTR_HIDDEN )  ~= 0
-			local isDir   = bit.band( attrs, FILE_ATTR_DIR )     ~= 0
-			-- Reparse point: junction ou symlink — pula para não entrar em loop
-			local reparse = bit.band( attrs, FILE_ATTR_REPARSE ) ~= 0
-
-			if not hidden then
-				local filePath = dir .. '\\' .. nameUtf
-
-				if isDir and not reparse then
-					local sub = folderInfo( filePath, _depth + 1 )
-					result.size    = result.size    + sub.size
-					result.files   = result.files   + sub.files
-					result.folders = result.folders + sub.folders + 1
-
-					for group, count in pairs( sub.groups ) do
-						result.groups[group] = ( result.groups[group] or 0 ) + count
-					end
-
-					result.groups.folders = ( result.groups.folders or 0 ) + 1
-
-				elseif not isDir then
-					local size = fileSize( data.nFileSizeHigh, data.nFileSizeLow )
-					result.size  = result.size  + size
-					result.files = result.files + 1
-
-					local ext = nameUtf:match( '.*(%..+)$' )
-
-					if not ext then
-						result.groups.unknown = ( result.groups.unknown or 0 ) + 1
-					else
-						local found = false
-						for group, list in pairs( fGroup ) do
-							if list[ext] then
-								result.groups[group] = ( result.groups[group] or 0 ) + 1
-								found = true
-								break
-							end
-						end
-
-						if not found then
-							result.groups.unknown = ( result.groups.unknown or 0 ) + 1
-						end
-					end
-				end
-			end
-		end
-	end
-
-	return result
-end
-
-
-
 return {
 	contextMenu = require( 'menu.contextmenu' ),
-	listdir     = listdir,
-	folderInfo  = folderInfo
+	listdir     = listdir
 }

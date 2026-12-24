@@ -44,10 +44,6 @@ namespace trident {
 		return box ? *box : nullptr;
 	}
 
-	// -------------------------------------------------------------------------
-	// Lua bindings
-	// -------------------------------------------------------------------------
-
 	/**
 	 * @brief Converts a control's SanitizeFlags bitmask into sanitize::Options.
 	 */

@@ -74,10 +74,6 @@ namespace json {
 
 
 
-/* ------------------------------------------------------------------------ */
-/* helpers: markers                                                         */
-/* ------------------------------------------------------------------------ */
-
 enum class Marker { None, Array, Object };
 
 
@@ -120,10 +116,6 @@ static void setMarker( lua_State *L, const char *name ) {
 }
 
 
-
-/* ------------------------------------------------------------------------ */
-/* helpers: UTF-8                                                           */
-/* ------------------------------------------------------------------------ */
 
 /**
  * @brief Decodes one UTF-8 sequence starting at s[i].
@@ -193,10 +185,6 @@ static bool isValidUtf8( std::string_view s ) noexcept {
 }
 
 
-
-/* ------------------------------------------------------------------------ */
-/* reader                                                                   */
-/* ------------------------------------------------------------------------ */
 
 /// Appends a Unicode code point to @p out as UTF-8.
 static void appendUtf8( std::string &out, uint32_t cp ) {
@@ -427,10 +415,6 @@ bool Decode( lua_State *L, std::string_view text, std::string &err ) {
 }
 
 
-
-/* ------------------------------------------------------------------------ */
-/* writer                                                                   */
-/* ------------------------------------------------------------------------ */
 
 /// Appends "\\uXXXX" for a 16-bit code unit.
 static void appendEscapedUnit( std::string &out, uint32_t unit ) {
@@ -823,10 +807,6 @@ bool Encode( lua_State *L, int index, const EncodeOptions &opts, std::string &ou
 }
 
 
-
-/* ------------------------------------------------------------------------ */
-/* Lua bindings                                                             */
-/* ------------------------------------------------------------------------ */
 
 /// Pushes options[name] using a raw access (no metamethods).
 static void rawOption( lua_State *L, int index, const char *name ) {

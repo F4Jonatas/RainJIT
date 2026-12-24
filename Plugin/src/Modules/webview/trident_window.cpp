@@ -168,10 +168,6 @@ namespace trident {
 			ApplyRoundedCorners( ctrl->hwndControl, width, height, ctrl->cornerRadius );
 	}
 
-	// -------------------------------------------------------------------------
-	// Parent window subclass
-	// -------------------------------------------------------------------------
-
 	LRESULT CALLBACK ParentSubclassProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData ) {
 		ParentSubclassData *data = (ParentSubclassData *)dwRefData;
 		if ( !data || !data->ctrl )
@@ -232,10 +228,6 @@ namespace trident {
 
 		return DefSubclassProc( hWnd, uMsg, wParam, lParam );
 	}
-
-	// -------------------------------------------------------------------------
-	// Internet Explorer_Server subclass
-	// -------------------------------------------------------------------------
 
 	LRESULT CALLBACK IEServerSubclassProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData ) {
 		IEServerSubclassData *data = (IEServerSubclassData *)dwRefData;
@@ -327,10 +319,6 @@ namespace trident {
 			ctrl->ieServerSubclassData = subData;
 		}
 	}
-
-	// -------------------------------------------------------------------------
-	// CreateWebBrowserControl
-	// -------------------------------------------------------------------------
 
 	/**
 	 * @brief Creates the popup window hosting the Shell.Explorer control.

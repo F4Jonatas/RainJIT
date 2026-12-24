@@ -29,10 +29,6 @@
 
 namespace trident {
 
-	// -------------------------------------------------------------------------
-	// ExternalDispatch - window.external for JavaScript
-	// -------------------------------------------------------------------------
-
 	/**
 	 * @brief Fills an EXCEPINFO so the page sees a real error message instead of "Unspecified error" (item 24).
 	 *
@@ -422,9 +418,7 @@ namespace trident {
 		}
 	};
 
-	// -------------------------------------------------------------------------
-	// Interface used by the other modules (ExternalDispatch itself stays private to this file)
-	// -------------------------------------------------------------------------
+	// Interface used by the other modules; ExternalDispatch itself stays private to this file
 
 	void *ExternalCreate( std::shared_ptr<Context> ctx, int configId ) {
 		return static_cast<ExternalDispatch *>( new ExternalDispatch( std::move( ctx ), configId ) );

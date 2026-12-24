@@ -236,10 +236,6 @@ namespace websocket::lua {
 
 
 
-	// ------------------------------------------------------------------
-	// Userdata helpers
-	// ------------------------------------------------------------------
-
 	// Raises a Lua error unless argument `idx` is a server object.
 	static ServerUD *CheckServer( lua_State *L, int idx ) {
 		return static_cast<ServerUD *>( luaL_checkudata( L, idx, SERVER_MT ) );
@@ -283,10 +279,6 @@ namespace websocket::lua {
 	}
 
 
-
-	// ------------------------------------------------------------------
-	// Options
-	// ------------------------------------------------------------------
 
 	// Optional string field. Fails (with `error` set) when the field has another type.
 	static bool OptString( lua_State *L, int tbl, const char *name, std::string &out, bool &present, std::string &error ) {
@@ -1018,10 +1010,6 @@ namespace websocket::lua {
 
 
 
-	// ------------------------------------------------------------------
-	// Server object
-	// ------------------------------------------------------------------
-
 	// Stops the server (idempotent). Rainmeter thread only.
 	static void StopContext( core::Context &ctx ) {
 		ctx.stopped.store( true );
@@ -1378,10 +1366,6 @@ namespace websocket::lua {
 
 
 
-	// ------------------------------------------------------------------
-	// Events -> Lua callbacks
-	// ------------------------------------------------------------------
-
 	// Calls the function and its `nargs` arguments already on the stack.
 	static void CallHandler( lua_State *L, core::Context &ctx, int nargs, const char *event ) {
 		if ( lua_pcall( L, nargs, 0, 0 ) != LUA_OK ) {
@@ -1522,10 +1506,6 @@ namespace websocket::lua {
 	}
 
 
-
-	// ------------------------------------------------------------------
-	// Client object
-	// ------------------------------------------------------------------
 
 	static bool ValidCloseCode( lua_Integer code ) {
 		return code == 1000 || ( code >= 1001 && code <= 1003 ) || ( code >= 1007 && code <= 1014 ) || ( code >= 3000 && code <= 4999 );
@@ -1788,10 +1768,6 @@ namespace websocket::lua {
 
 
 
-	// ------------------------------------------------------------------
-	// Connection object
-	// ------------------------------------------------------------------
-
 	// __gc: releases the value kept by setData()
 	static int connection_gc( lua_State *L ) {
 		auto *ud = static_cast<ConnectionUD *>( lua_touserdata( L, 1 ) );
@@ -2039,10 +2015,6 @@ namespace websocket::lua {
 
 
 
-	// ------------------------------------------------------------------
-	// Module
-	// ------------------------------------------------------------------
-
 	// websocket.server( options ) -> server | nil, err
 	//
 	// Options (all optional, see ParseOptions):
@@ -2158,7 +2130,7 @@ namespace websocket::lua {
 	// Creates the metatables of the server / connection / client objects once per Lua state
 	// (they live in its registry).
 	static void RegisterMetatables( lua_State *L ) {
-		// --- Server object
+		// Server object
 		if ( luaL_newmetatable( L, SERVER_MT ) ) {
 			// clang-format off
 			static const struct luaL_Reg methods[] = {
@@ -2190,7 +2162,7 @@ namespace websocket::lua {
 		}
 		lua_pop( L, 1 );
 
-		// --- Client object
+		// Client object
 		if ( luaL_newmetatable( L, CLIENT_MT ) ) {
 			// clang-format off
 			static const struct luaL_Reg methods[] = {
@@ -2215,7 +2187,7 @@ namespace websocket::lua {
 		}
 		lua_pop( L, 1 );
 
-		// --- Connection object
+		// Connection object
 		if ( luaL_newmetatable( L, CONNECTION_MT ) ) {
 			// clang-format off
 			static const struct luaL_Reg methods[] = {

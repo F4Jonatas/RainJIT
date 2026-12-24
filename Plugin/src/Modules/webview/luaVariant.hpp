@@ -394,7 +394,7 @@ namespace luaVariant {
 			if ( argc > kMaxArgs )
 				return DISP_E_BADPARAMCOUNT;
 
-			// ----- function object: the default member is the call
+			// Function object: the default member is the call
 			if ( m_isFunction ) {
 				if ( id != DISPID_VALUE )
 					return DISP_E_MEMBERNOTFOUND;
@@ -403,7 +403,7 @@ namespace luaVariant {
 				return Describe( res, L"[Lua function]" );
 			}
 
-			// ----- table object (read-only)
+			// Table object (read-only)
 			if ( id == DISPID_VALUE )
 				return Describe( res, L"[Lua table]" );
 			if ( flags & ( DISPATCH_PROPERTYPUT | DISPATCH_PROPERTYPUTREF ) )

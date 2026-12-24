@@ -241,7 +241,7 @@ namespace tooltip {
 
 		const MonitorInfo monitor = MonitorInfo::at( anchor );
 
-		// ---- render only when needed ---------------------------------------
+		// Render only when needed
 		bool rendered = false;
 
 		if ( dirty.Render || Canvas.Bits == nullptr || monitor.Dpi != LastDpi ) {
@@ -256,7 +256,7 @@ namespace tooltip {
 			rendered = true;
 		}
 
-		// ---- position (flip near the edges, then clamp) --------------------
+		// Position: flip near the edges, then clamp
 		const RECT &work = monitor.Work;
 		const int w = Canvas.Width;
 		const int h = Canvas.Height;
@@ -285,7 +285,7 @@ namespace tooltip {
 		x = ( std::max )( static_cast<int>( work.left ), ( std::min )( x, static_cast<int>( work.right ) - w ) );
 		y = ( std::max )( static_cast<int>( work.top ), ( std::min )( y, static_cast<int>( work.bottom ) - h ) );
 
-		// ---- window attributes ---------------------------------------------
+		// Window attributes
 		Win.AutoFadeMs = Opts.FadeDuration;
 
 		if ( dirty.Style ) {
@@ -295,14 +295,14 @@ namespace tooltip {
 			applyBackdrop();
 		}
 
-		// ---- present or just move ------------------------------------------
+		// Present or just move
 		if ( rendered || dirty.Style ) {
 			if ( !Win.present( Canvas, x, y ) )
 				return false;
 		} else
 			Win.moveTo( x, y );
 
-		// ---- visibility (fade-in) + timer ----------------------------------
+		// Visibility (fade-in) and timer
 		if ( dirty.Show )
 			Win.show( Opts.FadeDuration, rendered );
 

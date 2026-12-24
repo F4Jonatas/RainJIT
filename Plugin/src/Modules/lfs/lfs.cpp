@@ -58,10 +58,6 @@ namespace lfs {
 
 
 
-		// ---------------------------------------------------------------------
-		// Helpers
-		// ---------------------------------------------------------------------
-
 		/// UTF-8 Lua string to a UTF-16 path, safe for long paths.
 		std::wstring toPath( const char *utf8 ) {
 			return fs::extendedPath( utf8_to_wstring( utf8 ) );
@@ -135,10 +131,6 @@ namespace lfs {
 		}
 
 
-
-		// ---------------------------------------------------------------------
-		// Attributes
-		// ---------------------------------------------------------------------
 
 		const char *modeName( unsigned short mode ) {
 			if ( mode & _S_IFREG )
@@ -371,10 +363,6 @@ namespace lfs {
 
 
 
-		// ---------------------------------------------------------------------
-		// Directories and links
-		// ---------------------------------------------------------------------
-
 		int changeDir( lua_State *L ) {
 			const char *path = luaL_checkstring( L, 1 );
 
@@ -522,10 +510,6 @@ namespace lfs {
 
 
 
-		// ---------------------------------------------------------------------
-		// Locks and file mode
-		// ---------------------------------------------------------------------
-
 		/// FILE* of a Lua file handle (the first field of the LuaJIT io userdata).
 		FILE *checkFile( lua_State *L, int index, const char *function ) {
 			auto **file = static_cast<FILE **>( luaL_checkudata( L, index, "FILE*" ) );
@@ -646,10 +630,6 @@ namespace lfs {
 		}
 
 
-
-		// ---------------------------------------------------------------------
-		// Extensions (formerly lfs.utils)
-		// ---------------------------------------------------------------------
 
 		/**
 		 * @brief Check if a file or directory exists.

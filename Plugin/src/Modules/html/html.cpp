@@ -27,10 +27,7 @@
 
 namespace html {
 
-	/* ============================================================
-		Internal logging helper
-	============================================================ */
-
+	/** @brief Internal logging helper. */
 	static void HtmlLog( lua_State *L, int level, const char *msg ) {
 #ifdef __RAINMETERAPI_H__
 		lua_getfield( L, LUA_REGISTRYINDEX, "__html_measure" );
@@ -46,10 +43,6 @@ namespace html {
 	}
 
 
-
-	/* ============================================================
-		html.parse(html_string)
-	============================================================ */
 
 	/**
 	 * @brief C++ entry point of `html.parse()`; see html.hpp.
@@ -103,10 +96,7 @@ namespace html {
 
 
 
-	/* ============================================================
-		luaopen_html
-	============================================================ */
-
+	/** @brief Module loader: creates the metatables and returns the module table. */
 	static int luaopen_html( lua_State *L ) {
 		/* Create metatables */
 		CreateDocumentMeta( L );
@@ -123,10 +113,6 @@ namespace html {
 	}
 
 
-
-	/* ============================================================
-		RegisterModule
-	============================================================ */
 
 	void RegisterModule( lua_State *L, Measure *measure ) {
 		// Store Measure* in the Lua registry so binding functions can log via RmLog.

@@ -23,9 +23,7 @@
 #include <utils/strings.hpp>
 
 
-// ---------------------------------------------------------------------------
-// Forward declarations for processors and bindings (keyboard.cpp / mouse.cpp)
-// ---------------------------------------------------------------------------
+// Processors and bindings defined in keyboard.cpp and mouse.cpp
 namespace hotkey {
 	bool ProcessKeyboardEvents ( Context *ctx );
 	bool ProcessMouseEvents    ( Context *ctx );
@@ -37,9 +35,7 @@ extern LRESULT CALLBACK LowLevelKeyboardProc ( int nCode, WPARAM wParam, LPARAM 
 extern LRESULT CALLBACK LowLevelMouseProc    ( int nCode, WPARAM wParam, LPARAM lParam );
 
 
-// ---------------------------------------------------------------------------
-// Hidden window WndProc - named static, no lambdas
-// ---------------------------------------------------------------------------
+/** @brief Window procedure of the hidden window (a named static function, not a lambda). */
 static LRESULT CALLBACK HotkeyWndProc( HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam ) {
 	if ( msg == WM_CREATE ) {
 		CREATESTRUCTW *cs = reinterpret_cast<CREATESTRUCTW *>( lParam );
@@ -58,9 +54,6 @@ static LRESULT CALLBACK HotkeyWndProc( HWND hwnd, UINT msg, WPARAM wParam, LPARA
 }
 
 
-// ---------------------------------------------------------------------------
-// Global state definitions
-// ---------------------------------------------------------------------------
 namespace hotkey {
 	namespace internal {
 
@@ -186,9 +179,7 @@ namespace hotkey {
 } // namespace hotkey
 
 
-// ---------------------------------------------------------------------------
-// Module table functions - registered via luaL_Reg
-// ---------------------------------------------------------------------------
+// Module table functions, registered via luaL_Reg
 
 static int hotkey_keyboard( lua_State *L ) {
 	return hotkey::hotkeyKeyboard( L );
@@ -207,9 +198,6 @@ static const luaL_Reg hotkey_module[] = {
 // clang-format on
 
 
-// ---------------------------------------------------------------------------
-// ProcessMessages / luaopen_hotkey / RegisterModule / Cleanup
-// ---------------------------------------------------------------------------
 namespace hotkey {
 
 	int ProcessMessages( Measure *measure ) {

@@ -115,10 +115,6 @@ namespace trident {
 		}
 	}
 
-	// -------------------------------------------------------------------------
-	// Module entry point
-	// -------------------------------------------------------------------------
-
 	extern "C" int luaopen_trident( lua_State *L ) {
 		Measure *measure = (Measure *)lua_touserdata( L, lua_upvalueindex( 1 ) );
 		lua_newtable( L );
