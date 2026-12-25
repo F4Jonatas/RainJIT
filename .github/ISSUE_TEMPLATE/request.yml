@@ -1,5 +1,5 @@
 name: Resource Request
-about: Request a new module or Skin to be added to the bundle.
+description: Request a new module or Skin to be added to the bundle.
 title: "[Request]: "
 labels: ["request"]
 body:
@@ -12,7 +12,7 @@ body:
         > **Note:** the issue author is shown automatically by GitHub next to the title.
         > If the copyright holder is different from you, list them in the **Copyright** field below.
 
-  # 1 ── Nome do recurso
+  # 1. Resource name
   - type: input
     id: resource_name
     attributes:
@@ -22,7 +22,7 @@ body:
     validations:
       required: true
 
-  # 2 ── Tipo do recurso (SEM default)
+  # 2. Resource type (no default)
   - type: dropdown
     id: resource_type
     attributes:
@@ -37,7 +37,7 @@ body:
     validations:
       required: true
 
-  # 3 ── Link do arquivo
+  # 3. File link
   - type: input
     id: resource_link
     attributes:
@@ -48,7 +48,7 @@ body:
     validations:
       required: true
 
-  # 4 ── Descrição
+  # 4. Description
   - type: textarea
     id: resource_description
     attributes:
@@ -58,7 +58,7 @@ body:
     validations:
       required: true
 
-  # 5 ── Preview (link OU Base64) — opcional
+  # 5. Preview, as a link or Base64 (optional)
   - type: textarea
     id: preview
     attributes:
@@ -71,7 +71,7 @@ body:
     validations:
       required: false
 
-  # 6 ── Dependências
+  # 6. Dependencies
   - type: checkboxes
     id: dependencies
     attributes:
@@ -83,7 +83,7 @@ body:
         - label: "Other (specific)"
         - label: "Rainmeter version requirement (specify below)"
 
-  # 7 ── Copyright (NOVO — obrigatório, separado por ";")
+  # 7. Copyright (required, names separated by ";")
   - type: input
     id: copyright
     attributes:
@@ -95,7 +95,7 @@ body:
     validations:
       required: true
 
-  # 8 ── Licença (obrigatória, sem default)
+  # 8. License (required, no default)
   - type: dropdown
     id: license
     attributes:
@@ -116,7 +116,7 @@ body:
     validations:
       required: true
 
-  # 9 ── Confirmação final
+  # 9. Final confirmation
   - type: checkboxes
     id: confirmation
     attributes:

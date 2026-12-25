@@ -24,12 +24,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          sparse-checkout: Plugin
 
       - name: Configure MSBuild
         uses: microsoft/setup-msbuild@v3
 
+      # The post-build step installs the DLL on a local Rainmeter, which the runner does not have.
       - name: Build (Release)
-        run: msbuild Plugin/RainJIT.sln /m /p:Configuration=Release /p:Platform=${{ matrix.platform }}
+        run: msbuild Plugin/RainJIT.sln /m /p:Configuration=Release /p:Platform=${{ matrix.platform }} /p:PostBuildEventUseInBuild=false
 
       - name: Upload DLL
         uses: actions/upload-artifact@v7

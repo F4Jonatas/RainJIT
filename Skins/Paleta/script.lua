@@ -1,7 +1,8 @@
 --- Paleta skin: shows the colors that the `paleta` module extracts from images.
 --
 -- Each row has one image, its `vibrant()` colors below it and its `extract()`
--- colors at the side. Hovering a meter shows the name and value of its color.
+-- colors at the side. The last row has the accent color of Windows. Hovering a
+-- meter shows the name and value of its color.
 --
 -- @script Paleta
 -- @author F4Jonatas
@@ -15,6 +16,7 @@ local glass   = require( 'glass' )
 
 local IMAGES = 4
 local ROLES = { 'Vibrant', 'Muted', 'DarkVibrant', 'DarkMuted', 'LightVibrant', 'LightMuted' }
+local SYSTEM = { 'Light1', 'Light2', 'Light3', 'Accent', 'Dark3', 'Dark2', 'Dark1' }
 local EMPTY = '255,255,255,18'
 
 -- `tips[ meterName ] = { title, text, border }`
@@ -172,6 +174,26 @@ end
 
 
 
+--- Fills the row of the accent color of Windows.
+-- @local
+local function accent()
+	local colors, err = paleta.system()
+
+	if not colors then
+		describe( 'sys-accent', 'Accent', err )
+		return
+	end
+
+	local note = string.format( 'Apps: %s\nTaskbar: %s',
+		colors.AppsDark and 'dark' or 'light', colors.SystemDark and 'dark' or 'light' )
+
+	for _, name in ipairs( SYSTEM ) do
+		paint( 'sys-'.. name:lower(), name, colors[ name ], note )
+	end
+end
+
+
+
 function rain:init()
 	local width = tonumber( rain:var( 'VIBRANT_WIDTH' )) or 0
 
@@ -181,6 +203,8 @@ function rain:init()
 
 	-- The images are not read again.
 	paleta.close()
+
+	accent()
 
 	rain:bang( '!updateMeter', '*' )
 	rain:bang( '!redraw' )

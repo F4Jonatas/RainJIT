@@ -195,6 +195,25 @@ end
 
 
 
+--- Reads the accent color and the theme of Windows.
+--
+-- `paleta.system` is only loaded on the first call.
+--
+-- @treturn[1] table `Accent`, `Light1` to `Light3` and `Dark1` to `Dark3` as
+-- `{ r, g, b }`, plus `AppsDark` and `SystemDark`.
+-- @treturn[2] nil
+-- @treturn[2] string Error message.
+-- @usage
+-- local colors = paleta.system()
+-- if colors then
+-- 	rain:var( 'ACCENT', table.concat( colors.Accent, ',' ))
+-- end
+function M.system()
+	return require( 'paleta.system' ).read()
+end
+
+
+
 --- Releases WIC.
 -- @usage paleta.close()
 function M.close()

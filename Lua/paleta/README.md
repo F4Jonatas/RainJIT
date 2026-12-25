@@ -29,6 +29,7 @@
   - [Method `image:vibrant()`](#large_orange_diamond-method-imagevibrant)
   - [Method `image:extract()`](#large_orange_diamond-method-imageextract)
   - [Method `paleta.wallpaper()`](#large_orange_diamond-method-paletawallpaper)
+  - [Method `paleta.system()`](#large_orange_diamond-method-paletasystem)
   - [Method `paleta.close()`](#large_orange_diamond-method-paletaclose)
   - [Object `Swatch`](#diamond_shape_with_a_dot_inside-object-swatch)
 - [Matching the Vibrant.js demo](#matching-the-vibrantjs-demo)
@@ -64,6 +65,7 @@ It offers two independent sets of colors:
 - **Vibrant.js palette** – same roles and selection as the web library
 - **Skin theme** – text colors with a guaranteed WCAG contrast ratio
 - **Wallpaper** – finds the image of the Windows wallpaper, per monitor
+- **System colors** – accent color of Windows, its tones and the dark theme
 - **Color profiles** – pixels are converted to sRGB, as browsers do
 - **Resizing** – read the image at any width or height
 - **Transparency** – transparent pixels are left out of the palette
@@ -266,6 +268,38 @@ To follow the changes of the wallpaper, call it from time to time and load the i
 <br>
 
 
+### :large_orange_diamond: Method `paleta.system()`
+
+Reads the accent color and the theme of Windows from the registry. It reads no image, and its module is only loaded on the first call.
+
+```lua
+-- @usage paleta.system()
+-- @return (table) Named { r, g, b } colors, plus AppsDark and SystemDark, or nil
+-- @return (string) Error message, when the first value is nil
+
+local colors = paleta.system()
+
+if colors then
+  rain:var( 'Accent', table.concat( colors.Accent, ',' ))
+end
+```
+
+| Name              | Description                                          |
+| :--               | :--                                                  |
+| `Accent`          | Accent color of Windows                              |
+| `Light1`–`Light3` | Light tones of the accent, `Light1` is the lightest  |
+| `Dark1`–`Dark3`   | Dark tones of the accent, `Dark1` is the darkest     |
+| `AppsDark`        | `true` when applications use the dark theme          |
+| `SystemDark`      | `true` when the taskbar and the Start menu are dark  |
+
+The values are read on each call, so call it again to follow the changes.
+
+> [!NOTE]
+> The tones come from the registry value `AccentPalette`, which Microsoft does not document.
+
+<br>
+
+
 ### :large_orange_diamond: Method `paleta.close()`
 
 Releases WIC. Call it after the images are loaded; a later `paleta.load()` starts it again.
@@ -343,7 +377,7 @@ Pixels are converted to sRGB before any calculation, with no option to set:
 
 ## Example skin
 
-[**Skins/Paleta**](../../Skins/Paleta) shows four images with the colors of `vibrant()` below each one and the colors of `extract()` at the side. Hovering a meter shows the name and value of its color with the [**tooltip**](../../assets/doc/TOOLTIP-README.md) module.
+[**Skins/Paleta**](../../Skins/Paleta) shows four images with the colors of `vibrant()` below each one and the colors of `extract()` at the side. The last row has the colors of `system()`. Hovering a meter shows the name and value of its color with the [**tooltip**](../../assets/doc/TOOLTIP-README.md) module.
 
 The variable `VIBRANT_WIDTH` of the skin sets the width read from the images; `0` keeps the original size.
 
@@ -388,6 +422,7 @@ The variable `VIBRANT_WIDTH` of the skin sets the width read from the images; `0
 | `vbox.lua`      | Color quantizer (Modified Median Cut) |
 | `wic.lua`       | Image loading and resizing            |
 | `wallpaper.lua` | Finds the Windows wallpaper           |
+| `system.lua`    | Accent color and theme of Windows     |
 | `icc.lua`       | Color profile conversion              |
 
 ---

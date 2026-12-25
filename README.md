@@ -7,16 +7,18 @@
 
   <br>
 
-  ![Rainmeter v5+](https://img.shields.io/badge/Rainmeter%20v5%2B-plugin-blue)
-  ![LuaJIT](https://img.shields.io/badge/LuaJIT-2.1-orange)
-  ![License](https://img.shields.io/badge/license-GPLv2-green)
+  [![Rainmeter v5+](https://img.shields.io/badge/Rainmeter%20v5%2B-plugin-blue)](https://github.com/rainmeter/rainmeter-plugin-sdk)
+  [![LuaJIT](https://img.shields.io/badge/LuaJIT-2.1-orange)](https://luajit.org/luajit.html)
+  [![License](https://img.shields.io/badge/license-GPLv2-green)](https://github.com/F4Jonatas/RainJIT?tab=GPL-2.0-1-ov-file)
   ![Platform](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows)
   ![Architecture](https://img.shields.io/badge/arch-x86%20%7C%20x64-lightgrey)
-  <!-- ![Build](https://github.com/F4Jonatas/RainJIT/actions/workflows/build.yml/badge.svg) -->
+  [![Build](https://github.com/F4Jonatas/RainJIT/actions/workflows/build.yml/badge.svg)](https://github.com/F4Jonatas/RainJIT/actions/workflows/build.yml)
   ![Visual Studio](https://img.shields.io/badge/Visual%20Studio-2022-purple?logo=visualstudio)
   ![C++20](https://img.shields.io/badge/C%2B%2B-20-blue?logo=c%2B%2B)
   ![LLVM Style](https://img.shields.io/badge/style-LLVM-orange)
   ![Docs](https://img.shields.io/badge/docs-Doxygen-blue)
+  [![Downloads](https://img.shields.io/github/downloads/F4Jonatas/RainJIT/total?color=d10c2b&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0xMiAzdjEyTTcgMTBsNSA1IDUtNU00IDIxaDE2Ii8%2BPC9zdmc%2B)](https://github.com/F4Jonatas/RainJIT/releases)
+
 
   <br>
   <br>
@@ -911,11 +913,13 @@ If you are contributing documentation or changes to the source code, please ensu
 - [**HTML**](./assets/doc/HTML-README.md) — **_RainJIT_**
 - [**WebSocket**](./assets/doc/WEBSOCKET-README.md) — **_RainJIT_** — (_Inspiration_ [**µWebSockets**](https://github.com/uNetworking/uWebSockets))
 - [**JSON/JSON5**](./assets/doc/JSON-README.md) — **_RainJIT_**
+- [**Tooltip**](./assets/doc/TOOLTIP-README.md) — **_RainJIT_**
 
 <br>
 
 **Class Module**
 - [**Glass**](./Lua/glass/README.md) — [**_F4Jonatas_**](https://github.com/F4Jonatas) — (_Inspiration_ [**FrostedGlass**](https://github.com/KazukiGames82/FrostedGlass))
+- [**Paleta**](./Lua/paleta/README.md) — [**_F4Jonatas_**](https://github.com/F4Jonatas)
 - [**Meter**](./Lua/meter/METER-README.md) — [**_F4Jonatas_**](https://github.com/F4Jonatas)
   - [**Animate**](./Lua/meter/ANIMATE-README.md) — [**_F4Jonatas_**](https://github.com/F4Jonatas)
   - [**Shape**](./Lua/meter/SHAPE-README.md) — [**_F4Jonatas_**](https://github.com/F4Jonatas)
