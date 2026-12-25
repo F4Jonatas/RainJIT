@@ -1,16 +1,12 @@
-name: Resource Request
-description: Request a new module or Skin to be added to the bundle.
-title: "[Request]: "
-labels: ["request"]
+name: Submit a Resource
+description: Submit a module or Skin to the catalog.
+title: "[Submit]: "
+labels: ["submit"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for suggesting a new resource for the project!
-        Please fill out the form below with as much detail as possible so your request can be reviewed properly.
-
-        > **Note:** the issue author is shown automatically by GitHub next to the title.
-        > If the copyright holder is different from you, list them in the **Copyright** field below.
+        Thanks for sharing a resource! Fill out the form below to submit it to the catalog.
 
   # 1. Resource name
   - type: input
@@ -27,7 +23,7 @@ body:
     id: resource_type
     attributes:
       label: Resource Type
-      description: Select the category that best describes your request.
+      description: Select the category that best describes your submission.
       options:
         - Module (.dll)
         - Module (.lua)
@@ -58,16 +54,13 @@ body:
     validations:
       required: true
 
-  # 5. Preview, as a link or Base64 (optional)
+  # 5. Preview, as an uploaded image or a link (optional)
   - type: textarea
     id: preview
     attributes:
       label: Preview / Screenshot (optional)
-      description: |
-        Paste an image link **or** a Base64-encoded image.
-        Base64 limit: ~32,000 characters (the entire issue body is capped at 65,536 characters by GitHub).
-        For images larger than ~24 KB, prefer a link instead of Base64.
-      placeholder: "Paste image markdown, a URL, or a data:image/...;base64,... string..."
+      description: Drag and drop or paste an image here. You can also paste a link to an image.
+      placeholder: "Drop an image, paste it with Ctrl+V, or paste its link"
     validations:
       required: false
 
@@ -89,7 +82,7 @@ body:
     attributes:
       label: Copyright
       description: |
-        **Mandatory.** Name(s) of the author(s) / copyright holder(s) of this resource.
+        Name(s) of the author(s) / copyright holder(s) of this resource.
         Separate multiple authors with a semicolon `;`.
       placeholder: "Example: John Doe; Jane Smith"
     validations:
@@ -101,7 +94,7 @@ body:
     attributes:
       label: License
       description: |
-        **Mandatory.** The bundle redistributes files, so a license must be stated before anything is merged.
+        The bundle redistributes files, so a license must be stated before anything is merged.
         If you leave this wrong or invent a license the resource does not have,
         **you are responsible for the mistake** — the maintainer cannot verify licensing on your behalf.
       options:
@@ -116,18 +109,8 @@ body:
     validations:
       required: true
 
-  # 9. Final confirmation
-  - type: checkboxes
-    id: confirmation
+  # 9. Final notice
+  - type: markdown
     attributes:
-      label: Confirmation
-      description: Please confirm the items below before submitting.
-      options:
-        - label: I searched existing issues and did not find an identical request.
-          required: true
-        - label: I understand that this is a suggestion and may be ignored or deleted.
-          required: true
-        - label: I have verified and stated the correct copyright and license above, and I take responsibility if either is wrong.
-          required: true
-        - label: I understand that resources marked "Unknown / not stated" will not be merged into the bundle.
-          required: true
+      value: |
+        > **Note:** By sending this submission, you confirm that you searched the existing issues and that the copyright and license above are correct, under your responsibility. Submissions may be ignored or deleted.
