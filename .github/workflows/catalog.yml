@@ -1,4 +1,7 @@
-name: Catalog
+name: Catalog JSON
+
+run-name: >-
+  Catalog JSON: ${{ github.event.issue && format('#{0} {1}', github.event.issue.number, github.event.comment && 'comment' || github.event.action) || 'manual' }}
 
 on:
   issues:
