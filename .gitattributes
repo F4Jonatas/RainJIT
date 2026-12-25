@@ -12,7 +12,7 @@
 *.dll filter= diff= merge=lfs -text
 *.exe filter= diff= merge=lfs -text
 *.pdb filter=lfs diff=lfs merge=lfs -text
-*.lib filter=lfs diff=lfs merge=lfs -text
+*.lib binary
 *.ttf filter= diff= merge=lfs -text
 *.rmskin filter= diff= merge=lfs -text
 *.mp4 filter=lfs diff=lfs merge=lfs -text
