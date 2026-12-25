@@ -1,7 +1,7 @@
 /**
  * Builds `catalog.json` and keeps a copy of the downloadable files.
  *
- * Every open issue with the `submit` label, and without the `blocked` label,
+ * Every open issue with the `submit` label, and without the `report` label,
  * becomes one item. The body of the issue is the one written by the form
  * `.github/ISSUE_TEMPLATE/submit.yml`. The result is written into the checkout
  * of the `catalog` branch, and the workflow publishes it.
@@ -14,6 +14,7 @@
  * - `GITHUB_REPOSITORY`: `owner/name`
  * - `GITHUB_TOKEN`: token that can read the issues
  * - `CATALOG_DIR`: folder with the checkout of the `catalog` branch
+ * - `NOTICES_FILE`: where the comments for the submitters are written
  *
  * @file catalog.mjs
  * @author F4Jonatas
@@ -26,7 +27,8 @@ import { join } from 'node:path';
 
 const SCHEMA_VERSION = 1;
 const SUBMIT_LABEL = 'submit';
-const BLOCKED_LABEL = 'blocked';
+const REPORT_LABEL = 'report';
+const REPORT_COMMAND = /^\/report[ \t]+(?=\S)/i;
 const BRANCH = 'catalog';
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 120000;
@@ -62,12 +64,36 @@ const TYPES = {
 const repository = process.env.GITHUB_REPOSITORY;
 const token = process.env.GITHUB_TOKEN;
 const catalogDir = process.env.CATALOG_DIR;
+const noticesFile = process.env.NOTICES_FILE;
+
+// What could not be copied, by issue number, to tell the submitter.
+const problems = new Map();
+
+
+/**
+ * Throws on any API error, so a failure never empties the catalog.
+ *
+ * @param {string} query - GraphQL query.
+ * @param {object} variables
+ * @returns {Promise<object>} Data of the answer.
+ */
+async function graphql(query, variables) {
+	const response = await fetch('https://api.github.com/graphql', {
+		method: 'POST',
+		headers: { Authorization: `Bearer ${token}`, 'User-Agent': 'catalog-builder' },
+		body: JSON.stringify({ query, variables }),
+	});
+	const result = await response.json();
+
+	if (!response.ok || result.errors)
+		throw new Error(`GitHub API: ${JSON.stringify(result.errors ?? result)}`);
+
+	return result.data;
+}
 
 
 /**
  * Reads the open submissions.
- *
- * Throws on any API error, so a failure never empties the catalog.
  *
  * @returns {Promise<object[]>} Issues, as returned by the GraphQL API.
  */
@@ -91,17 +117,8 @@ async function fetchIssues() {
 	let cursor = null;
 
 	do {
-		const response = await fetch('https://api.github.com/graphql', {
-			method: 'POST',
-			headers: { Authorization: `Bearer ${token}`, 'User-Agent': 'catalog-builder' },
-			body: JSON.stringify({ query, variables: { owner, name, cursor } }),
-		});
-		const result = await response.json();
-
-		if (!response.ok || result.errors)
-			throw new Error(`GitHub API: ${JSON.stringify(result.errors ?? result)}`);
-
-		const page = result.data.repository.issues;
+		const data = await graphql(query, { owner, name, cursor });
+		const page = data.repository.issues;
 		issues.push(...page.nodes);
 		cursor = page.pageInfo.hasNextPage ? page.pageInfo.endCursor : null;
 	} while (cursor);
@@ -328,6 +345,16 @@ function exists(path) {
 
 
 /**
+ * @param {number} id - Number of the issue.
+ * @param {string} problem - Sentence shown to the submitter.
+ */
+function addProblem(id, problem) {
+	warn(`issue #${id}: ${problem}`);
+	problems.set(id, [...(problems.get(id) ?? []), problem]);
+}
+
+
+/**
  * Fills `directDownload` and `download` of an item.
  *
  * The copy is downloaded again only when the link or the submission changed.
@@ -371,7 +398,7 @@ async function keepCopy(item, url, previous) {
 	}
 	catch (error) {
 		item.directDownload = true;
-		warn(`issue #${item.id}: download failed (${error.message})`);
+		addProblem(item.id, `The file was not copied: ${error.message}.`);
 	}
 }
 
@@ -422,7 +449,7 @@ async function keepPreview(item, previous) {
 			item.preview[index] = copyAddress(item.id, 'preview', name);
 		}
 		catch (error) {
-			warn(`issue #${item.id}: image not copied (${error.message})`);
+			addProblem(item.id, `Image ${index + 1} was not copied: ${error.message}.`);
 		}
 	}
 }
@@ -530,19 +557,67 @@ function toItem(issue) {
 }
 
 
+/**
+ * The notice of an item that left the catalog with the `report` label.
+ *
+ * The reason comes from the `/report` comment, only when the label was added by
+ * the workflow. A label added by hand has no reason.
+ *
+ * @param {number} id - Number of the issue.
+ * @returns {Promise<string>} Text of the comment.
+ */
+async function removalNotice(id) {
+	const [owner, name] = repository.split('/');
+	const { repository: data } = await graphql(`
+		query($owner: String!, $name: String!, $number: Int!) {
+			repository(owner: $owner, name: $name) {
+				issue(number: $number) {
+					comments(last: 100) { nodes { body author { login } } }
+					timelineItems(last: 50, itemTypes: [LABELED_EVENT]) {
+						nodes { ... on LabeledEvent { label { name } actor { login } } }
+					}
+				}
+			}
+		}`, { owner, name, number: id });
+
+	const text = 'Your submission was removed from the catalog after a report.';
+	const labeled = data.issue.timelineItems.nodes.findLast((event) => event.label.name === REPORT_LABEL);
+	const command = data.issue.comments.nodes.findLast((comment) => REPORT_COMMAND.test(comment.body));
+
+	if (!labeled?.actor?.login.startsWith('github-actions') || !command)
+		return text;
+
+	// Inside a code block the reason cannot mention anyone or change the layout.
+	const reason = command.body.replace(REPORT_COMMAND, '').replaceAll('`', "'").trim().slice(0, 1000);
+
+	return `${text}\n\nReported by @${command.author?.login ?? 'ghost'}. Reason:\n\n\`\`\`text\n${reason}\n\`\`\``;
+}
+
+
 const catalogFile = join(catalogDir, 'catalog.json');
 const published = await readFile(catalogFile, 'utf8').then(JSON.parse, () => ({ items: [] }));
 const previousItems = new Map(published.items.map((item) => [item.id, item]));
 const items = [];
+const notices = [];
+const reported = [];
 
 for (const issue of await fetchIssues()) {
-	if (issue.labels.nodes.some((label) => label.name === BLOCKED_LABEL))
+	if (issue.labels.nodes.some((label) => label.name === REPORT_LABEL)) {
+		if (previousItems.has(issue.number))
+			reported.push(issue.number);
+
 		continue;
+	}
 
 	const result = toItem(issue);
 
 	if (!result) {
 		console.log(`::warning::issue #${issue.number}: ignored, it has no name or no link`);
+		notices.push({
+			issue: issue.number,
+			body: 'Your submission is not in the catalog: the name or the link is missing.',
+			once: 'ignored',
+		});
 		continue;
 	}
 
@@ -572,3 +647,22 @@ const catalog = {
 
 await writeFile(catalogFile, `${JSON.stringify(catalog, null, '\t')}\n`);
 console.log(`${items.length} item(s) in the catalog`);
+
+for (const item of items) {
+	const previous = previousItems.get(item.id);
+
+	if (previous && JSON.stringify(previous) === JSON.stringify(item))
+		continue;
+
+	const text = previous ? 'Your submission was updated in the catalog.' : 'Your submission is now in the catalog.';
+	const failed = (problems.get(item.id) ?? []).map((problem) => `- ${problem}`).join('\n');
+
+	notices.push({ issue: item.id, body: failed ? `${text}\n\n${failed}` : text });
+}
+
+for (const id of reported)
+	notices.push({ issue: id, body: await removalNotice(id) });
+
+// Posted by `notify.mjs` after the catalog is published.
+if (noticesFile)
+	await writeFile(noticesFile, JSON.stringify(notices));
