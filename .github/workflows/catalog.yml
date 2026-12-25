@@ -1,0 +1,53 @@
+name: Catalog
+
+on:
+  issues:
+    types: [opened, edited, closed, reopened, labeled, unlabeled, deleted, transferred]
+
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: read
+
+jobs:
+  build:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.issue.labels.*.name, 'submit') ||
+      github.event.label.name == 'submit'
+
+    runs-on: ubuntu-latest
+
+    # One run at a time. Each run rebuilds the whole catalog.
+    concurrency:
+      group: catalog
+
+    steps:
+      - name: Checkout script
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+
+      - name: Checkout catalog branch
+        uses: actions/checkout@v7
+        with:
+          ref: catalog
+          path: catalog
+
+      - name: Build catalog
+        run: node .github/scripts/catalog.mjs
+        env:
+          CATALOG_DIR: catalog
+          GITHUB_TOKEN: ${{ github.token }}
+
+      # The branch keeps a single commit, so removed files do not stay in the history.
+      - name: Publish
+        working-directory: catalog
+        run: |
+          git add -A
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          commit=$(git commit-tree "$(git write-tree)" -m 'Update catalog')
+          git push --force-with-lease=catalog:"$(git rev-parse HEAD)" origin "$commit:refs/heads/catalog"

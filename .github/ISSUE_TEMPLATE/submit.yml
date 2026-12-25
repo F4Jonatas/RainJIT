@@ -40,6 +40,7 @@ body:
       label: Resource Link
       description: |
         Direct link to the resource file. In most cases this is a Rainmeter forum thread.
+        Files larger than 50 MB are not copied to the catalog, only the link is kept.
       placeholder: "https://forum.rainmeter.net/viewtopic.php?t=12345"
     validations:
       required: true
