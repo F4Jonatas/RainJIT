@@ -578,7 +578,7 @@ function toItem(issue) {
  * The notice of an item that left the catalog with the `report` label.
  *
  * The reason comes from the `/report` comment, only when the label was added by
- * the workflow. A label added by hand has no reason. Who reported is not told.
+ * the workflow. A label added by hand has no reason.
  *
  * @param {number} id - Number of the issue.
  * @returns {Promise<string>} Text of the comment.
@@ -589,7 +589,7 @@ async function removalNotice(id) {
 		query($owner: String!, $name: String!, $number: Int!) {
 			repository(owner: $owner, name: $name) {
 				issue(number: $number) {
-					comments(last: 100) { nodes { body } }
+					comments(last: 100) { nodes { body author { login } } }
 					timelineItems(last: 50, itemTypes: [LABELED_EVENT]) {
 						nodes { ... on LabeledEvent { label { name } actor { login } } }
 					}
@@ -607,7 +607,7 @@ async function removalNotice(id) {
 	// Inside a code block the reason cannot mention anyone or change the layout.
 	const reason = command.body.replace(REPORT_COMMAND, '').replaceAll('`', "'").trim().slice(0, 1000);
 
-	return `${text}\n\nReason:\n\n\`\`\`text\n${reason}\n\`\`\``;
+	return `${text}\n\nReported by @${command.author?.login ?? 'ghost'}. Reason:\n\n\`\`\`text\n${reason}\n\`\`\``;
 }
 
 
