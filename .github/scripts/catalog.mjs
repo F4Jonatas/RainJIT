@@ -32,7 +32,7 @@ import { access, appendFile, mkdir, readdir, readFile, rm, writeFile } from 'nod
 import { isIP } from 'node:net';
 import { join } from 'node:path';
 
-import { findBlocked, Pending, scanFile, scanImage, scanUrl } from './scan.mjs';
+import { findBlocked, Pending, REMOVED_TEXT, scanFile, scanImage, scanUrl } from './scan.mjs';
 
 const SCHEMA_VERSION = 1;
 // Raised when the rules of the scan change, so every item is scanned again.
@@ -466,20 +466,17 @@ async function readImages(addresses) {
 
 
 /**
- * @param {object} submission - `url`, `links` and `text` of the fields, and the
+ * @param {object} submission - `url` and `links` of the fields, and the
  *   addresses of the `images`.
  * @returns {Promise<object>} `result`, one of the scan labels, with what was
  *   read from the file and the images.
  */
-async function examine({ url, links, text, images }) {
+async function examine({ url, links, images }) {
 	const answer = {
 		result: SKIPPED, sha256: null, executables: [], commands: [], threats: [],
 		images: [], problems: [], file: null, direct: false,
 	};
 	const suspect = (threat) => ({ ...answer, result: SUSPECT, threats: [threat] });
-
-	if (findBlocked(text))
-		return suspect('the text has a blocked command');
 
 	if (links.length > MAX_LINKS)
 		return suspect('the text has too many links');
@@ -733,7 +730,7 @@ function toItem(issue) {
 	const links = [...new Set(text.match(LINK) ?? [])];
 	const images = [...new Set(form.preview.match(/https?:\/\/[^\s<>"'()[\]]+/g) ?? [])];
 
-	return { item, url, links, text, images };
+	return { item, url, links, images };
 }
 
 
@@ -755,10 +752,14 @@ function removalNotice(issue, reports) {
 	if (!report || !lastLabel(issue, REPORT_LABEL)?.actor?.login.startsWith('github-actions'))
 		return text;
 
-	// Inside a code block the reason cannot mention anyone or change the layout.
-	const reason = (report.body.split(/^### Reason\s*$/m)[1] ?? '').replaceAll('`', "'").trim().slice(0, 1000);
+	// `preview.mjs` may not have replaced the text yet.
+	const removed = findBlocked(report.body) || report.body.includes(REMOVED_TEXT);
+	const written = (report.body.split(/^### Reason\s*$/m)[1] ?? '').replaceAll('`', "'").trim().slice(0, 1000);
 
-	return `${text}\n\nReported by @${report.author?.login ?? 'ghost'}. Reason:\n\n\`\`\`text\n${reason}\n\`\`\``;
+	// Inside a code block the reason cannot mention anyone or change the layout.
+	const reason = removed ? REMOVED_TEXT : `\`\`\`text\n${written}\n\`\`\``;
+
+	return `${text}\n\nReported by @${report.author?.login ?? 'ghost'}. Reason:\n\n${reason}`;
 }
 
 
@@ -775,6 +776,19 @@ for (const issue of await fetchIssues(SUBMIT_LABEL)) {
 	if (hasLabel(issue, REPORT_LABEL)) {
 		if (previousItems.has(issue.number))
 			reported.push(issue);
+
+		continue;
+	}
+
+	// The command may still be there, or `preview.mjs` has already replaced it.
+	if (findBlocked(issue.body) || issue.body.includes(REMOVED_TEXT)) {
+		if (!process.env.CHECK_ONLY && !hasLabel(issue, SUSPECT)) {
+			await setScanLabel(issue, SUSPECT);
+			notices.push({
+				issue: issue.number,
+				body: 'The antivirus flagged your submission, so it is not in the catalog.\n\n- the text has a blocked command',
+			});
+		}
 
 		continue;
 	}

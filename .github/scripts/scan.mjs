@@ -62,6 +62,10 @@ const LISTED = [
 ];
 
 /** The scan did not finish: it is tried again on another run. */
+// Takes the place of a text with a blocked command. GitHub shows it as a tag.
+export const REMOVED_TEXT = '<kbd>A suspicious command was found in this text, so it was removed.</kbd>';
+
+
 export class Pending extends Error {
 	/**
 	 * @param {string} message

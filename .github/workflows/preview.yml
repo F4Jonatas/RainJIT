@@ -12,9 +12,8 @@ permissions:
   issues: write
 
 jobs:
+  # Every issue: a suspicious text is removed from any of them.
   preview:
-    if: contains(github.event.issue.labels.*.name, 'submit')
-
     runs-on: ubuntu-latest
 
     concurrency:
@@ -26,7 +25,7 @@ jobs:
         with:
           sparse-checkout: .github/scripts
 
-      - name: Show the preview images
+      - name: Check the text and show the images
         run: node .github/scripts/preview.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}

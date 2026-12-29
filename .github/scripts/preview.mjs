@@ -1,6 +1,9 @@
 /**
- * Turns the image links of the preview field into Markdown images, so they are
- * shown in the issue, and ends the issue with a link to report it.
+ * Edits an issue after it is opened or changed.
+ *
+ * In any issue, a text with a blocked command is replaced by a notice. In a
+ * submission, the image links of the preview field also become Markdown images,
+ * so they are shown, and the issue ends with a link to report it.
  *
  * Only a link alone on its line, with the extension of an image, is changed.
  * The link to report opens the form with the number of the item. `catalog.mjs`
@@ -16,6 +19,8 @@
  * @author F4Jonatas
  * @license GPL v2.0 License
  */
+
+import { findBlocked, REMOVED_TEXT } from './scan.mjs';
 
 const PREVIEW_TITLE = '### Preview / Screenshot (optional)';
 const NEXT_TITLE = '### Dependencies';
@@ -71,10 +76,52 @@ function toImage(line) {
 }
 
 
-// The body is read now, not taken from the event, to keep a newer edit.
-const { body } = await issue('GET');
-const lines = (body ?? '').split('\n');
-const start = lines.findIndex((line) => line.trimEnd() === PREVIEW_TITLE);
+/**
+ * Replaces each field with a blocked command and keeps the titles of the form.
+ * When the command is only seen in the whole text, every field is replaced, but
+ * not the number of a report.
+ *
+ * @param {string} body - Text of the issue.
+ * @returns {string}
+ */
+function removeSuspicious(body) {
+	const parts = body.split(/^(?=### )/m);
+	let flagged = parts.filter(findBlocked);
+
+	if (!flagged.length)
+		flagged = parts.filter((part) => !/^### Item Number\s+#?\d+\s*$/.test(part));
+
+	return parts.map((part) => {
+		if (!flagged.includes(part))
+			return part;
+
+		const title = part.match(/^### [^\n]*\n/)?.[0];
+		return `${title ? `${title}\n` : ''}${REMOVED_TEXT}\n\n`;
+	}).join('').trimEnd();
+}
+
+
+// The issue is read now, not taken from the event, to keep a newer edit.
+const current = await issue('GET');
+const body = current.body ?? '';
+const changes = {};
+let safe = body;
+
+if (findBlocked(`${current.title}\n${body}`)) {
+	const inTitle = findBlocked(current.title);
+	const inBody = findBlocked(body);
+
+	// A command split between both is only removed by replacing both.
+	if (inTitle || !inBody)
+		changes.title = 'Suspicious text removed';
+
+	if (inBody || !inTitle)
+		safe = removeSuspicious(body);
+}
+
+const submission = current.labels.some((label) => label.name === 'submit');
+const lines = safe.split('\n');
+const start = submission ? lines.findIndex((line) => line.trimEnd() === PREVIEW_TITLE) : -1;
 const end = lines.findIndex((line, index) => index > start && line.trimEnd() === NEXT_TITLE);
 let changed = 0;
 
@@ -98,7 +145,10 @@ const missing = start >= 0 && end >= 0 && !text.includes(reportLink);
 if (missing)
 	text = `${text.trimEnd()}\n\n${REPORT_MARK}\n\n---\n\nSomething wrong with this resource? [**Report it**](${reportLink}).`;
 
-if (changed || missing)
-	await issue('PATCH', { body: text });
+if (text !== body)
+	changes.body = text;
 
-console.log(`${changed} image link(s) changed${missing ? ', report link added' : ''}`);
+if (Object.keys(changes).length)
+	await issue('PATCH', changes);
+
+console.log(`${changed} image link(s) changed${missing ? ', report link added' : ''}${safe !== body ? ', suspicious text removed' : ''}`);
