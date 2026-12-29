@@ -159,7 +159,10 @@ async function fetchIssues(label) {
  * @returns {Record<string, string>} Text of each field, empty when not answered.
  */
 function parseForm(body) {
-	const lines = (body ?? '').replace(/\r\n?/g, '\n').split('\n');
+	// What `preview.mjs` adds at the end is not part of the form.
+	const mark = body?.lastIndexOf('<!-- catalog:report -->') ?? -1;
+	const form = mark < 0 ? body ?? '' : body.slice(0, mark);
+	const lines = form.replace(/\r\n?/g, '\n').split('\n');
 	const content = {};
 	let next = 0;
 	let current = null;

@@ -1,9 +1,11 @@
 /**
  * Turns the image links of the preview field into Markdown images, so they are
- * shown in the issue.
+ * shown in the issue, and ends the issue with a link to report it.
  *
  * Only a link alone on its line, with the extension of an image, is changed.
- * The edit is made with the token of the workflow, so it starts no other run.
+ * The link to report opens the form with the number of the item. `catalog.mjs`
+ * ignores what comes after its mark. The edit is made with the token of the
+ * workflow, so it starts no other run.
  *
  * Environment:
  * - `GITHUB_REPOSITORY`: `owner/name`
@@ -19,10 +21,12 @@ const PREVIEW_TITLE = '### Preview / Screenshot (optional)';
 const NEXT_TITLE = '### Dependencies';
 const IMAGE_LINK = /^[ \t]*<?(https?:\/\/[^\s<>"'()[\]]+)>?[ \t]*$/;
 const IMAGE_EXTENSION = /\.(png|jpe?g|gif|webp|bmp)$/i;
+const REPORT_MARK = '<!-- catalog:report -->';
 
 const repository = process.env.GITHUB_REPOSITORY;
 const token = process.env.GITHUB_TOKEN;
 const number = process.env.ISSUE_NUMBER;
+const reportLink = `https://github.com/${repository}/issues/new?template=report.yml&item_number=${number}&title=%5BReport%5D%3A+item+${number}`;
 
 
 /**
@@ -87,7 +91,14 @@ if (start >= 0 && end >= 0) {
 	}
 }
 
-if (changed)
-	await issue('PATCH', { body: lines.join('\n') });
+let text = lines.join('\n');
+// Only an issue written by the form gets the link.
+const missing = start >= 0 && end >= 0 && !text.includes(reportLink);
 
-console.log(`${changed} image link(s) changed`);
+if (missing)
+	text = `${text.trimEnd()}\n\n${REPORT_MARK}\n\n---\n\nSomething wrong with this resource? [**Report it**](${reportLink}).`;
+
+if (changed || missing)
+	await issue('PATCH', { body: text });
+
+console.log(`${changed} image link(s) changed${missing ? ', report link added' : ''}`);
