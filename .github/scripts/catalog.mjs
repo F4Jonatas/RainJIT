@@ -32,9 +32,14 @@ import { access, appendFile, mkdir, readdir, readFile, rm, writeFile } from 'nod
 import { isIP } from 'node:net';
 import { join } from 'node:path';
 
-import { Pending, scanFile, scanUrl } from './scan.mjs';
+import { findBlocked, Pending, scanFile, scanImage, scanUrl } from './scan.mjs';
 
 const SCHEMA_VERSION = 1;
+// Raised when the rules of the scan change, so every item is scanned again.
+const SCAN_VERSION = 2;
+const MAX_IMAGES = 5;
+const MAX_LINKS = 10;
+const LINK = /(?:https?:\/\/|\bwww\.)[^\s<>"'`()[\]]+/gi;
 const SUBMIT_LABEL = 'submit';
 const REPORT_LABEL = 'report';
 const SCANNED = 'virus-scanned';
@@ -48,15 +53,8 @@ const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 120000;
 const FILE_EXTENSION = /\.(rmskin|zip|7z|rar|dll|lua)$/i;
 
-const IMAGE_TYPES = {
-	'image/png': 'png',
-	'image/jpeg': 'jpg',
-	'image/gif': 'gif',
-	'image/webp': 'webp',
-	'image/bmp': 'bmp',
-};
-
-// Titles of the form fields, in the order of `submit.yml`.
+// Titles of the form fields, in the order of `submit.yml`. The optional ones are
+// not in issues written by an older form.
 const FIELDS = [
 	['name', 'Resource Name'],
 	['type', 'Resource Type'],
@@ -64,9 +62,16 @@ const FIELDS = [
 	['description', 'Description'],
 	['preview', 'Preview / Screenshot (optional)'],
 	['dependencies', 'Dependencies'],
+	['rainmeter', 'Rainmeter Version', true],
 	['authors', 'Copyright'],
 	['license', 'License'],
 ];
+
+const RAINMETER_VERSIONS = {
+	'4.5 or newer': '4.5+',
+	'5.0 or newer': '5.0+',
+	'4.5 only': '4.5',
+};
 
 const TYPES = {
 	'Module (.dll)': 'dll',
@@ -159,10 +164,15 @@ function parseForm(body) {
 	let next = 0;
 	let current = null;
 
+	const isTitle = (line, index) => index < FIELDS.length && line.trimEnd() === `### ${FIELDS[index][1]}`;
+
 	for (const line of lines) {
-		if (next < FIELDS.length && line.trimEnd() === `### ${FIELDS[next][1]}`) {
-			current = FIELDS[next++][0];
+		const position = FIELDS[next]?.[2] && isTitle(line, next + 1) ? next + 1 : next;
+
+		if (isTitle(line, position)) {
+			current = FIELDS[position][0];
 			content[current] = [];
+			next = position + 1;
 		}
 		else if (current) {
 			content[current].push(line);
@@ -190,6 +200,23 @@ function plainText(markdown) {
 		.replace(/^[ \t]*(?:#{1,6}[ \t]|>)[ \t]*/gm, '')
 		.replace(/\*\*|~~|`+/g, '')
 		.replace(/\n{3,}/g, '\n\n')
+		.trim();
+}
+
+
+/**
+ * A new malicious link is unknown to VirusTotal, so none is published: the
+ * resource has its own field.
+ *
+ * @param {string} markdown - Text of a field.
+ * @returns {string} Its plain text, without links.
+ */
+function withoutLinks(markdown) {
+	return plainText(markdown)
+		.replace(/\s*\((?:https?:\/\/|www\.)[^)\s]*\)/gi, '')
+		.replace(LINK, '')
+		.replace(/[ \t]{2,}/g, ' ')
+		.replace(/[ \t]+$/gm, '')
 		.trim();
 }
 
@@ -367,16 +394,17 @@ function addProblem(id, problem) {
  * @returns {Promise<boolean>} Whether there is no need to scan it again.
  */
 async function reuse(item, previous) {
-	if (!previous?.scan || previous.link !== item.link || previous.updatedAt !== item.updatedAt)
+	if (previous?.scan?.version !== SCAN_VERSION || previous.link !== item.link || previous.updatedAt !== item.updatedAt)
 		return false;
 
-	if (previous.download) {
-		const name = decodeURIComponent(previous.download.split('/').pop());
+	const prefix = copyAddress(item.id, '');
 
-		if (!await exists(join(catalogDir, 'files', String(item.id), name)))
+	for (const address of [previous.download, ...previous.preview]) {
+		if (address && !await exists(join(catalogDir, 'files', String(item.id), ...address.slice(prefix.length).split('/').map(decodeURIComponent))))
 			return false;
 	}
 
+	item.preview = previous.preview;
 	item.directDownload = previous.directDownload;
 	item.download = previous.download;
 	item.scan = previous.scan;
@@ -385,16 +413,93 @@ async function reuse(item, previous) {
 
 
 /**
- * @param {URL} url - Address of the item.
- * @returns {Promise<object>} `result`, one of the scan labels, with what was
- *   read from the file.
+ * Downloads and checks the preview images. One that cannot be read is left out:
+ * the original address is never published.
+ *
+ * @param {string[]} addresses
+ * @returns {Promise<{images: {name: string, data: Buffer}[], problems: string[],
+ *   threat: string|null}>}
  */
-async function examine(url) {
-	const answer = { result: SKIPPED, sha256: null, executables: [], threats: [], file: null, direct: false };
+async function readImages(addresses) {
+	const answer = { images: [], problems: [], threat: null };
+
+	for (const [index, address] of addresses.slice(0, MAX_IMAGES).entries()) {
+		let data;
+
+		try {
+			const url = new URL(address);
+
+			if (!isSafe(url))
+				throw new Error('blocked address');
+
+			const link = await scanUrl(url.href);
+
+			if (link)
+				return { ...answer, threat: `image ${index + 1}: ${link}` };
+
+			data = await readBody(await request(url));
+		}
+		catch (error) {
+			if (error instanceof Pending)
+				throw error;
+
+			answer.problems.push(`Image ${index + 1} was not copied: ${error.message}. Edit the issue to try again.`);
+			continue;
+		}
+
+		const { extension, threat } = await scanImage(data);
+
+		if (threat)
+			return { ...answer, threat: `image ${index + 1}: ${threat}` };
+
+		if (extension)
+			answer.images.push({ name: `${index + 1}.${extension}`, data });
+		else
+			answer.problems.push(`Image ${index + 1} was not copied: it is not an image.`);
+	}
+
+	return answer;
+}
+
+
+/**
+ * @param {object} submission - `url`, `links` and `text` of the fields, and the
+ *   addresses of the `images`.
+ * @returns {Promise<object>} `result`, one of the scan labels, with what was
+ *   read from the file and the images.
+ */
+async function examine({ url, links, text, images }) {
+	const answer = {
+		result: SKIPPED, sha256: null, executables: [], commands: [], threats: [],
+		images: [], problems: [], file: null, direct: false,
+	};
+	const suspect = (threat) => ({ ...answer, result: SUSPECT, threats: [threat] });
+
+	if (findBlocked(text))
+		return suspect('the text has a blocked command');
+
+	if (links.length > MAX_LINKS)
+		return suspect('the text has too many links');
+
 	const link = await scanUrl(url.href);
 
 	if (link)
-		return { ...answer, result: SUSPECT, threats: [link] };
+		return suspect(link);
+
+	for (const address of links) {
+		const found = await scanUrl(address.startsWith('www.') ? `http://${address}` : address);
+
+		if (found)
+			return suspect(`a link of the text: ${found}`);
+	}
+
+	const preview = await readImages(images);
+
+	if (preview.threat)
+		return suspect(preview.threat);
+
+	answer.images = preview.images;
+	answer.problems = preview.problems;
 
 	if (!isSafe(url))
 		return answer;
@@ -472,53 +577,20 @@ async function setScanLabel(issue, label) {
 
 
 /**
- * Replaces the addresses of `preview` with copies of the images.
- *
- * An image that cannot be copied keeps its original address and is tried again
- * on the next run.
+ * Writes the checked images as the `preview` of the item.
  *
  * @param {object} item - Item of the catalog, changed in place.
- * @param {object|undefined} previous - Same item in the published catalog.
+ * @param {{name: string, data: Buffer}[]} images
  */
-async function keepPreview(item, previous) {
+async function saveImages(item, images) {
 	const folder = join(catalogDir, 'files', String(item.id), 'preview');
-	const unchanged = previous?.updatedAt === item.updatedAt;
-	const prefix = copyAddress(item.id, 'preview', '');
 
-	if (!unchanged)
-		await rm(folder, { recursive: true, force: true });
+	await rm(folder, { recursive: true, force: true });
 
-	for (const [index, address] of item.preview.entries()) {
-		const copy = unchanged ? previous.preview[index] : undefined;
-
-		if (copy?.startsWith(prefix) && await exists(join(folder, copy.slice(prefix.length)))) {
-			item.preview[index] = copy;
-			continue;
-		}
-
-		try {
-			const url = new URL(address);
-
-			if (!isSafe(url))
-				throw new Error('blocked address');
-
-			const response = await request(url);
-			const type = (response.headers.get('content-type') ?? '').split(';')[0];
-			const extension = IMAGE_TYPES[type];
-
-			if (!extension)
-				throw new Error('not an image');
-
-			const data = await readBody(response);
-			const name = `${index + 1}.${extension}`;
-
-			await mkdir(folder, { recursive: true });
-			await writeFile(join(folder, name), data);
-			item.preview[index] = copyAddress(item.id, 'preview', name);
-		}
-		catch (error) {
-			addProblem(item.id, `Image ${index + 1} was not copied: ${error.message}.`);
-		}
+	for (const image of images) {
+		await mkdir(folder, { recursive: true });
+		await writeFile(join(folder, image.name), image.data);
+		item.preview.push(copyAddress(item.id, 'preview', image.name));
 	}
 }
 
@@ -619,7 +691,8 @@ function hasLabel(issue, name) {
 
 /**
  * @param {object} issue - Issue returned by the API.
- * @returns {{item: object, url: URL}|null} `null` without a name and a link.
+ * @returns {object|null} The `item`, without files yet, and what has to be
+ *   checked; `null` without a name and a link.
  */
 function toItem(issue) {
 	const form = parseForm(issue.body);
@@ -634,14 +707,15 @@ function toItem(issue) {
 
 	const item = {
 		id: issue.number,
-		name: plainText(form.name),
+		name: withoutLinks(form.name),
 		type: TYPES[form.type] ?? 'other',
-		description: plainText(form.description),
-		preview: [...new Set(form.preview.match(/https?:\/\/[^\s<>"'()[\]]+/g) ?? [])],
-		authors: form.authors.split(';').map((author) => author.trim()).filter(Boolean),
+		description: withoutLinks(form.description),
+		preview: [],
+		authors: form.authors.split(';').map(withoutLinks).filter(Boolean),
 		repositoryOwner: null,
 		license: form.license,
 		dependencies,
+		rainmeterVersion: RAINMETER_VERSIONS[form.rainmeter] ?? null,
 		link: url.href,
 		source: sourceOf(url),
 		directDownload: false,
@@ -652,7 +726,11 @@ function toItem(issue) {
 		updatedAt: lastChange(issue),
 	};
 
-	return { item, url };
+	const text = [form.name, form.description, form.authors].join('\n');
+	const links = [...new Set(text.match(LINK) ?? [])];
+	const images = [...new Set(form.preview.match(/https?:\/\/[^\s<>"'()[\]]+/g) ?? [])];
+
+	return { item, url, links, text, images };
 }
 
 
@@ -733,16 +811,17 @@ if (pending.length && !process.env.VIRUSTOTAL_API_KEY)
 
 for (const { item, url, previous } of ready) {
 	await readRepository(item, url, previous);
-	await keepPreview(item, previous);
 	items.push(item);
 }
 
 // Items scanned on this run.
 const scanned = new Set();
 
-for (const { issue, item, url, previous } of pending.slice(0, MAX_SCANS_PER_RUN)) {
+for (const entry of pending.slice(0, MAX_SCANS_PER_RUN)) {
+	const { issue, item, url, previous } = entry;
+
 	try {
-		const answer = await examine(url);
+		const answer = await examine(entry);
 
 		await setScanLabel(issue, answer.result);
 
@@ -757,10 +836,17 @@ for (const { issue, item, url, previous } of pending.slice(0, MAX_SCANS_PER_RUN)
 		}
 
 		item.directDownload = answer.direct;
-		item.scan = { result: answer.result, sha256: answer.sha256, executables: answer.executables };
+		item.scan = {
+			version: SCAN_VERSION,
+			result: answer.result,
+			sha256: answer.sha256,
+			executables: answer.executables,
+			commands: answer.commands,
+		};
 		await readRepository(item, url, previous);
 		await saveCopy(item, answer.file);
-		await keepPreview(item, previous);
+		await saveImages(item, answer.images);
+		answer.problems.forEach((problem) => addProblem(item.id, problem));
 		scanned.add(item.id);
 		items.push(item);
 	}

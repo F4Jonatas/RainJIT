@@ -74,10 +74,22 @@ body:
       options:
         - label: "None — standalone (default)"
         - label: "RainJIT (latest)"
-        - label: "Other (specific)"
-        - label: "Rainmeter version requirement (specify below)"
+        - label: "Other"
 
-  # 7. Copyright (required, names separated by ";")
+  # 7. Rainmeter version
+  - type: dropdown
+    id: rainmeter_version
+    attributes:
+      label: Rainmeter Version
+      description: Which version of Rainmeter the resource needs.
+      options:
+        - Any version
+        - 4.5 or newer
+        - 5.0 or newer
+        - 4.5 only
+      default: 0
+
+  # 8. Copyright (required, names separated by ";")
   - type: input
     id: copyright
     attributes:
@@ -89,7 +101,7 @@ body:
     validations:
       required: true
 
-  # 8. License (required, no default)
+  # 9. License (required, no default)
   - type: dropdown
     id: license
     attributes:
@@ -110,8 +122,9 @@ body:
     validations:
       required: true
 
-  # 9. Final notice
+  # 10. Final notice
   - type: markdown
     attributes:
       value: |
-        > **Note:** By sending this submission, you confirm that you searched the existing issues and that the copyright and license above are correct, under your responsibility. This issue is locked and closed, and the resource is scanned by antivirus before it is listed. You are responsible for the content you submit, even when the scan finds nothing. Submissions may be ignored or deleted.
+        > [!IMPORTANT]
+        > By sending this submission, you confirm that you searched the existing issues and that the copyright and license above are correct, under your responsibility. This issue is locked and closed, and the resource is scanned by antivirus before it is listed. You are responsible for the content you submit, even when the scan finds nothing. Submissions may be ignored or deleted.

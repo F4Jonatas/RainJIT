@@ -1,9 +1,11 @@
 /**
  * Looks for threats in a link and in the file it gives: VirusTotal for both,
- * ClamAV for the file. Nothing of the file is ever run.
+ * ClamAV for the file, and a list of blocked commands for texts and scripts.
+ * Nothing of the file is ever run.
  *
- * Archives are listed with 7-Zip. An archive inside another is read from the
- * standard output of 7-Zip, so no name taken from an archive is used on disk.
+ * Archives are listed with 7-Zip. Scripts and archives inside another are read
+ * from the standard output of 7-Zip, so no name taken from an archive is used
+ * on disk.
  *
  * `clamscan` and `7z` must be installed. Environment:
  * - `VIRUSTOTAL_API_KEY`: key of the VirusTotal API
@@ -33,6 +35,31 @@ const MAX_DEPTH = 3;
 const MAX_LISTED = 100;
 const ARCHIVE = /\.(rmskin|zip|7z|rar)$/i;
 const EXECUTABLE = /\.(exe|dll|bat|cmd|com|scr|msi|ps1|psm1|vbs|vbe|jse|wsf|hta|jar|lnk)$/i;
+const SCRIPT = /\.(ini|inc|lua|ps1|psm1|bat|cmd|vbs|vbe|js|jse|wsf|hta)$/i;
+const MAX_SCRIPT_BYTES = 10 * 1024 * 1024;
+
+// Running code together with downloading or building it is blocked.
+const RUNS = /\b(iex|invoke-expression|scriptblock)\b/i;
+const FETCHES = /\b(irm|iwr|curl|wget|invoke-restmethod|invoke-webrequest|downloadstring|downloadfile|net\.webclient|webclient|frombase64string|new-object)\b/i;
+
+// These are blocked alone.
+const BLOCKED = [
+	/\biex\s*\(/i,
+	/-encodedcommand\b/i,
+	/\s-(?:ec|en|enc)\s+["']?[A-Za-z0-9+/=]{40,}/i,
+	/\bpowershell(?:\.exe)?\b.*\s-e\s+["']?[A-Za-z0-9+/=]{40,}/i,
+	/\bmshta(?:\.exe)?\b.*(?:https?:|javascript:|vbscript:)/i,
+	/\bcertutil(?:\.exe)?\b.*-urlcache\b/i,
+	/\bbitsadmin(?:\.exe)?\b.*\/transfer\b/i,
+	/\bregsvr32(?:\.exe)?\b.*\/i:\s*["']?https?:/i,
+];
+
+// Used by many honest Skins: they are only told in the catalog.
+const LISTED = [
+	['RunCommand', /\bRunCommand\b/i],
+	['os.execute', /\bos\.execute\b/],
+	['io.popen', /\bio\.popen\b/],
+];
 
 /** The scan did not finish: it is tried again on another run. */
 export class Pending extends Error {
@@ -181,6 +208,57 @@ async function clamav(path) {
 
 
 /**
+ * @param {string} text
+ * @returns {boolean} Whether the text has a blocked command.
+ */
+export function findBlocked(text) {
+	return (RUNS.test(text) && FETCHES.test(text)) || BLOCKED.some((pattern) => pattern.test(text));
+}
+
+
+/**
+ * Looks for commands in a script. Skins are often written in UTF-16, so the
+ * bytes are also read that way when they have zeros.
+ *
+ * @param {string} name - Path of the script, as shown to the submitter.
+ * @param {Buffer} data
+ * @param {object} found - `threats` and `commands`, changed in place.
+ */
+function readScript(name, data, found) {
+	const texts = [data.toString('utf8')];
+
+	if (data.includes(0)) {
+		const even = Buffer.from(data.subarray(0, data.length - (data.length % 2)));
+		texts.push(even.toString('utf16le'));
+		texts.push(even.swap16().toString('utf16le'));
+	}
+
+	if (texts.some(findBlocked) && found.threats.length < 10)
+		found.threats.push(`a blocked command is in \`${name.replace(/[`\r\n]/g, '').slice(-100)}\``);
+
+	for (const [command, pattern] of LISTED) {
+		if (texts.some((text) => pattern.test(text)))
+			found.commands.add(command);
+	}
+}
+
+
+/**
+ * @param {string} path - Archive.
+ * @param {string} entry - File inside it.
+ * @returns {Promise<Buffer|null>} Its content, `null` when it cannot be read.
+ */
+async function extract(path, entry) {
+	const { code, stdout } = await run('7z', ['e', '-so', '-p-', '-spd', '--', path, entry], {
+		encoding: 'buffer',
+		maxBuffer: MAX_UNPACKED_BYTES,
+	});
+
+	return code === 0 || code === 1 ? stdout : null;
+}
+
+
+/**
  * @param {string} path - Archive.
  * @returns {Promise<object[]|null>} Its files, `null` when it cannot be opened.
  */
@@ -203,8 +281,8 @@ async function listArchive(path) {
  * @param {string} path - Archive.
  * @param {string} prefix - Path of the archive inside the first one.
  * @param {number} depth
- * @param {object} found - `threats`, `executables` and the totals, changed in
- *   place.
+ * @param {object} found - `threats`, `executables`, `commands` and the totals,
+ *   changed in place.
  */
 async function readArchive(path, prefix, depth, found) {
 	const entries = await listArchive(path);
@@ -231,6 +309,15 @@ async function readArchive(path, prefix, depth, found) {
 		if (EXECUTABLE.test(entry.Path))
 			found.executables.push(prefix + entry.Path);
 
+		if (SCRIPT.test(entry.Path)) {
+			const content = Number(entry.Size || 0) <= MAX_SCRIPT_BYTES ? await extract(path, entry.Path) : null;
+
+			if (content)
+				readScript(prefix + entry.Path, content, found);
+			else
+				found.threats.push('a script could not be checked');
+		}
+
 		if (!ARCHIVE.test(entry.Path))
 			continue;
 
@@ -239,19 +326,55 @@ async function readArchive(path, prefix, depth, found) {
 			return;
 		}
 
-		const { code, stdout } = await run('7z', ['e', '-so', '-p-', '-spd', '--', path, entry.Path], {
-			encoding: 'buffer',
-			maxBuffer: MAX_UNPACKED_BYTES,
-		});
+		const content = await extract(path, entry.Path);
 
-		if (code !== 0 && code !== 1) {
+		if (!content) {
 			found.threats.push('an archive could not be opened');
 			return;
 		}
 
 		const nested = join(found.folder, `${++found.nested}${extname(entry.Path).toLowerCase()}`);
-		await writeFile(nested, stdout);
+		await writeFile(nested, content);
 		await readArchive(nested, `${prefix}${entry.Path}/`, depth + 1, found);
+	}
+}
+
+
+/**
+ * @param {Buffer} data
+ * @returns {string|null} Extension of the image the first bytes belong to.
+ */
+function imageType(data) {
+	const head = data.subarray(0, 12).toString('latin1');
+
+	if (head.startsWith('\x89PNG\r\n\x1a\n')) return 'png';
+	if (head.startsWith('\xff\xd8\xff')) return 'jpg';
+	if (/^GIF8[79]a/.test(head)) return 'gif';
+	if (/^RIFF[\s\S]{4}WEBP/.test(head)) return 'webp';
+	if (head.startsWith('BM')) return 'bmp';
+
+	return null;
+}
+
+
+/**
+ * The server may say anything, so the content is what tells an image.
+ *
+ * @param {Buffer} data
+ * @returns {Promise<{extension: string|null, threat: string|null}>} Without an
+ *   extension the data is not an image.
+ */
+export async function scanImage(data) {
+	const folder = await mkdtemp(join(tmpdir(), 'scan-'));
+
+	try {
+		const path = join(folder, 'image');
+		await writeFile(path, data);
+
+		return { extension: imageType(data), threat: await clamav(path) };
+	}
+	finally {
+		await rm(folder, { recursive: true, force: true });
 	}
 }
 
@@ -259,15 +382,16 @@ async function readArchive(path, prefix, depth, found) {
 /**
  * @param {string} name - File name, already safe to use on disk.
  * @param {Buffer} data
- * @returns {Promise<{threats: string[], executables: string[], sha256: string}>}
- *   Without threats, no engine recognized any.
+ * @returns {Promise<{threats: string[], executables: string[],
+ *   commands: string[], sha256: string}>} Without threats, nothing was
+ *   recognized.
  */
 export async function scanFile(name, data) {
 	const folder = await mkdtemp(join(tmpdir(), 'scan-'));
 
 	try {
 		const path = join(folder, `file${extname(name).toLowerCase()}`);
-		const found = { folder, threats: [], executables: [], entries: 0, bytes: 0, nested: 0 };
+		const found = { folder, threats: [], executables: [], commands: new Set(), entries: 0, bytes: 0, nested: 0 };
 		const sha256 = createHash('sha256').update(data).digest('hex');
 
 		await writeFile(path, data);
@@ -277,10 +401,16 @@ export async function scanFile(name, data) {
 		if (virus)
 			found.threats.push(virus);
 
-		if (ARCHIVE.test(name))
+		if (ARCHIVE.test(name)) {
 			await readArchive(path, '', 1, found);
-		else if (EXECUTABLE.test(name))
-			found.executables.push(name);
+		}
+		else {
+			if (EXECUTABLE.test(name))
+				found.executables.push(name);
+
+			if (SCRIPT.test(name))
+				readScript(name, data, found);
+		}
 
 		if (!found.threats.length) {
 			const count = detections(await fileStats(name, data, sha256));
@@ -289,7 +419,12 @@ export async function scanFile(name, data) {
 				found.threats.push(`${count} engines of VirusTotal flag the file`);
 		}
 
-		return { threats: found.threats, executables: found.executables.slice(0, MAX_LISTED), sha256 };
+		return {
+			threats: found.threats,
+			executables: found.executables.slice(0, MAX_LISTED),
+			commands: [...found.commands].sort(),
+			sha256,
+		};
 	}
 	finally {
 		await rm(folder, { recursive: true, force: true });
