@@ -1,0 +1,26 @@
+name: Report a Resource
+description: Report a resource of the catalog, or remove your own.
+title: "[Report]: "
+labels: ["report"]
+body:
+  - type: input
+    id: item_number
+    attributes:
+      label: Item Number
+      description: Number of the resource, without `#`. It is the `id` of the item in the catalog.
+      placeholder: "42"
+    validations:
+      required: true
+
+  - type: textarea
+    id: reason
+    attributes:
+      label: Reason
+      description: Why the resource has to leave the catalog.
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        > **Note:** The resource leaves the catalog at once. This issue is locked and closed.
