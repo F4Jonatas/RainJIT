@@ -10,6 +10,9 @@
  * The labels keep the state: a submission without the label of a scan, or
  * changed after it, is pending. What cannot be scanned now stays pending.
  *
+ * The flagged files are listed in `virus-check.json`. The owner of the
+ * repository releases them by removing the label `virus-suspect`.
+ *
  * Each item may have copies in `files/<id>/`: the scanned resource and, in
  * `preview/`, its images. For links to GitHub, the license and the owner of the
  * repository are read again on every run.
@@ -47,6 +50,8 @@ const SCANNED = 'virus-scanned';
 const SUSPECT = 'virus-suspect';
 const SKIPPED = 'not-scanned';
 const SCAN_LABELS = [SCANNED, SUSPECT, SKIPPED];
+// Ends the notice of the bot with the sha256 of the files that may be released.
+const FILES_MARK = /<!-- catalog:files ([0-9a-f,]+) -->\s*$/;
 // So a run ends before the next one is scheduled.
 const MAX_SCANS_PER_RUN = 10;
 const BRANCH = 'catalog';
@@ -138,6 +143,10 @@ async function fetchIssues(label) {
 						timelineItems(last: 30, itemTypes: [LABELED_EVENT]) {
 							nodes { ... on LabeledEvent { createdAt label { name } actor { login } } }
 						}
+						unlabeled: timelineItems(last: 100, itemTypes: [UNLABELED_EVENT]) {
+							nodes { ... on UnlabeledEvent { createdAt label { name } actor { login } } }
+						}
+						comments(last: 100) { nodes { createdAt body author { login } } }
 					}
 				}
 			}
@@ -476,15 +485,17 @@ async function readImages(addresses) {
 /**
  * @param {object} submission - `url` and `links` of the fields, and the
  *   addresses of the `images`.
+ * @param {Set<string>} released - sha256 of the files the maintainer released.
  * @returns {Promise<object>} `result`, one of the scan labels, with what was
- *   read from the file and the images.
+ *   read from the file and the images. `flagged` is `null` when the file was
+ *   not reached.
  */
-async function examine({ url, links, images }) {
+async function examine({ url, links, images }, released) {
 	const answer = {
-		result: SKIPPED, sha256: null, executables: [], commands: [], threats: [],
+		result: SKIPPED, sha256: null, executables: [], commands: [], threats: [], flagged: [],
 		images: [], problems: [], file: null, direct: false,
 	};
-	const suspect = (threat) => ({ ...answer, result: SUSPECT, threats: [threat] });
+	const suspect = (threat) => ({ ...answer, result: SUSPECT, threats: [threat], flagged: null });
 
 	if (links.length > MAX_LINKS)
 		return suspect('the text has too many links');
@@ -527,7 +538,7 @@ async function examine({ url, links, images }) {
 	if (!file)
 		return answer;
 
-	const found = await scanFile(file.name, file.data);
+	const found = await scanFile(file.name, file.data, released);
 
 	return { ...answer, ...found, result: found.threats.length ? SUSPECT : SCANNED, file, direct: true };
 }
@@ -730,6 +741,33 @@ function hasLabel(issue, name) {
 
 
 /**
+ * When the owner of the repository removes `virus-suspect`, the files of the
+ * last notice of the bot before that are released.
+ *
+ * @param {object} issue - Issue returned by the API.
+ * @returns {Set<string>} sha256 of the released files.
+ */
+function releasedFiles(issue) {
+	const owner = repository.split('/')[0];
+	const lists = issue.comments.nodes
+		.filter((comment) => comment.author?.login === 'github-actions' && FILES_MARK.test(comment.body));
+	const released = new Set();
+
+	for (const event of issue.unlabeled.nodes) {
+		if (event.label.name !== SUSPECT || event.actor?.login !== owner)
+			continue;
+
+		const list = lists.findLast((comment) => comment.createdAt <= event.createdAt);
+
+		for (const sha256 of list?.body.match(FILES_MARK)[1].split(',') ?? [])
+			released.add(sha256);
+	}
+
+	return released;
+}
+
+
+/**
  * @param {object} issue - Issue returned by the API.
  * @returns {object|null} The `item`, without files yet, and what has to be
  *   checked; `null` without a name and a link.
@@ -811,6 +849,14 @@ const notices = [];
 const reported = [];
 const ready = [];
 const pending = [];
+const checkFile = join(catalogDir, 'virus-check.json');
+const previousCheck = await readFile(checkFile, 'utf8').then(JSON.parse, () => ({ files: [] }));
+// Flagged files by issue number.
+const flagged = new Map();
+const submissions = new Set();
+
+for (const entry of previousCheck.files)
+	flagged.set(entry.item, [...(flagged.get(entry.item) ?? []), entry]);
 
 for (const issue of await fetchIssues(SUBMIT_LABEL)) {
 	if (hasLabel(issue, REPORT_LABEL)) {
@@ -819,6 +865,8 @@ for (const issue of await fetchIssues(SUBMIT_LABEL)) {
 
 		continue;
 	}
+
+	submissions.add(issue.number);
 
 	// The command may still be there, or `preview.mjs` has already replaced it.
 	if (findBlocked(issue.body) || issue.body.includes(REMOVED_TEXT)) {
@@ -871,23 +919,35 @@ for (const { item, url, previous } of ready) {
 	items.push(item);
 }
 
-// Items scanned on this run.
+// Items scanned on this run, and those with released files.
 const scanned = new Set();
+const releases = new Set();
 
 for (const entry of pending.slice(0, MAX_SCANS_PER_RUN)) {
 	const { issue, item, url, previous } = entry;
 
 	try {
-		const answer = await examine(entry);
+		const answer = await examine(entry, releasedFiles(issue));
 
 		await setScanLabel(issue, answer.result);
 
+		if (answer.flagged) {
+			flagged.set(item.id, answer.flagged.map((file) => ({ item: item.id, issue: issue.url, ...file })));
+
+			if (answer.flagged.some((file) => file.released))
+				releases.add(item.id);
+		}
+
 		if (answer.result === SUSPECT) {
 			const threats = answer.threats.map((threat) => `- ${threat}`).join('\n');
+			const open = (answer.flagged ?? []).filter((file) => !file.released).map((file) => file.sha256);
+			const release = open.length
+				? `\n\nThe maintainer may release a file after checking it.\n\n<!-- catalog:files ${open.join(',')} -->`
+				: '';
 
 			notices.push({
 				issue: item.id,
-				body: `The antivirus flagged your submission, so it is not in the catalog.\n\n${threats}`,
+				body: `The antivirus flagged your submission, so it is not in the catalog.\n\n${threats}${release}`,
 			});
 			continue;
 		}
@@ -944,6 +1004,20 @@ const catalog = {
 await writeFile(catalogFile, `${JSON.stringify(catalog, null, '\t')}\n`);
 console.log(`${items.length} item(s) in the catalog`);
 
+// Reported and deleted submissions leave this list too.
+const files = [...flagged]
+	.filter(([id]) => submissions.has(id))
+	.sort(([a], [b]) => a - b)
+	.flatMap(([, entries]) => entries);
+const sameFiles = previousCheck.updatedAt && JSON.stringify(previousCheck.files) === JSON.stringify(files);
+const check = {
+	schemaVersion: SCHEMA_VERSION,
+	updatedAt: sameFiles ? previousCheck.updatedAt : new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+	files,
+};
+
+await writeFile(checkFile, `${JSON.stringify(check, null, '\t')}\n`);
+
 for (const item of items) {
 	const previous = previousItems.get(item.id);
 
@@ -953,9 +1027,12 @@ for (const item of items) {
 	let text = previous ? 'Your submission was updated in the catalog.' : 'Your submission is now in the catalog.';
 
 	if (scanned.has(item.id)) {
-		text += item.scan.result === SCANNED
-			? ' The antivirus found no threat.'
-			: ' Only the link is listed: the file was not scanned.';
+		if (releases.has(item.id))
+			text += ' The flagged files were checked and released by the maintainer: see `virus-check.json`.';
+		else if (item.scan.result === SCANNED)
+			text += ' The antivirus found no threat.';
+		else
+			text += ' Only the link is listed: the file was not scanned.';
 	}
 
 	const failed = (problems.get(item.id) ?? []).map((problem) => `- ${problem}`).join('\n');

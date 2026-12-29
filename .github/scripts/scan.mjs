@@ -7,6 +7,9 @@
  * from the standard output of 7-Zip, so no name taken from an archive is used
  * on disk.
  *
+ * A file the maintainer released, known by its sha256, is still listed as
+ * flagged, but is not a threat.
+ *
  * `clamscan` and `7z` must be installed. Environment:
  * - `VIRUSTOTAL_API_KEY`: key of the VirusTotal API
  *
@@ -33,13 +36,15 @@ const MAX_UNPACKED_BYTES = 500 * 1024 * 1024;
 const MAX_ENTRIES = 10000;
 const MAX_DEPTH = 3;
 const MAX_LISTED = 100;
+const MAX_THREATS = 10;
 const ARCHIVE = /\.(rmskin|zip|7z|rar)$/i;
 const EXECUTABLE = /\.(exe|dll|bat|cmd|com|scr|msi|ps1|psm1|vbs|vbe|jse|wsf|hta|jar|lnk)$/i;
 const SCRIPT = /\.(ini|inc|lua|ps1|psm1|bat|cmd|vbs|vbe|js|jse|wsf|hta)$/i;
 const MAX_SCRIPT_BYTES = 10 * 1024 * 1024;
 
-// Running code together with downloading or building it is blocked.
-const RUNS = /\b(iex|invoke-expression|scriptblock)\b/i;
+// Running code together with downloading or building it is blocked. A
+// `scriptblock` only counts when it is made from a text.
+const RUNS = /\b(iex|invoke-expression)\b|\bscriptblock\]\s*::\s*create\b/i;
 const FETCHES = /\b(irm|iwr|curl|wget|invoke-restmethod|invoke-webrequest|downloadstring|downloadfile|net\.webclient|webclient|frombase64string|new-object)\b/i;
 
 // These are blocked alone.
@@ -213,10 +218,54 @@ async function clamav(path) {
 
 /**
  * @param {string} text
+ * @returns {string[]} The blocked commands of the text, as written there.
+ */
+export function blockedCommands(text) {
+	const matches = BLOCKED.map((pattern) => text.match(pattern));
+	const runs = text.match(RUNS);
+	const fetches = text.match(FETCHES);
+
+	if (runs && fetches)
+		matches.push(runs, fetches);
+
+	return [...new Set(matches.filter(Boolean).map((match) => match[0].replace(/[`\r\n]/g, ' ').trim().slice(0, 60)))];
+}
+
+
+/**
+ * @param {string} text
  * @returns {boolean} Whether the text has a blocked command.
  */
 export function findBlocked(text) {
-	return (RUNS.test(text) && FETCHES.test(text)) || BLOCKED.some((pattern) => pattern.test(text));
+	return blockedCommands(text).length > 0;
+}
+
+
+function hashOf(data) {
+	return createHash('sha256').update(data).digest('hex');
+}
+
+
+/**
+ * Adds a flagged file to the result.
+ *
+ * @param {object} found - `flagged`, `threats` and `released`, changed in place.
+ * @param {string} file - Path shown to people.
+ * @param {string} sha256 - Of the content of the file.
+ * @param {string} reason - Why it is flagged.
+ * @param {string} threat - Sentence shown to the submitter.
+ */
+function flag(found, file, sha256, reason, threat) {
+	const released = found.released.has(sha256);
+
+	// The rest is listed after these are solved.
+	if (!released && found.threats.length >= MAX_THREATS)
+		return;
+
+	found.flagged.push({ file, sha256, reason, released });
+
+	if (!released)
+		found.threats.push(threat);
 }
 
 
@@ -226,7 +275,7 @@ export function findBlocked(text) {
  *
  * @param {string} name - Path of the script, as shown to the submitter.
  * @param {Buffer} data
- * @param {object} found - `threats` and `commands`, changed in place.
+ * @param {object} found - Result of the scan, changed in place.
  */
 function readScript(name, data, found) {
 	const texts = [data.toString('utf8')];
@@ -237,8 +286,14 @@ function readScript(name, data, found) {
 		texts.push(even.swap16().toString('utf16le'));
 	}
 
-	if (texts.some(findBlocked) && found.threats.length < 10)
-		found.threats.push(`a blocked command is in \`${name.replace(/[`\r\n]/g, '').slice(-100)}\``);
+	const blocked = [...new Set(texts.flatMap(blockedCommands))];
+
+	if (blocked.length) {
+		const path = name.replace(/[`\r\n]/g, '').slice(-100);
+		const list = blocked.map((command) => `\`${command}\``).join(', ');
+
+		flag(found, path, hashOf(data), `blocked commands: ${blocked.join(', ')}`, `a blocked command (${list}) is in \`${path}\``);
+	}
 
 	for (const [command, pattern] of LISTED) {
 		if (texts.some((text) => pattern.test(text)))
@@ -386,24 +441,28 @@ export async function scanImage(data) {
 /**
  * @param {string} name - File name, already safe to use on disk.
  * @param {Buffer} data
- * @returns {Promise<{threats: string[], executables: string[],
+ * @param {Set<string>} [released] - sha256 of the files the maintainer released.
+ * @returns {Promise<{threats: string[], flagged: object[], executables: string[],
  *   commands: string[], sha256: string}>} Without threats, nothing was
- *   recognized.
+ *   recognized or what was is released.
  */
-export async function scanFile(name, data) {
+export async function scanFile(name, data, released = new Set()) {
 	const folder = await mkdtemp(join(tmpdir(), 'scan-'));
 
 	try {
 		const path = join(folder, `file${extname(name).toLowerCase()}`);
-		const found = { folder, threats: [], executables: [], commands: new Set(), entries: 0, bytes: 0, nested: 0 };
-		const sha256 = createHash('sha256').update(data).digest('hex');
+		const found = {
+			folder, released, threats: [], flagged: [], executables: [], commands: new Set(),
+			entries: 0, bytes: 0, nested: 0,
+		};
+		const sha256 = hashOf(data);
 
 		await writeFile(path, data);
 
 		const virus = await clamav(path);
 
 		if (virus)
-			found.threats.push(virus);
+			flag(found, name, sha256, virus, virus);
 
 		if (ARCHIVE.test(name)) {
 			await readArchive(path, '', 1, found);
@@ -419,12 +478,15 @@ export async function scanFile(name, data) {
 		if (!found.threats.length) {
 			const count = detections(await fileStats(name, data, sha256));
 
-			if (count >= MIN_DETECTIONS)
-				found.threats.push(`${count} engines of VirusTotal flag the file`);
+			if (count >= MIN_DETECTIONS) {
+				const reason = `${count} engines of VirusTotal flag the file`;
+				flag(found, name, sha256, reason, reason);
+			}
 		}
 
 		return {
 			threats: found.threats,
+			flagged: found.flagged.slice(0, MAX_LISTED),
 			executables: found.executables.slice(0, MAX_LISTED),
 			commands: [...found.commands].sort(),
 			sha256,
