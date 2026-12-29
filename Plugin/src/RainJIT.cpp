@@ -320,10 +320,6 @@ PLUGIN_EXPORT double Update( void *data ) {
  *
  * The script is treated as inline Lua code and executed immediately.
  *
- * Special handling:
- * - Internal interval callbacks are detected and executed safely
- * - All other scripts are executed as generic Lua chunks
- *
  * @param[in] data
  * Pointer to Measure instance.
  *
@@ -342,18 +338,9 @@ PLUGIN_EXPORT void ExecuteBang( void *data, LPCWSTR script ) {
 	// Convert UTF-16 → UTF-8 (robust)
 	std::string script_utf8 = DetectAndConvertToUTF8( script );
 
-	///@brief Module interval (TRIAL) - Check if it's a callback from the interval.
-	if ( script_utf8.find( "rainjit._callbacks" ) != std::string::npos ) {
-		// Execute directly (it's safe Lua code)
-		if ( !Lua::importScript( measure, script_utf8.c_str(), "embedded:interval_callback" ) )
-			Lua::trace( measure, L"Error executing interval callback\n" );
-	}
-
-	else {
-		// Execute Lua script
-		if ( !Lua::importScript( measure, script_utf8.c_str(), "embedded:commandMeasure.lua" ) )
-			Lua::trace( measure, L"Error executing commandMeasure\n" );
-	}
+	// Execute Lua script
+	if ( !Lua::importScript( measure, script_utf8.c_str(), "embedded:commandMeasure.lua" ) )
+		Lua::trace( measure, L"Error executing commandMeasure\n" );
 }
 
 
@@ -469,9 +456,6 @@ PLUGIN_EXPORT void Finalize( void *data ) {
 	// A rain:init() still waiting for the fade-in must never run from now on
 	measure->cancelInit();
 
-	// interval::Cleanup(rain);
-	// Sleep(50);
-
 	lua_getglobal( measure->L, "rain" );
 
 	if ( lua_istable( measure->L, -1 ) ) {
@@ -506,6 +490,7 @@ PLUGIN_EXPORT void Finalize( void *data ) {
 	hotkey::Cleanup( measure );
 	trident::Cleanup( measure );
 	lfs::Cleanup( measure );
+	timer::Cleanup( measure );
 
 	if ( measure->L ) {
 		lua_close( measure->L );

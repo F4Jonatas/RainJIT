@@ -300,6 +300,12 @@
     <ClInclude Include="src\Modules\json5\json.hpp">
       <Filter>Modules\json5</Filter>
     </ClInclude>
+    <ClCompile Include="src\Modules\timer\timer.cpp">
+      <Filter>Modules\timer</Filter>
+    </ClCompile>
+    <ClInclude Include="src\Modules\timer\timer.hpp">
+      <Filter>Modules\timer</Filter>
+    </ClInclude>
     <ClInclude Include="src\Modules\lfs\lfs.hpp">
       <Filter>Modules\lfs</Filter>
     </ClInclude>
@@ -379,6 +385,9 @@
     </Filter>
     <Filter Include="Modules\lfs">
       <UniqueIdentifier>{7b2a0f4e-5c31-4d8a-9e6b-1f3c2a9d8b41}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Modules\timer">
+      <UniqueIdentifier>{4c1d8a52-9b7e-4f36-a2d0-6e58c1b4f793}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
 </Project>

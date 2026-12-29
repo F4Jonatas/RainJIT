@@ -1,15 +1,12 @@
 {
 	"version": "2.0.0",
 	"tasks": [
-		// ---------------------------------------------------------------------
-		// MSVC
-		// ---------------------------------------------------------------------
 		{
 			"label": "Build MSVC",
 			"detail": "Compila o RainJIT (Build ou Rebuild). Debug: instala a DLL no Rainmeter e o reinicia. Release: copia a DLL para dist/. Para testar, use x64.",
 			"view": { "parentLabel": "MSVC" },
 			"type": "shell",
-			"command": "powershell",
+			"command": "pwsh",
 			"args": [
 				"-NoProfile",
 				"-ExecutionPolicy",
@@ -36,7 +33,7 @@
 			"detail": "Roda a análise de código do MSVC, sem gerar a DLL. Avisos do linker não aparecem aqui.",
 			"view": { "parentLabel": "MSVC" },
 			"type": "shell",
-			"command": "powershell",
+			"command": "pwsh",
 			"args": [
 				"-NoProfile",
 				"-ExecutionPolicy",
@@ -77,15 +74,12 @@
 			}
 		},
 
-		// ---------------------------------------------------------------------
-		// Rainmeter
-		// ---------------------------------------------------------------------
 		{
 			"label": "Run Open Skin",
 			"detail": "Carrega, descarrega ou recarrega a skin do arquivo aberto no editor.",
 			"view": { "parentLabel": "Rainmeter" },
 			"type": "process",
-			"command": "powershell.exe",
+			"command": "pwsh",
 			"args": [
 				"-NoProfile",
 				"-ExecutionPolicy", "Bypass",
@@ -104,7 +98,7 @@
 			"detail": "Abre a janela About do Rainmeter na aba Log.",
 			"view": { "parentLabel": "Rainmeter" },
 			"type": "process",
-			"command": "powershell.exe",
+			"command": "pwsh",
 			"args": [
 				"-NoProfile",
 				"-ExecutionPolicy", "Bypass",
@@ -122,7 +116,7 @@
 			"detail": "Separa as DLLs de Release em 32bit/64bit e abre o Manage. O pacote é criado no botão 'Create .rmskin package'.",
 			"view": { "parentLabel": "Rainmeter" },
 			"type": "process",
-			"command": "powershell.exe",
+			"command": "pwsh",
 			"args": [
 				"-NoProfile",
 				"-ExecutionPolicy", "Bypass",
@@ -140,7 +134,7 @@
 			"detail": "Lista no terminal as falhas do Rainmeter.exe registradas no Log de Eventos do Windows (IDs 1000 e 1001).",
 			"view": { "parentLabel": "Rainmeter" },
 			"type": "shell",
-			"command": "powershell",
+			"command": "pwsh",
 			"args": [
 				"-NoProfile",
 				"-ExecutionPolicy", "Bypass",
@@ -157,9 +151,91 @@
 		},
 		// "C:\Program Files\Rainmeter\SkinInstaller.exe" /Pack "dist\MeuSkin" "dist\MeuSkin.rmskin" /S /V
 
-		// ---------------------------------------------------------------------
-		// Outros
-		// ---------------------------------------------------------------------
+		{
+			"label": "Git status",
+			"detail": "Mostra o branch e os arquivos alterados, preparados e não rastreados.",
+			"view": { "parentLabel": "Git" },
+			"type": "process",
+			"command": "git",
+			"args": ["status"],
+			"problemMatcher": []
+		},
+		{
+			"label": "Git diferenças",
+			"detail": "Mostra no terminal o que mudou desde o último commit, sem alterar nada.",
+			"view": { "parentLabel": "Git" },
+			"type": "process",
+			"command": "git",
+			"args": ["--no-pager", "diff", "HEAD"],
+			"problemMatcher": []
+		},
+		{
+			"label": "Git histórico",
+			"detail": "Mostra os últimos 30 commits com o desenho dos branches.",
+			"view": { "parentLabel": "Git" },
+			"type": "process",
+			"command": "git",
+			"args": ["--no-pager", "log", "--oneline", "--graph", "--decorate", "-30"],
+			"problemMatcher": []
+		},
+		{
+			"label": "Git arquivos ignorados",
+			"detail": "Lista os arquivos alterados e também os que o .gitignore deixa de fora.",
+			"view": { "parentLabel": "Git" },
+			"type": "process",
+			"command": "git",
+			"args": ["status", "--ignored", "--short"],
+			"problemMatcher": []
+		},
+		{
+			"label": "Git atualizar (pull)",
+			"detail": "Baixa os commits do remoto e avança o branch. Falha, sem criar merge, se os históricos divergirem.",
+			"view": { "parentLabel": "Git" },
+			"type": "process",
+			"command": "git",
+			"args": ["pull", "--ff-only"],
+			"problemMatcher": []
+		},
+		{
+			"label": "Git enviar (push)",
+			"detail": "Envia os commits do branch atual para o remoto.",
+			"view": { "parentLabel": "Git" },
+			"type": "process",
+			"command": "git",
+			"args": ["push"],
+			"problemMatcher": []
+		},
+		{
+			"label": "Git guardar alterações",
+			"detail": "Guarda no stash as alterações e os arquivos novos, deixando a pasta limpa. Os ignorados ficam.",
+			"view": { "parentLabel": "Git" },
+			"type": "process",
+			"command": "git",
+			"args": ["stash", "push", "--include-untracked"],
+			"problemMatcher": []
+		},
+		{
+			"label": "Git restaurar alterações guardadas",
+			"detail": "Devolve as alterações do último stash e o remove da lista.",
+			"view": { "parentLabel": "Git" },
+			"type": "process",
+			"command": "git",
+			"args": ["stash", "pop"],
+			"problemMatcher": []
+		},
+
+		{
+			"label": "Manage Agent Chats",
+			"detail": "Abre as conversas deste projeto, nas pastas do painel do Claude, e envia as marcadas para a Lixeira, depois de você confirmar.",
+			"type": "process",
+			"command": "pwsh",
+			"args": [
+				"-NoProfile",
+				"-File",
+				"${workspaceFolder}/.agents/skills/f4jonatas/project-setup/remove-conversations.ps1"
+			],
+			"problemMatcher": []
+		},
 		{
 			"label": "Open Obsidian Vault",
 			"detail": "Abre a pasta Obsidian do projeto no aplicativo Obsidian.",

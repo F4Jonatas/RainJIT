@@ -65,23 +65,6 @@ local PATH_TYPES = { path = true, path1 = true, polygon = true, polyline = true 
 
 
 
---- Calculate a percentage of a given value.
--- Used to resolve percentage-based parameters (e.g. `"50%"`) into
--- absolute pixel values, rounded to two decimal places.
---
--- @param (number) value - Base value (e.g. meter width/height).
--- @param (number) percent - Percentage to apply (0-100).
--- @return (number) Resulting value, rounded to 2 decimal places.
---
--- @usage percentOf(200, 50) --> 100
-local percentOf = function( value, percent )
-	local multi = 10 ^ 2
-	return math.floor(( value * percent / 100 ) * multi + 0.5 ) / multi
-end
-
-
-
-
 --- Split a shape definition into its `|` separated segments.
 -- The first segment is the geometry, the others are modifiers.
 --
@@ -350,9 +333,6 @@ end
 -- Defines the rectangle geometry for the current shape entry.
 -- If called without arguments, returns the current rectangle parameters.
 --
--- Percentage values (e.g. `"50%"`) are automatically resolved
--- relative to the parent meter dimensions.
---
 -- @param (number|string) left   - Left coordinate
 -- @param (number|string) top    - Top coordinate
 -- @param (number|string) width  - Rectangle width
@@ -362,7 +342,6 @@ end
 --
 -- @usage
 -- shape:rectangle(0,0,200,100)
--- shape:rectangle("10%","10%","80%","50%")
 --
 -- @see https://docs.rainmeter.net/manual/meters/shape/#Rectangle
 function M:rectangle( left, top, width, height, radiusX, radiusY )
@@ -383,17 +362,6 @@ function M:rectangle( left, top, width, height, radiusX, radiusY )
 	height = height and height or width
 	radiusX = radiusX and radiusX or 0
 	radiusY = radiusY and radiusY or radiusX
-
-
-	-- support for percentage
-	if type( width ) == 'string' then
-		width = width:gsub( '%%', '' )
-		width = percentOf( self.meter:width(), tonumber( width ))
-	end
-	if type( height ) == 'string' then
-		height = height:gsub( '%%', '' )
-		height = percentOf( self.meter:height(), tonumber( height ))
-	end
 
 
 	return setDefinition( self,
@@ -442,6 +410,170 @@ end
 
 
 
+-- Letters accepted in place of the Rainmeter segment names.
+local LETTERS = {
+	m = 'lineTo', l = 'lineTo', h = 'lineTo', v = 'lineTo', c = 'curveTo',
+	s = 'curveTo', q = 'curveTo', a = 'arcTo', z = 'closePath'
+}
+
+-- Rainmeter segments, kept as they are written.
+local SEGMENTS = {
+	lineto = true, curveto = true, arcto = true, closepath = true,
+	setnostroke = true, setroundjoin = true
+}
+
+-- Values that are not plain numbers: formulas, section and regular variables.
+local UNITS = { ['('] = '^%b()', ['['] = '^%b[]', ['#'] = '^#[^#]*#' }
+
+
+
+-- Read the values from `index` up to the next letter or segment name.
+-- Returns them and the index where they end.
+local function readValues( text, index )
+	local values = {}
+
+	while true do
+		index = text:find( '[^%s,|]', index ) or ( #text + 1 )
+
+		local start = index
+
+		while index <= #text do
+			local char = text:sub( index, index )
+			local unit = UNITS[ char ]
+			-- the `e` of a number such as `1e-5` is not a letter
+			local exponent = index > start and text:match( '^[eE][%+%-]?%d+', index )
+
+			if unit then
+				local found = text:match( unit, index )
+				index = index + ( found and #found or 1 )
+
+			elseif exponent then
+				index = index + #exponent
+
+			elseif char:match( '[%s,|%a]' ) then
+				break
+
+			else
+				index = index + 1
+			end
+		end
+
+		if index == start then
+			return values, index
+		end
+
+		values[ #values + 1 ] = text:sub( start, index - 1 )
+	end
+end
+
+
+
+-- Write a path with the Rainmeter segment names. Letters only stand for the
+-- names, the values keep their order. Returns `nil` and a message on error.
+local function toPath( text )
+	local index = text:find( '[^%s,|]' ) or ( #text + 1 )
+
+	-- the starting point comes first, with or without `M`
+	if text:match( '^[Mm]', index ) then
+		index = index + 1
+	end
+
+	local values
+	values, index = readValues( text, index )
+
+	if #values < 2 then
+		return nil, 'no starting point'
+	end
+
+
+	local x, y = values[1], values[2] -- current point, used by `H`, `V` and `S`
+	local out  = { table.concat( values, ',' )}
+	local startX, startY = x, y -- where the current figure began
+	local moved    = false      -- `M` was used again after the start
+	local noStroke = false
+
+	while index <= #text do
+		local word = text:match( '^%a+', index )
+
+		if not word then
+			return nil, 'unexpected "'.. text:sub( index, index + 10 ) ..'"'
+		end
+
+		local name, letter
+
+		if SEGMENTS[ word:lower() ] then
+			name = word
+
+		else
+			word   = word:sub( 1, 1 )
+			letter = word:lower()
+			name   = LETTERS[ letter ]
+
+			if not name then
+				return nil, 'unknown command "'.. word ..'"'
+			end
+		end
+
+		values, index = readValues( text, index + #word )
+
+		if letter == 'z' then
+			-- `ClosePath` only fits the end of a path with a single figure
+			if index > #text and not moved then
+				values = { '1' }
+
+			else
+				name, values = 'lineTo', { startX, startY }
+			end
+
+		elseif letter == 'm' then
+			if #values < 2 then
+				return nil, 'missing values for "'.. word ..'"'
+			end
+
+			-- Rainmeter has no move: the way to the new point has no stroke
+			moved = true
+			startX, startY = values[1], values[2]
+			x, y = startX, startY
+
+			if not noStroke then
+				out[ #out + 1 ] = 'SetNoStroke 1'
+				out[ #out + 1 ] = 'lineTo '.. table.concat( values, ',' )
+				name, values = 'SetNoStroke', { '0' }
+			end
+
+		elseif #values == 0 then
+			return nil, 'missing values for "'.. word ..'"'
+
+		elseif letter == 'h' then
+			values = { values[1], y }
+
+		elseif letter == 'v' then
+			values = { x, values[1] }
+
+		elseif letter == 's' then
+			-- the first control point is the current point
+			table.insert( values, 3, x )
+			table.insert( values, 4, y )
+		end
+
+		local kind = name:lower()
+
+		if kind == 'lineto' or kind == 'curveto' or kind == 'arcto' then
+			x, y = values[1], values[2] or y
+
+		elseif kind == 'setnostroke' then
+			noStroke = values[1] == '1'
+		end
+
+		out[ #out + 1 ] = name ..' '.. table.concat( values, ',' )
+	end
+
+
+	return table.concat( out, '|' )
+end
+
+
+
 --- Define a path-based shape.
 -- Accepts a simplified path syntax similar to SVG commands.
 -- The method automatically converts commands to Rainmeter
@@ -457,6 +589,13 @@ end
 --   `Q` → Quadratic bezier curve
 --   `A` → Elliptical arc
 --   `Z` → Close path
+--
+-- The letters only shorten the segment names: the values keep the Rainmeter
+-- order, so `A` is written as `ArcTo`, and `C` or `Q` as `CurveTo`. Rainmeter
+-- syntax is accepted too. A path that cannot be read is ignored, with a warning.
+--
+-- `M` after the start draws no stroke, and `Z` then closes the current part
+-- only. Rainmeter still has a single figure, so a fill crosses the moves.
 --
 -- @param (string) path - Path definition string.
 -- @return (table) Shape instance
@@ -490,18 +629,14 @@ function M:path( inner )
 	end
 
 
-	inner =
-		inner:gsub( '|', ' ' )
-		:gsub( '^%s*[Mm]%s*'  , '' )
-		:gsub( '%s*[MmLl]%s*'  , '|lineTo ' )
-		:gsub( '%s*[QqCc]%s*', '|curveTo ' )
-		:gsub( '%s*[Aa]%s*'  , '|arcTo ' )
-		:gsub( '([%.%+%-%d]+)%s*([%.%+%-%d]+)%s*[Vv]%s*([%.%+%-%d]+)', '%1 %2|lineTo %1 %3' )
-		:gsub( '([%.%+%-%d]+)%s*([%.%+%-%d]+)%s*[Hh]%s*([%.%+%-%d]+)', '%1 %2|lineTo %3 %2' )
-		:gsub( '%s*[Zz]%s*'  , '|closePath 1' )
-		-- :gsub( '(%d%.)[^%d]', '%10' )
-		:gsub( '(%d)%s+(%d)' , '%1,%2' )
-		:gsub( '(%d)%s+(%d)' , '%1,%2' )
+	local converted, message = toPath( tostring( inner ))
+
+	if not converted then
+		utils.warn( 'shape:path() ignored: '.. message ..' in "'.. self.meter.name ..'"' )
+		return self
+	end
+
+	inner = converted
 
 	if Name then
 		self.meter:option( Name, inner )

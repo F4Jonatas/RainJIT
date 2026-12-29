@@ -22,6 +22,7 @@ local popupmenu = require( 'menu.popupmenu' )
 local hotkey    = require( 'hotkey' )
 local tooltip   = require( 'tooltip' )
 local monitor   = require( 'winapi.monitor' )
+local cor       = require( 'cor' )
 local tools     = require( 'tools' )
 local icons     = require( 'icons' )
 local stylemenu = require( 'stylemenu' )
@@ -64,6 +65,7 @@ local slideSide = 1
 local moving    = {}    -- animations of the opening or of the closing
 local remaining = 0     -- seconds of animation left
 local deadzone  = 0     -- seconds left of ignoring the mouse on the items
+local frames            -- animation that draws while the others run
 local hover
 local tip       -- tooltip, created on the first use
 local layout, env, origin
@@ -194,7 +196,7 @@ local function render( index )
 
 		set( name, 'x', lx )
 		set( name, 'y', ly )
-		set( name, 'fontColor', label.color .. ',' .. math.floor( 255 * alpha ))
+		set( name, 'fontColor', cor.fade( label.color, alpha ))
 		set( name, 'transformationMatrix', matrix( lx, ly, label.angle * amount, 1 ))
 		update( name )
 	end
@@ -211,8 +213,7 @@ local function render( index )
 		left, top = math.min( left, x - hit.w / 2 ), math.min( top, y - hit.h / 2 )
 	end
 
-	local color = over and cell.over or string.format( '%d,%d,%d,%d',
-		cell.idle[1], cell.idle[2], cell.idle[3], math.max( 1, math.floor( cell.idle[4] * alpha )))
+	local color = over and cell.over or cor.fade( cell.idle, alpha, nil, 1 )
 	name = 'cell' .. index
 
 	set( name, 'x', left )
@@ -297,8 +298,6 @@ local function paint()
 		layout.beams( positions, fade )
 		update( 'beams' )
 	end
-
-	rain:bang( '!redraw' )
 end
 
 
@@ -343,17 +342,62 @@ end
 -- @tparam function write Receives each value.
 local function move( from, to, delay, duration, easing, write )
 	local target = {
-		value = function( _, value ) write( tonumber( value )) end,
-		update = function() end
+		value = function( _, value ) write( tonumber( value )) end
 	}
 
 	remaining = math.max( remaining, delay + duration + 0.05 )
 
-	return animate( target, duration, easing )
+	return animate( target, duration * 1000, easing )
 		:from({ value = from })
 		:to({ value = to })
-		:delay( delay )
-		:restart()
+		:delay( delay * 1000 )
+		:play()
+end
+
+
+
+--- After the last frame: unload the skin when it was closing.
+local function settle()
+	remaining, deadzone = 0, 0
+
+	if not closing then
+		return
+	end
+
+	done = true
+
+	-- Another style or folder: load again and open with it
+	if reopen then
+		request:set( 'open', true )
+		rain:bang( '!refresh' )
+	else
+		rain:bang( '!deactivateConfig' )
+	end
+end
+
+
+
+--- Draw the items on each frame until the longest animation ends.
+-- The values are all written when its `onupdate` runs.
+local function run()
+	local total = remaining
+
+	if frames then
+		frames:pause()
+	end
+
+	frames = animate({ time = function() end }, total * 1000 )
+		:from({ time = 0 })
+		:to({ time = 1 })
+		:onupdate( function( self )
+			local left = total * ( 1 - self.progress )
+
+			deadzone = deadzone - ( remaining - left )
+			remaining = left
+			paint()
+		end )
+		:onfinish( settle )
+		:play()
 end
 
 
@@ -390,6 +434,8 @@ function close()
 		moving[ #moving + 1 ] = move( progress[ index ] or 0, 0, delay, 0.18, 'inCubic',
 			function( value ) progress[ index ] = value end )
 	end
+
+	run()
 end
 
 
@@ -421,10 +467,12 @@ local function turnPage( direction )
 	if layout.paged then
 		slide, slideSide = 1, direction
 		move( 1, 0, 0, 0.18, 'outCubic', function( value ) slide = value end )
+		run()
 	end
 
 	fill()
 	paint()
+	rain:bang( '!redraw' )
 end
 
 
@@ -535,7 +583,7 @@ local function start()
 			set( name, 'x', centerX - origin.x )
 			set( name, 'y', centerY - origin.y )
 			set( name, 'w', width or '' )
-			set( name, 'fontColor', color .. ',' .. math.floor( 255 * alpha ))
+			set( name, 'fontColor', cor.fade( color, alpha ))
 			show( name, true )
 		end
 	}
@@ -559,6 +607,7 @@ local function start()
 
 	fill()
 	paint()
+	rain:bang( '!redraw' )
 
 	rain:bang( '!move', math.floor( origin.x * scale + 0.5 ), math.floor( origin.y * scale + 0.5 ))
 
@@ -571,6 +620,7 @@ local function start()
 
 	-- The items come out from under the mouse, which would act on them
 	deadzone = remaining / 2
+	run()
 
 	folderOpen( true )
 end
@@ -652,41 +702,16 @@ end
 
 
 
-function rain:update( au, dt )
-	if done or not layout or menuOpen then
-		return
-	end
-
-	if remaining > 0 then
-		-- A long first frame would jump over the animation
-		local step = math.min( dt, 0.04 )
-
-		remaining = remaining - step
-		deadzone = deadzone - step
-		animate.updateAll( step )
-		paint()
-
-	elseif closing then
-		done = true
-
-		-- Another style or folder: load again and open with it
-		if reopen then
-			request:set( 'open', true )
-			rain:bang( '!refresh' )
-		else
-			rain:bang( '!deactivateConfig' )
-		end
-
+function rain:update()
+	if done or closing or not layout or menuOpen then
 		return
 	end
 
 	-- Closes when the focus leaves both the stack and its tile
-	if not closing then
-		if rain:isFocused() or tileFocused then
-			focused = true
+	if rain:isFocused() or tileFocused then
+		focused = true
 
-		elseif focused then
-			close()
-		end
+	elseif focused then
+		close()
 	end
 end

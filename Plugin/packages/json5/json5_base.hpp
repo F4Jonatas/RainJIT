@@ -1,3 +1,14 @@
+/*
+ * Modification notice
+ * -------------------
+ * This file is derived from json5 by P-i-N (https://github.com/P-i-N/json5,
+ * Copyright (c) 2020 P-i-N, MIT License - see the LICENSE file next to this
+ * header).
+ *
+ * Change made for the RainJIT json module (everything else is unchanged):
+ * error::nesting_too_deep and its message were added.
+ */
+
 #pragma once
 
 #include <tuple>
@@ -135,6 +146,7 @@ struct error final
 		wrong_array_size,   // invalid number of array elements
 		invalid_enum,       // invalid enum value or string (conversion failed)
 		could_not_open,     // stream is not open
+		nesting_too_deep,   // RainJIT: more than JSON5_MAX_DEPTH objects / arrays
 	};
 
 	static constexpr const char *type_string[] =
@@ -142,7 +154,7 @@ struct error final
 		"none", "invalid root", "unexpected end", "syntax error", "invalid literal",
 		"invalid escape sequence", "comma expected", "colon expected", "boolean expected",
 		"number expected", "string expected", "object expected", "array expected",
-		"wrong array size", "invalid enum", "could not open stream",
+		"wrong array size", "invalid enum", "could not open stream", "nesting too deep",
 	};
 	
 	int type = none;

@@ -7,6 +7,8 @@
 -- @author F4Jonatas
 -- @license GPL v2.0 License
 
+local cor = require( 'cor' )
+
 local PAGE = 7
 
 
@@ -100,7 +102,7 @@ return function( env )
 			end
 
 			local width = math.min( env.measure( text ), 180 * S ) + 20 * S
-			local color = '24,30,56,' .. math.floor( 232 * alpha )
+			local color = cor.fade( '24,30,56', alpha, 232 )
 			-- Up: the tip is under the balloon. Down: over it
 			local meterY = env.up and balloonY - balloonH / 2 or balloonY - balloonH / 2 - tip
 
@@ -140,8 +142,8 @@ return function( env )
 					env.left( at.x + px ), env.top( at.y + py ),
 					env.left( at.x - px ), env.top( at.y - py )
 				))
-				env.set( 'beams', shape, 'Path beam' .. index .. ' | Fill Color 255,255,255,'
-					.. math.floor( 26 * alpha ) .. ' | StrokeWidth 0' )
+				env.set( 'beams', shape, 'Path beam' .. index .. ' | Fill Color '
+					.. cor.fade( '255,255,255', alpha, 26 ) .. ' | StrokeWidth 0' )
 			end
 
 			env.show( 'beams', page > 0 )

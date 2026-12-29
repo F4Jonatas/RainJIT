@@ -19,7 +19,9 @@ local sunset = require( 'sunset' )
 local dp     = depot()
 local HEIGHT = rain:var( 'HEIGHT' )
 local WIDTH  = rain:var( 'WIDTH'  )
-local tick   = 200
+
+-- 20 frames a second are enough for the island and the clouds
+anima.interval = 50
 
 
 local keyframe = {
@@ -173,71 +175,48 @@ local clouds3 = meter( 'clouds3' )
 
 
 
-islandBase.anima = anima( islandBase, 500, 'OutQuad' )
-	:from( keyframe.island.from )
-	:to( keyframe.island.to )
-	:create()
+--- Start again towards the other side, with the same easing.
+local function bounce( animation )
+	local from, to = animation.fromValues, animation.toValues
 
-clouds1.anima = anima( clouds1, 2500, 'linear' )
-	:from( keyframe.clouds.from )
-	:to( keyframe.clouds.to )
-	:create()
-
-clouds2.anima = anima( clouds2, 5000, 'OutCubic' )
-	:from( keyframe.clouds.from )
-	:to( keyframe.clouds.to )
-	:create()
-
-clouds3.anima = anima( clouds3, 3000, 'linear' )
-	:from( keyframe.clouds.from )
-	:to( keyframe.clouds.to )
-	:create()
+	animation:from( to ):to( from ):restart()
+end
 
 
+--- Animate a meter back and forth forever.
+local function loop( target, duration, easing, frames )
+	target.anima = anima( target, duration, easing )
+		:from( frames.from )
+		:to( frames.to )
+		:onfinish( bounce )
+		:play()
+end
 
--- @param (number) au - number accumulated Updates
--- @param (number) dt - number deltaTime
-function rain:update( au, dt )
-	if islandBase.anima.playState == 'finished' then
-		islandBase.anima:reverse()
+
+loop( islandBase, 2000,  'OutQuad',  keyframe.island )
+loop( clouds1,    10000, 'linear',   keyframe.clouds )
+loop( clouds2,    20000, 'OutCubic', keyframe.clouds )
+loop( clouds3,    12000, 'linear',   keyframe.clouds )
+
+
+
+-- The skin only updates to follow the colors of the sky
+function rain:update()
+	local colors = sunset.getColors()
+	static:lgradient(('240 | %se6 ; 0.0 | %se6 ; 1.0')
+		:format( colors.top, colors.bottom ))
+		:update()
+
+
+	if createdStars and not sunset.isNight() then
+		createdStars = false
+		for index, shape in ipairs( stars ) do
+			shape:fill( 'transparent' )
+		end
 	end
 
-	if clouds1.anima.playState == 'finished' then
-		clouds1.anima:reverse()
-	end
-
-	if clouds2.anima.playState == 'finished' then
-		clouds2.anima:reverse()
-	end
-
-	if clouds3.anima.playState == 'finished' then
-		clouds3.anima:reverse()
-	end
-
-
-	-- make animation
-	anima.updateAll( 250 * dt )
-
-
-
-	-- Activated whenever a certain number of "tick" seconds is accumulated.
-	if math.fmod( au, tick ) == 0 then
-		local colors = sunset.getColors()
-		static:lgradient(('240 | %se6 ; 0.0 | %se6 ; 1.0')
-			:format( colors.top, colors.bottom ))
-			:update()
-
-
-			if createdStars and not sunset.isNight() then
-				createdStars = false
-				for index, shape in ipairs( stars ) do
-					shape:fill( 'transparent' )
-				end
-			end
-
-		-- print(sunset.getPeriod(), sunset.getSunPositionX(800) ,sunset.getSunPositionY(300))
-		-- local sunX = sunset.getSunPositionX(800)
-		-- local sunY = sunset.getSunPositionY(300)
-	end
+	-- print(sunset.getPeriod(), sunset.getSunPositionX(800) ,sunset.getSunPositionY(300))
+	-- local sunX = sunset.getSunPositionX(800)
+	-- local sunY = sunset.getSunPositionY(300)
 end
 

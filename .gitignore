@@ -23,9 +23,11 @@ assets/images/*.*
 !assets/images/paleta-logo.png
 
 private.md
+.claude/settings.local.json
 .obsidian
 Obsidian/
 
-/AGENTS.md
-/.agents/
 /Tests/
+/.agents/
+/AGENTS.md
+/.claude/

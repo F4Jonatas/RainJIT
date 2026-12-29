@@ -6,6 +6,8 @@
 -- @author F4Jonatas
 -- @license GPL v2.0 License
 
+local cor = require( 'cor' )
+
 local PAGE = 8
 local TILT = 1.6  -- degrees added by each item
 
@@ -122,7 +124,7 @@ return function( env )
 
 			env.set( 'panel', 'x', env.left( headX - width / 2 ))
 			env.set( 'panel', 'y', env.top( headY - headH / 2 ))
-			env.set( 'panel', 'shape', env.rectangle( 0, 0, width, headH, headH / 2, '0,0,0,' .. math.floor( 170 * alpha )))
+			env.set( 'panel', 'shape', env.rectangle( 0, 0, width, headH, headH / 2, cor.fade( '0,0,0', alpha, 170 )))
 			env.show( 'panel', true )
 			env.text( 'header', text, headX, headY, alpha, '255,255,255' )
 		end

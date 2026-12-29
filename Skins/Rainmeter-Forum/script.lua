@@ -1,7 +1,8 @@
 --- Rainmeter Forum feed viewer.
--- Fetches the authenticated Atom feed asynchronously, parses it and renders
--- the entries into the embedded Trident webview. `refreshFeed` is exposed so
--- the skin can call it from any action to force a refresh.
+-- Fetches the Atom feed asynchronously, parses it and renders the entries into
+-- the embedded Trident webview. `refreshFeed` is exposed so the skin can call
+-- it from any action to force a refresh. Failures are logged as errors and,
+-- while no feed was ever loaded, shown in the webview.
 --
 -- Performance notes:
 --   * Download runs through `fetch.async`, so the skin never waits on the network.
@@ -16,8 +17,8 @@
 -- Security: feed values are untrusted. They are inserted as plain text and only
 -- `http`/`https` addresses are linked or opened.
 --
--- Depot keys: login, passw, forum_watch, glass, forum_max (30), batch (10),
---             reload (300), debug (false).
+-- Depot keys: forum_watch (forum names separated by `|`), glass,
+--             forum_max (30), batch (10), reload (300), debug (false).
 --
 -- SPDX-License-Identifier: GPL-2.0-only
 -- @license GPL v2.0 License
@@ -45,14 +46,10 @@ local depot   = require( 'depot' )
 local fetch   = require( 'fetch' )
 local glass   = require( 'glass' )
 local array   = require( 'array' )
-local date    = require( 'datetime.date' )
 local time    = require( 'datetime.time' )
 local trident = require( 'webview.trident' )
 
 local dp         = depot()
-local login      = dp:get( 'login', 'user' )
-local passw      = dp:get( 'passw', 'pass' )
-local watch      = dp:get( 'forum_watch', { 'Lua Scripting', 'Community Plugins & Addons' })
 local maxEntries = dp:get( 'forum_max', 30 )
 local batchSize  = dp:get( 'batch', 10 )
 local reload     = dp:get( 'reload', 300 )
@@ -60,7 +57,7 @@ local debugOn    = dp:get( 'debug', false )
 
 local RETRY      = 60 -- seconds before retrying after a failure
 
-local baseURL = 'https://%s:%s@forum.rainmeter.net/feed.php?auth=http'
+local FEED_URL = 'https://forum.rainmeter.net/feed.php'
 
 local headers = {
 	['User-Agent'] = 'Rainmeter WebParser plugin'
@@ -84,6 +81,28 @@ local VIEW = {
 
 local browser     -- current webview
 local viewScale   -- scale used to create it
+
+
+
+--- Reads the highlighted forums from the depot.
+-- @return (table) Forum names.
+local function readWatch()
+	local value = dp:get( 'forum_watch', nil, true )
+
+	if not value then
+		return { 'Lua Scripting', 'Community Plugins & Addons' }
+	end
+
+	local list = {}
+
+	for name in value:gmatch( '[^|]+' ) do
+		list[ #list + 1 ] = name:match( '^%s*(.-)%s*$' )
+	end
+
+	return list
+end
+
+local watch = readWatch()
 
 
 
@@ -118,7 +137,9 @@ end
 local function createBrowser()
 	viewScale = skinScale()
 
-	browser = trident.create({
+	local err
+
+	browser, err = trident.create({
 		url          = './web/index.html',
 		width        = scaled( VIEW.width,  viewScale ),
 		height       = scaled( VIEW.height, viewScale ),
@@ -138,6 +159,10 @@ local function createBrowser()
 			end
 		end
 	})
+
+	if not browser then
+		print.error( 'Webview not created: '.. tostring( err ))
+	end
 end
 
 createBrowser()
@@ -161,15 +186,20 @@ local PAGE_ZOOM = [[
 	})();
 ]]
 
+-- The steps match the 60px rows of styles.css.
 local SCROLL_INIT = [[
-	legacyScroll.scrollbar( 'main', { width: 8, height: document.body.clientHeight, buttons: false, autoHide: true });
+	legacyScroll.scrollbar( 'main', {
+		width: 5, height: document.body.clientHeight, buttons: false, autoHide: true,
+		colorTrack: '#1c1c1f', colorThumb: '#4a4a52',
+		wheelStep: 60, keyStep: 60, pageOverlap: 60
+	});
 ]]
 
 -- Rebinds the scrollbar to the new content (keeps events and scroll position);
 -- falls back to creating it when it does not exist yet.
 local SCROLL_UPDATE = [[
 	if ( !legacyScroll.update( 'main' )) {
-		legacyScroll.scrollbar( 'main', { width: 8, height: document.body.clientHeight, buttons: false, autoHide: true });
+]] .. SCROLL_INIT .. [[
 	}
 ]]
 
@@ -245,45 +275,63 @@ end
 
 
 
---- Builds the HTML block of one feed entry.
+local MONTHS = { 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec' }
+
+
+
+--- Formats the time of a row: hour and minute for today, day and month before.
+-- @param (number) tstamp - Unix timestamp.
+-- @return (string) Short label.
+local function shortTime( tstamp )
+	if os.date( '%Y%j', tstamp ) == os.date( '%Y%j' ) then
+		return os.date( '%H:%M', tstamp )
+	end
+
+	return os.date( '%d', tstamp ) ..' '.. MONTHS[ tonumber( os.date( '%m', tstamp )) ]
+end
+
+
+
+--- Builds the HTML row of one feed entry.
 -- @param (table) entry - XML entry node.
 -- @return (string) HTML fragment.
 local function buildEntry( entry )
-	local author     = safeText( entry, 'author/name' )
-	local updtext    = safeText( entry, 'updated' )
-	local _, updated = date.todate( updtext:match( '^%s*(.-)%s*$' ))
-	local link       = safeAttr( entry, 'link',     'href'   )
-	local category   = safeAttr( entry, 'category', 'label'  )
-	local topic_url  = safeAttr( entry, 'category', 'scheme' )
-	local title      = cleanTitle( safeText( entry, 'title' ), category )
+	local author    = safeText( entry, 'author/name' )
+	local updtext   = safeText( entry, 'updated' )
+	local link      = safeAttr( entry, 'link',     'href'   )
+	local category  = safeAttr( entry, 'category', 'label'  )
+	local topic_url = safeAttr( entry, 'category', 'scheme' )
+	local title     = cleanTitle( safeText( entry, 'title' ), category )
 
 	local now    = os.time()
 	local tstamp = time.totime( updtext )
 	local new    = tstamp >= time.sub( now, 30, 'minutes') and tstamp <= now
 
 	-- `watch` is compared with the raw category, before escaping.
-	local marks = ( array.index( watch, category ) and ' whatching' or '' ) .. ( new and ' new' or '' )
+	local marks = ( array.index( watch, category ) and ' watching' or '' ) .. ( new and ' new' or '' )
+
+	-- Most entries are replies: the row drops `Re:`, the tooltip keeps it.
+	local short = title:gsub( '^%s*[Rr][Ee]%s*:%s*', '' )
+	local full  = os.date( '%Y-%m-%d %H:%M:%S', tstamp )
 
 	link      = isWebURL( link )      and escapeHtml( link )      or '#'
 	topic_url = isWebURL( topic_url ) and escapeHtml( topic_url ) or '#'
 	title     = escapeText( title )
+	short     = escapeText( short )
 	category  = escapeText( category )
 	author    = escapeText( author )
 
 	return string.format([[
-		<div class="feed-group">
-			<div class="ico%s"></div>
+		<div class="row%s">
+			<span class="time" title="%s">%s</span>
 			<a href="%s" title="%s" class="title">%s</a>
-			<a href="%s" title="%s" class="category">%s</a>
-			<div class="posted"><span class="author">%s</span><span> » </span><span class="updated">%s</span></div>
-			<div class="content">%s</div>
+			<div class="meta"><a href="%s" title="%s" class="category">%s</a> &#183; %s</div>
 		</div>]],
 		marks,
-		link, title, title,
+		full, shortTime( tstamp ),
+		link, title ..'&#10;'.. category ..' &#183; '.. full, short,
 		topic_url, category, category,
-		author,
-		escapeText( updated ..' '.. time.totimestring( updtext )),
-		''
+		author
 	)
 end
 
@@ -309,6 +357,26 @@ end
 
 
 
+--- Ends a failed cycle: logs the error and, while no feed was ever built,
+-- shows it in the webview. Previous entries are kept.
+-- @param (any) err - Error value.
+local function fail( err )
+	local message = 'Feed update failed: '.. tostring( err )
+	print.error( message )
+
+	if not lastSignature then
+		-- The `file:line` prefix is only useful in the log.
+		local text = message:gsub( ': .-:%d+: ', ': ', 1 )
+
+		content = '<div class="notice">'.. escapeHtml( text ) ..'</div>'
+		dirty   = true
+	end
+
+	finish( false )
+end
+
+
+
 --- Returns the `main` element once the webview has finished loading.
 -- @return (table|nil) Element, or `nil` while the page is still loading.
 local function getMain()
@@ -322,14 +390,15 @@ end
 
 
 --- Cheap first pass: reads only link/updated of the newest entries and builds
--- the signature used to detect changes (includes the 30-minute "new" state).
+-- the signature used to detect changes (includes the 30-minute "new" state and
+-- the current day, which changes the time labels).
 -- @param (table) entries - XML node list.
 -- @param (number) n - Number of entries to scan.
 -- @return (string) Signature.
 local function scan( entries, n )
 	local now       = os.time()
 	local threshold = time.sub( now, 30, 'minutes' )
-	local sig       = {}
+	local sig       = { [0] = os.date( '%Y%j', now ) }
 
 	for i = 1, n do
 		local entry   = entries:get( i )
@@ -340,7 +409,7 @@ local function scan( entries, n )
 		sig[ i ] = safeAttr( entry, 'link', 'href' ) ..'|'.. updtext ..'|'.. ( isNew and '1' or '0' )
 	end
 
-	return table.concat( sig, '\n' )
+	return table.concat( sig, '\n', 0, n )
 end
 
 
@@ -351,7 +420,9 @@ end
 local function onResponse( response )
 	local t0 = os.clock()
 
-	assert( response.ok, 'Error retrieving the XML: '.. tostring( response.error ))
+	-- `error` is empty for HTTP responses, only `status` tells what happened.
+	assert( response.ok, 'Error retrieving the XML: '..
+		( response.status > 0 and 'HTTP '.. response.status or tostring( response.error )))
 
 	local doc, perr = response:xml()
 	assert( doc ~= nil, 'Error parsing: '.. tostring( perr ))
@@ -430,7 +501,7 @@ local function renderStep()
 		if okE then
 			j.parts[ #j.parts + 1 ] = htmlE
 		else
-			print( 'Entry '.. i ..' failed: '.. tostring( htmlE ))
+			print.warn( 'Entry '.. i ..' failed: '.. tostring( htmlE ))
 		end
 	end
 
@@ -470,20 +541,18 @@ function refreshFeed()
 	busy = true
 
 	local ok, err = pcall( function()
-		fetch.async( baseURL:format( login, passw ), { headers = headers })
+		fetch.async( FEED_URL, { headers = headers })
 			:send( function( self, response )
 				local okR, errR = pcall( onResponse, response )
 
 				if not okR then
-					print( 'refreshFeed failed: '.. tostring( errR ))
-					finish( false )
+					fail( errR )
 				end
 			end )
 	end )
 
 	if not ok then
-		print( 'refreshFeed failed: '.. tostring( err ))
-		finish( false )
+		fail( err )
 		return false
 	end
 
@@ -503,7 +572,10 @@ end
 -- pending content and schedules refreshes by wall-clock time.
 function rain:update( au, dt )
 	if skinScale() ~= viewScale then
-		browser:quit()
+		if browser then
+			browser:quit()
+		end
+
 		createBrowser()
 		scrollReady = false
 		dirty       = content ~= nil
@@ -514,8 +586,7 @@ function rain:update( au, dt )
 		local ok, err = pcall( renderStep )
 
 		if not ok then
-			print( 'refreshFeed failed: '.. tostring( err ))
-			finish( false )
+			fail( err )
 		end
 
 	elseif not busy and os.time() >= nextRun then
@@ -526,7 +597,7 @@ function rain:update( au, dt )
 		local ok, err = pcall( paint )
 
 		if not ok then
-			print( 'paint failed: '.. tostring( err ))
+			print.error( 'paint failed: '.. tostring( err ))
 			dirty = false
 		end
 	end

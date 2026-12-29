@@ -718,6 +718,26 @@ static int skinOpacity( lua_State *L ) {
 
 
 /**
+ * @brief Check whether a word is a bang name written without the leading `!`.
+ *
+ * @param[in] word Word to test, in any case.
+ * @return true if the word is in `util::BANGS`.
+ */
+static bool isBangName( std::wstring_view word ) {
+	std::wstring lower( word );
+	std::transform(
+		lower.begin(), lower.end(), lower.begin(),
+		[]( wchar_t c ) {
+			return ( c >= L'A' && c <= L'Z' ) ? (wchar_t)( c + 32 ) : c;
+		}
+	);
+
+	return std::find( util::BANGS.begin(), util::BANGS.end(), lower ) != util::BANGS.end();
+}
+
+
+
+/**
  * @brief Implements Lua method `rain:bang(command, ...)`
  *
  * Executes a Rainmeter bang/command through native API (`RmExecute`).
@@ -727,13 +747,16 @@ static int skinOpacity( lua_State *L ) {
  * - First argument (`self`) is the `rain` table
  * - Remaining arguments are concatenated into a single bang string
  *
- * When called with multiple arguments, the first argument is matched
- * case-insensitively against `util::BANGS`. If it matches a known bang name
- * without the leading `!`, the `!` is prepended automatically, so
- * `rain:bang("SetVariable", "Counter", "42")` behaves like
- * `rain:bang("!SetVariable", "Counter", "42")`.
+ * A bang name is matched case-insensitively against `util::BANGS` and gets
+ * the leading `!` automatically. The name tested is the first word of a single
+ * argument, or the whole first argument when there are several, so
+ * `rain:bang("redraw")` behaves like `rain:bang("!redraw")`.
  *
- * Quoting rules (per-argument, applied by this binding):
+ * A single argument is otherwise sent as written: text starting with `!`, `[`
+ * or `"` is never changed. A program named like a bang needs its extension
+ * (`manage.exe`).
+ *
+ * Quoting rules (per-argument, only with multiple arguments):
  * - Arguments are passed **raw** from Lua — never pre-quote them.
  * - If the argument contains a `"`, it is wrapped with Rainmeter's
  *   "magic quotes" (`"""..."""`) and its internal quotes are kept intact.
@@ -752,6 +775,8 @@ static int skinOpacity( lua_State *L ) {
  * @code{.lua}
  * -- Single argument: full command
  * rain:bang("!Refresh")
+ * rain:bang("redraw")                        -- '!' added automatically
+ * rain:bang([["C:\My Folder"]])              -- sent as written
  *
  * -- Multiple arguments: concatenated
  * rain:bang("!SetVariable", "Counter", "42")
@@ -775,6 +800,10 @@ static int executeBang( lua_State *L ) {
 		const char *cmd = luaL_checkstring( L, 2 );
 		std::wstring wcmd = utf8_to_wstring( cmd );
 
+		// The Rainmeter parser ends the bang name at the first space.
+		if ( isBangName( std::wstring_view( wcmd ).substr( 0, wcmd.find( L' ' ) ) ) )
+			wcmd.insert( wcmd.begin(), L'!' );
+
 		if ( !wcmd.empty() )
 			measure->bang( wcmd );
 
@@ -788,24 +817,8 @@ static int executeBang( lua_State *L ) {
 		const char *arg = luaL_checkstring( L, i );
 		std::wstring warg = utf8_to_wstring( arg );
 
-		// Normalize the first argument: if it is a known bang name without
-		// the leading '!', prepend it. Case-insensitive check against BANGS.
-		if ( i == 2 && ! warg.empty() && warg.front() != L'!' ) {
-			std::wstring lower = warg;
-			std::transform(
-				lower.begin(), lower.end(), lower.begin(),
-				[]( wchar_t c ) {
-					return ( c >= L'A' && c <= L'Z' ) ? (wchar_t)( c + 32 ) : c;
-				}
-			);
-
-			for ( const auto b : util::BANGS ) {
-				if ( lower == b ) {
-					warg.insert( warg.begin(), L'!' );
-					break;
-				}
-			}
-		}
+		if ( i == 2 && isBangName( warg ) )
+			warg.insert( warg.begin(), L'!' );
 
 		if ( ! cmd.empty() )
 			cmd += L" ";

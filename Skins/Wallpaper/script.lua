@@ -20,6 +20,7 @@
 local depot  = require( 'depot' )
 local meter  = require( 'meter' )
 local anima  = require( 'meter.animate' )
+local timer  = require( 'timer' )
 local glass  = require( 'glass' )
 local fetch  = require( 'fetch.utils' )
 local msgbox = require( 'winapi.msgbox' )
@@ -30,6 +31,7 @@ local HEIGHT = rain:var( 'HEIGHT' )
 local WIDTH  = rain:var( 'WIDTH'  )
 
 local MAX_PIC    = 20
+local RELOAD     = 600 -- seconds between two searches
 local dp         = depot()
 local thumbs     = {}
 local pending    = {} -- wallpapers waiting for their downloads
@@ -39,11 +41,9 @@ local nextPic    = 0
 local totalPic   = 0
 local aDuration  = dp:get( 'animation-duration', 1500 )
 local aFunc      = dp:get( 'animation-function', 'OutExpo' )
-local tok        = dp:get( 'animation-delay', 2200 )
+local aDelay     = dp:get( 'animation-delay-ms', 35000 ) -- between transitions
 local effect     = dp:get( 'animation-effect', 'zoomfade' ):lower()
-local tik        = 0
-local reload     = 40000
-local upgradable = false
+local lastSearch = os.time()
 
 
 
@@ -102,10 +102,33 @@ local animaEffect = {
 
 
 	resolution = {
-		from = { fontalpha = 255, translateX = 0 },
-		to   = { fontalpha = 0,   translateX  = 10 }
+		from   = { fontalpha = 255, translateX = 0 },
+		['50'] = { fontalpha = 0,   translateX = 10 },
+		to     = { fontalpha = 255, translateX = 0 }
 	}
 }
+
+
+
+-- The effects of the pictures, in the order of the menu
+local effects = {
+	{ name = 'zoomfade',  title = 'Zoom Fade'  },
+	{ name = 'slideleft', title = 'Slide Left' },
+	{ name = 'slideup',   title = 'Slide Up'   }
+}
+
+-- Every keyframe of a picture sets all the properties, so nothing of an effect
+-- is left on the meters when another one is chosen
+for _, item in ipairs( effects ) do
+	for _, side in ipairs( animaEffect[ item.name ] ) do
+		for _, frame in pairs( side ) do
+			frame.opacity    = frame.opacity    or 255
+			frame.scale      = frame.scale      or 1
+			frame.translateX = frame.translateX or 0
+			frame.translateY = frame.translateY or 0
+		end
+	end
+end
 
 
 
@@ -135,80 +158,65 @@ local front = meter( 'image-front' )
 local cover = meter( 'image-cover' )
 local restn = meter( 'resolution' )
 
-restn.anima = anima( restn, aDuration / 2, aFunc )
-	:from( animaEffect.resolution.from )
-	:to( animaEffect.resolution.to )
-	:create()
+-- The label fades out, changes at the middle and fades back in
+restn.anima = anima( restn, aDuration, aFunc )
+	:keyframes( animaEffect.resolution )
+	:on( '50', function()
+		restn:text( thumbs[ nextPic ].label ):update()
+	end )
 
 front.anima = anima( front, aDuration, aFunc )
-	:from( animaEffect[ effect ][1].from )
-	:to( animaEffect[ effect ][1].to )
-	:create()
+	:keyframes( animaEffect[ effect ][1] )
 
 cover.anima = anima( cover, aDuration, aFunc )
-	:from( animaEffect[ effect ][2].from )
-	:to( animaEffect[ effect ][2].to )
-	:create()
+	:keyframes( animaEffect[ effect ][2] )
 
+
+
+-- Time between two transitions
+local wait = timer.after( aDelay, function()
+	restn.anima:play()
+	front.anima:play()
+	cover.anima:play()
+end )
+
+
+
+--- Put the current and the next picture on the meters, ready to animate.
+-- @param (boolean) [force] - Reload the files, when their names did not change.
+local function showCurrent( force )
+	nextPic = actualPic % totalPic + 1
+
+	front:image(('thumb%02d'):format( actualPic )):update( force )
+	cover:image(('thumb%02d'):format( nextPic )):update( force )
+
+	front.anima:cancel() -- back to the first keyframe
+	cover.anima:cancel()
+	rain:bang( 'redraw' )
+end
+
+
+
+-- End of the transition
+front.anima:onfinish( function()
+	actualPic = actualPic % totalPic + 1
+	showCurrent()
+
+	if os.time() - lastSearch >= RELOAD then
+		lastSearch = os.time()
+		upgrade() -- the end of the download restarts the wait
+	else
+		wait:restart()
+	end
+end )
 
 
 
 function rain:init()
 	meter( 'title' ):text( Provider.title ):update()
+	rain:bang( 'redraw' )
 	upgrade()
 end
-
-
-
--- @param (number) au - Accumulated Updates
--- @param (number) dt - Delta Time
-function rain:update( au, dt )
-	if fetching ~= 'done' then return end
-
-
-	-- make animation
-	if tik >= tok then
-		anima.updateAll( 1000 * dt )
-	end
-
-
-	tik = tik + 1
-
-	if anima.finished() then
-		actualPic = actualPic % totalPic + 1
-		nextPic   = actualPic % totalPic + 1
-		tik       = 0
-
-		-- change pictures for next step
-		front:image(('thumb%02d'):format( actualPic )):update()
-		cover:image(('thumb%02d'):format( nextPic )):update()
-
-		front.anima:restart()
-		cover.anima:restart()
-		restn.anima:reverse()
-
-
-		-- update thumbs
-		if upgradable then
-			upgradable = false
-			upgrade()
-		end
-
-
-		-- The animation for meter[resolution] finishes first, and I change the fade.
-		-- Then, the animation for meter[image-front] will finish, and the other 'if' will reverse the fade again.
-		elseif restn.anima.playState == 'finished' then
-			restn:text( thumbs[ nextPic ].label ):update()
-			restn.anima:reverse()
-	end
-
-
-	-- update database
-	if math.fmod( au, reload ) == 0 then
-		upgradable = true
-	end
-end
-
 
 
 
@@ -261,6 +269,7 @@ local promise = fetch.promiseAll( function( list )
 
 		print.warn( '[wallpaper] keeping the previous pictures' )
 		fetching = 'done'
+		wait:restart()
 		return
 	end
 
@@ -268,22 +277,17 @@ local promise = fetch.promiseAll( function( list )
 	thumbs    = saved
 	totalPic  = #saved
 	actualPic = 1
-	nextPic   = 2
-	tik       = 0
 
 	-- forced, as the file names are the same of the previous set
-	front:image( 'thumb01' ):update( true )
-	cover:image( 'thumb02' ):update( true )
-
-	front.anima:restart()
-	cover.anima:restart()
+	showCurrent( true )
 
 	fetching = 'done'
 
 	store:set( 'wall-url', thumbs[1].url )
 	restn:text( thumbs[1].label ):update()
+	rain:bang( 'redraw' )
+	wait:restart()
 end )
-
 
 
 
@@ -335,9 +339,26 @@ end
 
 
 
-
 local function restart()
-	rain:bang( '!refresh' )
+	rain:bang( 'refresh' )
+end
+
+
+--- Change the effect of the pictures. A transition already running ends as it
+-- started.
+-- @param (string) name - Key of `animaEffect`
+local function setEffect( name )
+	effect = name
+	dp:set( 'animation-effect', name )
+
+	front.anima:keyframes( animaEffect[ name ][1] )
+	cover.anima:keyframes( animaEffect[ name ][2] )
+
+	if front.anima.playState ~= 'running' then
+		front.anima:cancel() -- to the first keyframe of the new effect
+		cover.anima:cancel()
+		rain:bang( 'redraw' )
+	end
 end
 
 
@@ -347,7 +368,6 @@ function openMenu()
 	for _, item in ipairs( providers ) do
 		menuProvider:add( item.title .. '\t\t' .. ( item == Provider and '◉' or '○' ), function()
 			dp:set( 'provider', item.name )
-			restart()
 		end)
 	end
 
@@ -364,19 +384,29 @@ function openMenu()
 	end
 
 
+	local menuAnimation = menu()
+
+	for _, item in ipairs( effects ) do
+		menuAnimation:add( item.title .. '\t\t' .. ( item.name == effect and '◉' or '○' ), function()
+			setEffect( item.name )
+		end)
+	end
+
+
 	menu( rain.hwnd )
 		:add( 'Copy Wallpaper URL', function()
 			if not thumbs[ actualPic ] then return end
-			rain:bang( '!setClip', thumbs[ actualPic ].url )
+			rain:bang( 'setClip', thumbs[ actualPic ].url )
 		end)
 
 		:add( '---' )
 		:add( 'Settings' )
-		:sub( menuProvider,    'Provider' )
-		:sub( Provider.menu(), 'Filters'  )
+		:sub( menuProvider,    'Provider'  )
+		:sub( Provider.menu(), 'Filters'   )
+		:sub( menuAnimation,   'Animation' )
 
 		:add( '---' )
 		:add( 'Restart Skin', restart )
-		:add( 'Default Menu', function() rain:bang( '!skinMenu' ) end )
+		:add( 'Default Menu', function() rain:bang( 'skinMenu' ) end )
 		:show()
 end

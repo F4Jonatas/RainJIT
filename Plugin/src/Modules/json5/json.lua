@@ -38,40 +38,40 @@ json.null = nil
 
 
 
---- Parse JSON or JSON5 text.
+--- Parse JSON or JSON5 text. Also available as `json.decode`.
 -- Accepts comments, unquoted and single-quoted keys/strings, trailing commas
 -- and a leading UTF-8 BOM. The root must be an object or
 -- an array, the text must be valid UTF-8 and nesting is limited to 200 levels.
 -- JSON `null` becomes @{json.null}; empty arrays and objects are marked so
 -- they survive a round trip.
--- @function decode
+-- @function parse
 -- @tparam string text Document text (UTF-8).
 -- @treturn table The decoded root value.
 -- @treturn[2] nil On failure.
 -- @treturn[2] string Error message with line and column.
 -- @usage
--- local cfg, err = json.decode('{ name: "Rain", list: [1, 2, 3] }')
+-- local cfg, err = json.parse('{ name: "Rain", list: [1, 2, 3] }')
 -- if not cfg then print(err) end
-function json.decode(text) end
+function json.parse(text) end
 
 
 
---- Convert a Lua value to JSON text.
+--- Convert a Lua value to JSON text. Also available as `json.encode`.
 -- Tables whose keys are exactly 1..n are written as arrays, other tables as
 -- objects. Keys are written in sorted order, so the output is deterministic.
 -- Numbers keep full precision; `NaN`, `Infinity`, functions, threads,
 -- userdata (except @{json.null}), invalid UTF-8 and circular references are
 -- reported as errors.
--- @function encode
+-- @function stringify
 -- @param value Any Lua value.
 -- @tparam[opt] EncodeOptions options Writer options.
 -- @treturn string The JSON text.
 -- @treturn[2] nil On failure.
 -- @treturn[2] string Error message.
 -- @usage
--- print(json.encode({ a = 1, b = { 1, 2 } }))  --> {"a":1,"b":[1,2]}
--- print(json.encode({ a = 1 }, { indent = 4 }))
-function json.encode(value, options) end
+-- print(json.stringify({ a = 1, b = { 1, 2 } }))  --> {"a":1,"b":[1,2]}
+-- print(json.stringify({ a = 1 }, { indent = 4 }))
+function json.stringify(value, options) end
 
 
 
@@ -97,7 +97,7 @@ function json.load(path) end
 -- @function save
 -- @tparam string path File path (UTF-8).
 -- @param value Value to write.
--- @tparam[opt] EncodeOptions options Same as @{json.encode}.
+-- @tparam[opt] EncodeOptions options Same as @{json.stringify}.
 -- @treturn boolean `true` on success.
 -- @treturn[2] nil On failure.
 -- @treturn[2] string Error message.

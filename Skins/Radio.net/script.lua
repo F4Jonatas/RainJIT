@@ -22,11 +22,12 @@ local hotkey = require( 'hotkey' )
 local glass  = require( 'glass' )
 local fetch  = require( 'fetch' )
 local lfs    = require( 'lfs' )
+local paleta = require( 'paleta' )
 local luacom = import( 'luacom' )
 
-if rain.args.skin == 'waves' then
-	require( 'waves' )
-end
+--- Draws one frame of the visualizer; only in the waves skin.
+-- @local (function|boolean) drawWaves
+local drawWaves = rain.args.skin == 'waves' and require( rain:var( 'Style' ) == 'Charts' and 'charts' or 'waves' )
 
 local dp = depot()
 
@@ -74,6 +75,10 @@ local STALL_TICKS = 15
 -- lost, so a dropped connection can't block new requests forever.
 -- @local (number) FETCH_TIMEOUT
 local FETCH_TIMEOUT = 10
+
+--- Opacity (0-255) of the station color over the acrylic glass.
+-- @local (number) GLASS_OPACITY
+local GLASS_OPACITY = 160
 
 --- Display text for each WMPlayer `playState` that isn't Playing (3).
 -- Playing is handled separately in `loadTitle`, since it shows the live
@@ -143,9 +148,50 @@ local fetchStarted
 luacom.config.abort_on_error     = false
 luacom.config.abort_on_API_error = false
 
-if dp:get( 'glass', true ) then
-	glass( rain.hwnd, { effect = 'acrylic', corners = 'round' } )
+
+
+--- Applies the acrylic glass, tinted with a station color.
+-- Does nothing when the glass is disabled in the depot.
+-- @param (number) [color] - Tint as `0xRRGGBB`; no tint when `nil`.
+local function applyGlass( color )
+	if not dp:get( 'glass', true ) then return end
+
+	glass( rain.hwnd, {
+		effect      = 'acrylic',
+		corners     = 'round',
+		effect_opts = color and { color = color, opacity = GLASS_OPACITY }
+	})
 end
+
+
+
+--- Returns the color of a station, cached in the depot. On the first time it
+-- is extracted from the cover: a dark tone, so the white text stays readable.
+-- Delete the `color-<station>` key to extract it again.
+-- @param (string) station - Station ID.
+-- @param (string) cover - Absolute path of the cover image.
+-- @return (number|nil) Color as `0xRRGGBB`, or `nil` if the cover can't be read.
+local function stationColor( station, cover )
+	local key   = 'color-'.. station
+	local color = dp:get( key )
+	if color then return color end
+
+	local image = paleta.load( cover )
+	if not image then return nil end
+
+	local dark = image:extract().Dark4
+	paleta.close()
+
+	color = bit.bor( bit.lshift( dark[1], 16 ), bit.lshift( dark[2], 8 ), dark[3] )
+	dp:set( key, color )
+
+	return color
+end
+
+
+
+-- The cached color is applied right away, before any request.
+applyGlass( dp:get( 'color-'.. radio[ iRadio ] ))
 
 
 
@@ -307,15 +353,34 @@ end
 
 
 
+--- Splits an `Artist - Title` text at the first hyphen surrounded by spaces,
+-- so hyphens inside names (`Jay-Z`) or after the separator are kept.
+-- @param (string) title - Now-playing text.
+-- @return (string) Music name, or the whole text when there is no separator.
+-- @return (string|nil) Artist name, or `nil` when there is no separator.
+local function splitTitle( title )
+	local artist, music = title:match( '^(.-)%s+%-%s+(.+)$' )
+	if not artist then return title end
+
+	return music, artist
+end
+
+
+
 --- Rainmeter lifecycle hook: runs on every update cycle, which may be
--- hundreds of times per second. Accumulates `dt` and only runs
--- `loadTitle` once every `TICK_INTERVAL` milliseconds.
+-- hundreds of times per second. Draws the audio lobes on every run, but
+-- accumulates `dt` and only runs `loadTitle` once every `TICK_INTERVAL`
+-- milliseconds.
 --
 -- The accumulator resets to zero (instead of subtracting the interval) so
 -- a long stall, such as a suspend, does not trigger a burst of catch-up runs.
 -- @param (number) au - Accumulated updates (unused).
 -- @param (number) dt - Delta time, in seconds, since the last update.
 function rain:update( au, dt )
+	if drawWaves then
+		drawWaves( player ~= nil and player.playState == 3, dt )
+	end
+
 	elapsed = elapsed + ( dt * 1000 )
 
 	if elapsed < TICK_INTERVAL then return end
@@ -413,9 +478,8 @@ function loadTitle()
 				end
 
 				if #data > 0 then
-					local music  = data[1].title:match( '%s*-%s*(.*)$' )
-					local artist = data[1].title:match( '^(.*)%s*-%s*' )
-					setSong( music ..'\n'.. artist )
+					local music, artist = splitTitle( data[1].title )
+					setSong( music ..'\n'.. ( artist or radioTitle or '' ) )
 				else
 					setSong( 'Listening\n'.. ( radioTitle or '' ) )
 				end
@@ -425,9 +489,9 @@ end
 
 
 
---- Downloads (and caches) the station's cover art and applies its
--- brand colours to the skin's background gradient. The cover is only
--- requested when it isn't already cached on disk.
+--- Downloads (and caches) the station's cover art, tints the glass with its
+-- color and applies the brand colours to the skin's background gradient.
+-- The cover is only requested when it isn't already cached on disk.
 -- @param (table) data - Station details payload from `loadRadio()`'s request.
 local function downloadCover( data )
 	local picture = '#CURRENTPATH#icons/'.. radio[ iRadio ] ..'.png'
@@ -437,6 +501,8 @@ local function downloadCover( data )
 	end
 
 	meter( 'image' ):image( radio[ iRadio ] ):update()
+
+	applyGlass( stationColor( radio[ iRadio ], rain:absPath( picture )))
 
 	if rain.args.skin == 'defalt' then
 		body:lgradient(( '240 | %s40 ; 0.0 | %s40 ; 1.0' ):format(

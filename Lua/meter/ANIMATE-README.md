@@ -16,11 +16,13 @@
 
 ## Overview
 
-This module is a lightweight animation layer built on top of the tween module, which it depends on directly to perform all value interpolation over time. The animation module itself does not calculate intermediate values — it delegates that responsibility entirely to tween, and instead focuses on applying the interpolated results to meter instances and coordinating when those updates happen. Because of this separation, the module expects tween to always be available as a dependency; it is not an optional or swappable component.
+Keyframe animations for meters, inspired by `Element.animate()` of the Web Animations API.
 
-The design keeps a clear boundary between three responsibilities. Interpolation, meaning the actual math of moving from a starting value to a target value over time, is handled entirely by the tween module. Application, meaning taking an already-interpolated value and writing it onto a meter (position, size, opacity, or any other property), is handled by this module. Scheduling, meaning deciding when each animation step should run, is handled through a centralized update loop by default, rather than by individual animations managing their own timing — though an animation can opt out of this loop via manual mode and be advanced explicitly instead.
+The values are interpolated with the functions of `tween.easing` and applied to a meter. The frames are driven by the native [**`timer`**](../../assets/doc/TIMER-README.md) module, only while something is moving, so the skin does not need an `Update` function for its animations and can use `Update=-1`.
 
-This division keeps the animation lifecycle predictable and mostly free of implicit behavior: nothing advances or changes state unless the update loop drives it, and nothing about how a value is calculated is hidden inside the animation logic itself. The result is a clean, extensible system where interpolation, application, and scheduling can each be reasoned about — and modified — independently, without one concern leaking into another.
+While at least one animation is running the module sends one `!Redraw` per frame, after all of them were applied. It never sends `!Refresh`.
+
+All times are in **milliseconds**.
 
 <br>
 <br>
@@ -28,15 +30,12 @@ This division keeps the animation lifecycle predictable and mostly free of impli
 
 ## :green_book: Features
 
-- Declarative animation API (`from → to`)
+- `from → to` or keyframes by percent
 - Multiple easing functions (via tween module)
 - Optional start delay (`:delay()`)
-- Global scheduler (`updateAll`)
-- Manual update mode
-- Explicit lifecycle control
-- Safe restart, reversal and cancellation
-- Automatic removal of finished animations from the schedule
-- Global check for scheduler completion (`finished()`)
+- Functions for each frame, for the end and for points of the animation
+- `play`, `pause`, `reverse`, `restart`, `finish` and `cancel`
+- Nothing starts without `:play()`
 
 <br>
 <br>
@@ -44,26 +43,23 @@ This division keeps the animation lifecycle predictable and mostly free of impli
 
 ## :jigsaw: Quick Example
 
-Instead of directly mutating values every frame, animations are defined declaratively<br>
-Then executed through a global scheduler:
-
 ```lua
-local meter = require("meter")
+local meter   = require("meter")
 local animate = require("meter.animate")
 
-local image = meter("background")
-local a = animate(image, 100, "outQuad")
-  :from({ top = -255 })
-  :to({ top = 0 })
-  :delay(0.25)
-  :create()
+local label = meter("label")
 
+local fade = animate(label, 1500, "outQuad")
+  :keyframes({
+    from   = { fontalpha = 255, translateX = 0  },
+    ['50'] = { fontalpha = 0,   translateX = 10 },
+    to     = { fontalpha = 255, translateX = 0  }
+  })
+  :on('50', function()
+    label:text("next"):update()
+  end)
 
--- @param (number) au - accumulated updates (resets every ~9 quadrillion)
--- @param (number) dt - delta time (clamped to 0.0-1.0)
-function rain:update(au, dt)
-  animate.updateAll(dt)
-end
+fade:play()
 ```
 
 ---
@@ -74,356 +70,183 @@ end
 
 ## :book: Module `animate`
 
-### :diamond_shape_with_a_dot_inside: Property `playState` _read-only_
-
-Animations follow a strict lifecycle model, inspired by the Web Animations API
-
-| States     | Description                         |
-| :---       | :--:                                |
-| `idle`     | Not started or reset                |
-| `running`  | Actively updating                   |
-| `paused`   | Temporarily halted                  |
-| `finished` | Completed and removed from schedule |
-
-<br>
-
-### :diamond_shape_with_a_dot_inside: Property `meter`
-
-Target meter instance
-
-<br>
-
-### :diamond_shape_with_a_dot_inside: Property `tween`
-
-Underlying tween instance created in [**`:create()`**](#large_orange_diamond-method-acreate) or [**`:restart()`**](#large_orange_diamond-method-arestart)
-
-<br>
-
-### :diamond_shape_with_a_dot_inside: Property `duration`
-
-Animation duration
-
-<br>
-
-### :diamond_shape_with_a_dot_inside: Property `easing`
-
-Easing function used by the tween
-
-<br>
-
-### :diamond_shape_with_a_dot_inside: Property `clock`
-
-Elapsed time since the animation started (excludes delay)
-
-<br>
-
-### :diamond_shape_with_a_dot_inside: Property `delayTime`
-
-Configured delay before the animation starts
-
-<br>
-
-### :diamond_shape_with_a_dot_inside: Property `delayClock`
-
-Elapsed time during the delay phase
-
-<br>
-
-### :diamond_shape_with_a_dot_inside: Property `fromValues`
-
-Initial property values, set via [**`:from()`**](#large_orange_diamond-method-afrom)
-
-<br>
-
-### :diamond_shape_with_a_dot_inside: Property `toValues`
-
-Target property values, set via [**`:to()`**](#large_orange_diamond-method-ato)
-
-<br>
-
-### :diamond_shape_with_a_dot_inside: Property `manual`
-
-If true, the animation is not updated by the global scheduler
-
-<br>
-
-
 ### :large_orange_diamond: Method `animate()`
 
-Create a new animation instance.
+Create an animation. It does nothing until [**`:play()`**](#large_orange_diamond-method-aplay).
 
 ```lua
 -- @param (table) meter - Target meter instance
--- @param (number) duration - Animation duration
--- @param (string|function) [easing="linear"] - Easing function
+-- @param (number) duration - Milliseconds
+-- @param (string|function) [easing="linear"] - Name in tween.easing, or function(time, begin, change, duration)
 -- @return (table) Animation instance
 local a = animate(meter, duration, easing)
 ```
 
+The easing is applied between each pair of keyframes.
+
+<br>
+
+### :diamond_shape_with_a_dot_inside: Property `animate.interval`
+
+Time between two frames, in milliseconds. Default `16`. A new value is used the next time an animation is played.
+
+```lua
+animate.interval = 50 -- 20 frames a second
+```
+
+<br>
 <br>
 
 
-### :large_orange_diamond: Method `a:from()`
+## :book: Keyframes
 
-Define initial values for the animation.<br>
-These values will be used as the starting point when the animation<br>
-is created or restarted. They are applied immediately after creation.
+### :large_orange_diamond: Method `a:from()` and `a:to()`
 
-> [!IMPORTANT]
-> It prioritizes the execution of available methods and, if none exist, sets the property value.<br>
-> Preference is given to methods, as they are generally more comprehensive than simply defining values.<br>
-> The methods must exist within the [**Module meter**](./METER-README.md) and its submodules; otherwise, the options defined on the meters will be applied.
-
-> [!NOTE]
-> The number will be automatically formatted to avoid exponential notation.<br>
-> The interpolation (tween) library returns numbers in exponential notation because they are very large, and Rainmeter does not accept exponents.
+Set the first and the last keyframe.
 
 ```lua
--- @param (table) attributes - Table of property names and their starting values
+-- @param (table) attributes - Property names and values
 -- @return (table) Animation instance
-a:from({ x = 0 })
+a:from({ x = 0 }):to({ x = 100 })
 ```
 
 <br>
 
+### :large_orange_diamond: Method `a:keyframes()`
 
-### :large_orange_diamond: Method `a:to()`
+Set all the keyframes. The names are `from`, `to` or a percent written as a **string** (`'0'` is `from` and `'100'` is `to`).
 
-Defines the target values for the animation.<br>
-These values represent the final state toward which the animation will interpolate.
-
-> [!IMPORTANT]
-> It prioritizes the execution of available methods and, if none exist, sets the property value.<br>
-> Preference is given to methods, as they are generally more comprehensive than simply defining values.<br>
-> The methods must exist within the [**Module meter**](./METER-README.md) and its submodules; otherwise, the options defined on the meters will be applied.
-
-> [!NOTE]
-> It is also possible to create custom functions to be used in the animation.
+- The first and the last are required.
+- A keyframe between them may have only some of the properties.
+- Every property must be in the first and in the last one.
+- A number as name raises an error, as Lua would read it as an array.
 
 ```lua
--- @param (table) attributes - Table of property names and their target values
+-- @param (table) frames - Keyframe names and their values
 -- @return (table) Animation instance
-a:to({ x = 100 })
+a:keyframes({
+  from   = { opacity = 255, scale = 1 },
+  ['30'] = { opacity = 0 },
+  to     = { opacity = 255, scale = 2 }
+})
+```
+
+> [!IMPORTANT]
+> For each property, a method with its name is preferred, first of the instance and then of its base meter, as methods are generally more complete than setting an option. The methods must exist within the [**Module meter**](./METER-README.md) and its submodules. Without one, the option of the meter is set.
+
+> [!NOTE]
+> A table with a method for each property can be used in place of a meter. The method receives the value as text. Its `update` method, when it has one, is called after each frame.
+>
+> ```lua
+> local counter = {}
+>
+> function counter:value(text)
+>   rain:var("VALUE", text)
+> end
+>
+> animate(counter, 500):from({ value = 0 }):to({ value = 100 }):play()
+> ```
+
+<br>
+<br>
+
+
+## :book: Control
+
+All methods return the animation.
+
+| Method | What it does |
+| :-- | :-- |
+| `a:play()` | Starts, resumes a pause, or starts over when finished |
+| `a:pause()` | Stops keeping the current values |
+| `a:reverse()` | Goes back from the current point, without delay, and starts. Nothing on an animation never played or cancelled |
+| `a:restart()` | Starts from the beginning, whatever the state |
+| `a:finish()` | Jumps to the end and calls its functions. The caller sends the `!Redraw` |
+| `a:cancel()` | Stops and puts the meter back on the first keyframe, even if never played |
+
+<br>
+
+### :large_orange_diamond: Method `a:play()`
+
+Applies the first keyframe at once and starts the clock on the next frame. The time the script spends busy before that frame is not counted.
+
+```lua
+local a = animate(meter, 300):from({ x = 0 }):to({ x = 100 })
+
+a:play()
 ```
 
 <br>
 
 ### :large_orange_diamond: Method `a:delay()`
 
-Define delay before animation starts.<br>
-The animation will wait for the specified amount of time before
-beginning interpolation.
-
-> [!NOTE]
-> Delay time is affected by [**`:pause()`**](#large_orange_diamond-method-apause) and reset by [**`:cancel()`**](#large_orange_diamond-method-acancel), [**`:reset()`**](#large_orange_diamond-method-areset), and [**`:restart()`**](#large_orange_diamond-method-arestart).
-
 ```lua
--- @param (number) tick - Delay duration
+-- @param (number) ms - Delay before the animation starts
 -- @return (table) Animation instance
-a:delay( 25 )
+a:delay(250)
+```
+
+<br>
+<br>
+
+
+## :book: Functions of the animation
+
+### :large_orange_diamond: Method `a:onupdate()`
+
+Called after each frame, with the values already applied. It is not called during the delay or while paused.
+
+```lua
+a:onupdate(function(self)
+  print(self.progress) -- from 0 to 1
+end)
 ```
 
 <br>
 
+### :large_orange_diamond: Method `a:onfinish()`
 
-### :large_orange_diamond: Method `a:create()`
-
-Initializes the tween and registers the animation into the global scheduler.<br>
-If [**`:from()`**](#large_orange_diamond-method-afrom) or [**`:to()`**](#large_orange_diamond-method-ato) are missing, the animation is ignored.<br>
-
-> [!NOTE]
-> **Automatic (default)**
-> - Managed globally
-> - Recommended for most use cases
->
-> **Manual**
-> - Full control over update timing
-> - Not affected by [**`animate.updateAll()`**](#large_orange_diamond-method-animateupdateall)
-
+Called when the animation ends, after the last frame of all the animations was applied.
 
 ```lua
--- @param (table) opts - Optional settings
--- @field (boolean) manual - If true, the animation will not be
---   added to the global scheduler and must be updated manually via
---   :update(). Defaults to false.
---
+-- goes back and forth forever
+a:onfinish(function(self)
+  self:reverse()
+end)
+```
+
+<br>
+
+### :large_orange_diamond: Method `a:on()`
+
+Called once in each run, when the progress reaches a point, even when a frame jumps over it. Several functions can be added.
+
+```lua
+-- @param (string) point - '0' to '100'
+-- @param (function) callback - Receives the animation
 -- @return (table) Animation instance
-a:create()
-
--- with manual mode
-a:create({ manual = true })
+a:on('50', function(self) end)
 ```
 
+The point counts by progress: going back, `'25'` is at 25% of the way back.
+
+<br>
 <br>
 
 
-### :large_orange_diamond: Method `a:pause()`
+## :book: Properties _read-only_
 
-Pause the animation.<br>
-Stops updating the animation while preserving current progress.<br>
-The animation can be resumed later with [**`:play()`**](#large_orange_diamond-method-aplay).
-
-```lua
--- @return (table) Animation instance
-a:pause()
-```
-
-<br>
-
-
-### :large_orange_diamond: Method `a:play()`
-
-Resume a paused animation.<br>
-Continues updating the animation from where it was paused.<br>
-Has no effect if the animation is already running or finished.
-
-```lua
--- @return (table) Animation instance
-a:play()
-```
-
-<br>
-
-
-### :large_orange_diamond: Method `a:reset()`
-
-Reset the animation to its initial state.<br>
-Rewinds the animation without restarting it.<br>
-The animation will stay in the [**`"idle"`**](#diamond_shape_with_a_dot_inside-property-playstate-read-only) state and will not be updated until a new call to [**`:create()`**](#large_orange_diamond-method-acreate) or [**`:restart()`**](#large_orange_diamond-method-arestart) is made.
-
-```lua
--- @return (table) Animation instance
-a:reset()
-```
-<br>
-
-
-### :large_orange_diamond: Method `a:restart()`
-
-Restart the animation from the beginning.<br>
-Reinitializes the internal tween, resets the clock, and re-registers the animation into the scheduler.<br>
-
-If the animation has already finished, this is the correct way to run it again.<br>
-Internally, this method:
-1. Recreates the tween instance
-2. Resets the internal clock
-3. Sets [**`playState`**](#diamond_shape_with_a_dot_inside-property-playstate-read-only) to [**`"running"`**](#diamond_shape_with_a_dot_inside-property-playstate-read-only)
-4. Adds the animation back to the active scheduler list
-
-> [!IMPORTANT]
-> This method is different from [**`:reset()`**](#large_orange_diamond-method-areset)<br>
-> [**`:reset()`**](#large_orange_diamond-method-areset) → only rewinds values and sets state to [**`"idle"`**](#diamond_shape_with_a_dot_inside-property-playstate-read-only)<br>
-> [**`:restart()`**](#large_orange_diamond-method-arestart) → fully restarts execution ([**`running`**](#diamond_shape_with_a_dot_inside-property-playstate-read-only))
-
-
-```lua
-if a.playState == "finished" then
-  -- @return (table) Animation instance
-  a:restart()
-end
-```
-
-<br>
-
-
-### :large_orange_diamond: Method `a:reverse()`
-
-Reverse the animation direction by swapping from/to values.<br>
-Exchanges the [**`fromValues`**](#diamond_shape_with_a_dot_inside-property-fromvalues) and [**`toValues`**](#diamond_shape_with_a_dot_inside-property-tovalues) tables, so the next execution (via [**`:create()`**](#large_orange_diamond-method-acreate) or [**`:restart()`**](#large_orange_diamond-method-arestart)) will play in reverse.<br>
-
-> [!IMPORTANT]
-> If the animation is currently running, this method does not affect the active tween. To reverse during playback, cancel :cancel() first, then recreate or restart.
-
-```lua
-local a = animate(meter, 1.0)
-  :from({ x = 0 })
-  :to({ x = 100 })
-  :create()
-
--- when finished...
-
--- @return (table) Animation instance
-a:reverse() -- now goes from 100 to 0
-```
-
-<br>
-
-
-### :large_orange_diamond: Method `a:cancel()`
-
-Cancel the animation and return to the initial state.<br>
-Stops the animation immediately, removes it from the scheduler, and restores all animated values to their initial state.<br>
-
-This method fully interrupts the current execution.
-
-#### Behavior
-- Sets [**`playState`**](#diamond_shape_with_a_dot_inside-property-playstate-read-only) to [**`"idle"`**](#diamond_shape_with_a_dot_inside-property-playstate-read-only)
-- Resets internal clock to `0`
-- Restores values using the tween's initial state
-- Removes the animation from the active scheduler list
-
-#### When to use
-- When you want to completely stop an animation
-- When you want to discard current progress
-- Before reconfiguring ([**`:from()`**](#large_orange_diamond-method-afrom) / [**`:to()`**](#large_orange_diamond-method-ato))
-
-> [!NOTE]
-> Unlike [**`:reset()`**](#large_orange_diamond-method-areset), this method guarantees that the animation will no longer be updated automatically.
-
-```lua
--- @return (table) Animation instance
-
---- Basic cancel
-local a = animate(meter, 100)
-  :from({ x = 0 })
-  :to({ x = 100 })
-  :create()
-
--- later
-a:cancel()
-
-
---- Cancel inside update loop
-function rain:update(au, dt)
-  animate.updateAll(dt)
-
-  if a.toValues.x > 50 then
-    a:cancel()
-  end
-end
-```
-
-<br>
-
-
-### :large_orange_diamond: Method `animate.updateAll()`
-
-Update all active animations.<br>
-This function must be called once per frame.<br>
-It iterates through all active animations and updates them.<br>
-Finished animations are automatically removed.<br>
-
-```lua
--- @param (number) dt - Delta time (time since last frame)
-animate.updateAll(dt)
-```
-
-<br>
-
-
-### :large_orange_diamond: Method `animate.finished()`
-
-Check whether all active animations have finished.<br>
-Iterates through the active scheduler list and returns `false` as soon as any non-manual animation is not in the [**`"finished"`**](#diamond_shape_with_a_dot_inside-property-playstate-read-only) state. Manual animations (`manual = true`) are ignored in this check, since they are not advanced by the scheduler.
-
-```lua
--- @return (boolean) `true` if every non-manual animation has finished, `false` otherwise.
-animate.finished()
-
-if animate.finished() then
-  print("All animations done")
-end
-```
+| Property | Description |
+| :-- | :-- |
+| `playState` | `"idle"`, `"running"`, `"paused"` or `"finished"` |
+| `playbackRate` | `1` going forward, `-1` going back |
+| `progress` | Time fraction of the current run, from 0 to 1 in both directions. Not eased, delay not counted |
+| `current` | Last values applied to the meter |
+| `fromValues` | Values of the first keyframe |
+| `toValues` | Values of the last keyframe |
+| `duration` | Duration of one run |
+| `delayTime` | Configured delay |
+| `meter` | Target of the animation |
 
 ---
 
@@ -431,14 +254,13 @@ end
 <br>
 
 
-
 # Future Extensions
 
 Potential extensions include:
 
-- Automatic looping (`repeat`)
-- Automatic yoyo (continuous back-and-forth, beyond the current
-  one-shot [**`:reverse()`**](#large_orange_diamond-method-areverse))
+- `iterations` and `direction` options
+- `fill` option
+- Adjustable `playbackRate`
 - Timeline composition
 
 ---

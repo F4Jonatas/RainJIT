@@ -41,7 +41,6 @@ local sentFocus         -- last focus state told to the stack
 local function drawFolder()
 	folder.draw( 'folder', opening, iconSize )
 	rain:bang( '!updateMeter', 'folder' )
-	rain:bang( '!redraw' )
 end
 
 
@@ -198,13 +197,13 @@ function setOpen( state )
 	stackOpen, sentFocus = state, nil
 
 	if motion then
-		motion:cancel()
+		motion:pause()
 	end
 
-	motion = animate( animated, 0.3, 'inOutCubic' )
+	motion = animate( animated, 300, 'inOutCubic' )
 		:from({ opening = from })
 		:to({ opening = state and 1 or 0 })
-		:restart()
+		:play()
 end
 
 
@@ -214,15 +213,13 @@ function rain:init()
 		selectFolder()
 	end
 
-	redraw()
 	drawFolder()
+	redraw()
 end
 
 
 
-function rain:update( au, dt )
-	animate.updateAll( math.min( dt, 0.04 ))
-
+function rain:update()
 	-- The stack does not take the focus when it opens, it stays in the tile
 	if stackOpen then
 		local focus = rain:isFocused()

@@ -24,19 +24,34 @@
 
 ; Audio analysis (changing these reloads the main skin)
 FFTSize=2048
-FFTOverlap=640
+FFTOverlap=1536
+; Bands of the style in use, and the number each style keeps
 Bands=24
+BandsClassic=24
+BandsDynamic=24
+BandsCharts=40
+; Band count the Idx values of the lobes refer to
+LobeBands=24
 Sensitivity=20
-FFTAttack=40
+FFTAttack=10
 FFTDecay=425
 
 ; Frequency range of the log-spaced bands (not adjustable in the panel)
 FreqMin=40
 FreqMax=14000
 
+; Animation: Classic, Dynamic or Charts
+Style=Dynamic
+
+; Character of the Charts columns, as its code point (live)
+Char=0x26AB
+
 ; Lobe shape (live)
 LobeW=30
 CoreRatio=0.85
+
+; 1 = the lobes follow the loudest recent level, whatever the volume
+AutoGain=1
 
 ; Per-lobe values (live). Lobe 1 is at the screen edge, lobe 5 next to the center.
 Idx1=5

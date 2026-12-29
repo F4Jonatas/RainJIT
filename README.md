@@ -88,6 +88,7 @@
   - [Lua Module — WebSocket](./assets/doc/WEBSOCKET-README.md)
   - [Lua Module — JSON/JSON5](./assets/doc/JSON-README.md)
   - [Lua Module — Tooltip](./assets/doc/TOOLTIP-README.md)
+  - [Lua Module — Timer](./assets/doc/TIMER-README.md)
   - [Class Module — Glass](./Lua/glass/README.md)
   - [Class Module — Paleta](./Lua/paleta/README.md)
   - [Class Module — Meter](./Lua/meter/METER-README.md)
@@ -457,12 +458,19 @@ end
 Executes a **Rainmeter** default [**Bang**](https://docs.rainmeter.net/manual/bangs/).
 
 > [!NOTE]
-> When called with multiple arguments, the first argument is compared against standard **Rainmeter** [**Bang**](https://docs.rainmeter.net/manual/bangs/), ignoring case.<br>
+> The first word of a single argument, or the first of several arguments, is compared against standard **Rainmeter** [**Bang**](https://docs.rainmeter.net/manual/bangs/), ignoring case.<br>
 > If it matches a known bang name without the leading `!`, the `!` is added automatically;
 >
 > ```lua
+> rain:bang("redraw")                      -- '!' added automatically
 > rain:bang("SetVariable", "Counter", 42)  -- '!' added automatically
 > rain:bang("!SetVariable", "Counter", 42) -- Rainmeter default
+> ```
+>
+> A single argument is otherwise sent as written, so a quoted path keeps its quotes. A program named like a bang needs its extension (`manage.exe`).
+>
+> ```lua
+> rain:bang([["C:\My Folder"]])
 > ```
 
 ```lua
@@ -514,7 +522,7 @@ end
 <br>
 
 
-### :large_orange_diamond: Method `rain:scale()` dpi·zoom
+### :large_orange_diamond: Method `rain:scale() dpi:zoom`
 
 Get the scale of the current Skin window.
 
@@ -704,7 +712,7 @@ print.error("Failed to parse settings.ini at line 42")
 
 ### :large_orange_diamond: Method `import()`
 
-To maintain compatibility between `x64` and `x86` versions, I created this dynamic loader of native modules using **LuaJIT FFI**.<br><br>
+To maintain compatibility between `x64` and `x86` versions, I created [**this dynamic loader of native modules using LuaJIT FFI**](https://github.com/F4Jonatas/RainJIT/blob/e7f3be2274778231654cf3006b1ebb9cbe1a45cd/Plugin/src/Includes/wrapper.hpp#L105).<br><br>
 This method loads architecture-specific native DLLs (.dll) at runtime and registers them in `package.loaded`, mimicking Lua standard `require` behavior.<br>
 
 > [!NOTE]
@@ -914,6 +922,7 @@ If you are contributing documentation or changes to the source code, please ensu
 - [**WebSocket**](./assets/doc/WEBSOCKET-README.md) — **_RainJIT_** — (_Inspiration_ [**µWebSockets**](https://github.com/uNetworking/uWebSockets))
 - [**JSON/JSON5**](./assets/doc/JSON-README.md) — **_RainJIT_**
 - [**Tooltip**](./assets/doc/TOOLTIP-README.md) — **_RainJIT_**
+- [**Timer**](./assets/doc/TIMER-README.md) — **_RainJIT_**
 
 <br>
 

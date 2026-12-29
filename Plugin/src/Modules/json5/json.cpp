@@ -7,8 +7,8 @@
  * produce JSON through the `require("json")` interface.
  *
  * Third-party code: the reader uses a copy of the header-only json5 library
- * (Copyright (c) 2020 P-i-N, MIT License) kept in third_party/json5 with two
- * small documented fixes (see third_party/json5/RAINJIT.patch). The MIT
+ * (Copyright (c) 2020 P-i-N, MIT License) kept in third_party/json5 with small
+ * fixes documented in the headers of the modified files. The MIT
  * notice is preserved there and in THIRD_PARTY_LICENSES.md; no json5 code is
  * copied into this file. MIT is compatible with GPL v2.0.
  * The writer is an independent implementation (the upstream writer is not
@@ -17,8 +17,8 @@
  *
  * @details
  * The module table exposes:
- * - decode(text)
- * - encode(value [, options])
+ * - parse(text), alias: decode
+ * - stringify(value [, options]), alias: encode
  * - load(path)
  * - save(path, value [, options])
  * - array([table])
@@ -59,6 +59,9 @@
 
 // json5 (MIT) lives in third_party/json5; add third_party to the include path.
 // Its headers rely on <cstring> / <cctype> being included beforehand.
+// The parser is recursive, JSON5_MAX_DEPTH protects the host process from
+// stack exhaustion on hostile input.
+#define JSON5_MAX_DEPTH json::MaxDepth
 #include <json5/json5_input.hpp>
 
 #if LUA_VERSION_NUM >= 502
@@ -250,52 +253,6 @@ static void pushString( lua_State *L, const char *s ) {
 
 
 
-/**
- * @brief Checks that brackets are not nested deeper than MaxDepth.
- *
- * The json5 parser is recursive, so this guard runs first to protect the
- * host process from stack exhaustion on hostile input. Strings and comments
- * are skipped so their content is not counted.
- */
-static bool nestingWithinLimit( std::string_view s ) noexcept {
-	const size_t n = s.size();
-	int depth      = 0;
-	size_t i       = 0;
-
-	while ( i < n ) {
-		const char c = s[i];
-
-		if ( c == '"' || c == '\'' ) {
-			for ( ++i; i < n && s[i] != c; ++i ) {
-				if ( s[i] == '\\' )
-					++i;
-			}
-		} else if ( c == '/' && i + 1 < n && s[i + 1] == '/' ) {
-			while ( i < n && s[i] != '\n' )
-				++i;
-			continue;
-		} else if ( c == '/' && i + 1 < n && s[i + 1] == '*' ) {
-			i += 2;
-			while ( i + 1 < n && !( s[i] == '*' && s[i + 1] == '/' ) )
-				++i;
-			i += 2;
-			continue;
-		} else if ( c == '{' || c == '[' ) {
-			if ( ++depth > MaxDepth )
-				return false;
-		} else if ( c == '}' || c == ']' ) {
-			if ( depth > 0 )
-				--depth;
-		}
-
-		++i;
-	}
-
-	return true;
-}
-
-
-
 /// Pushes the json5 value @p v (and its children) onto the Lua stack.
 static bool pushValue( lua_State *L, const json5::value &v, int depth, std::string &err ) {
 	if ( depth > MaxDepth ) {
@@ -380,11 +337,6 @@ bool Decode( lua_State *L, std::string_view text, std::string &err ) {
 
 		if ( !isValidUtf8( text ) ) {
 			err = "invalid UTF-8 in input";
-			return false;
-		}
-
-		if ( !nestingWithinLimit( text ) ) {
-			err = "nesting too deep";
 			return false;
 		}
 
@@ -1227,11 +1179,13 @@ static int json_object( lua_State *L ) {
 
 // clang-format off
 static const luaL_Reg json_funcs[] = {
-	{ "decode", json_decode },
-	{ "encode", json_encode },
-	{ "array",  json_array  },
-	{ "object", json_object },
-	{ nullptr,  nullptr     }
+	{ "parse",     json_decode },
+	{ "stringify", json_encode },
+	{ "decode",    json_decode },
+	{ "encode",    json_encode },
+	{ "array",     json_array  },
+	{ "object",    json_object },
+	{ nullptr,     nullptr     }
 };
 // clang-format on
 

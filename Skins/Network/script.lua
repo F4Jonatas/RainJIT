@@ -23,6 +23,7 @@ local grapth = chart({
 	paddingRight  = 20,
 	height        = rain:var( 'HEIGHT' ) - 35,
 	width         = rain:var( 'WIDTH' ),
+	grid          = true,
 
 	series        = {
 		{

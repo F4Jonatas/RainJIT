@@ -13,6 +13,7 @@ local meter   = require( 'meter' )
 local paleta  = require( 'paleta' )
 local tooltip = require( 'tooltip' )
 local glass   = require( 'glass' )
+local cor     = require( 'cor' )
 
 local IMAGES = 4
 local ROLES = { 'Vibrant', 'Muted', 'DarkVibrant', 'DarkMuted', 'LightVibrant', 'LightMuted' }
@@ -96,31 +97,13 @@ local function paint( name, title, color, note )
 	end
 
 	local r, g, b = color[1], color[2], color[3]
-	local text = string.format( '#%02X%02X%02X\nRGB %d, %d, %d', r, g, b, r, g, b )
+	local text = string.format( '%s\nRGB %d, %d, %d', cor.rgb2hex( r, g, b ):upper(), r, g, b )
 	if note then
 		text = text ..'\n'.. note
 	end
 
-	describe( name, title, text, r * 0x1000000 + g * 0x10000 + b * 0x100 + 0xFF )
-		:option( 'solidColor', r ..','.. g ..','.. b )
-end
-
-
-
---- WCAG contrast ratio between two colors.
--- @local
-local function contrast( first, second )
-	local function luminance( color )
-		local total = 0
-		for i, weight in ipairs({ 0.2126, 0.7152, 0.0722 }) do
-			local v = color[i] / 255
-			total = total + weight * ( v <= 0.04045 and v / 12.92 or (( v + 0.055 ) / 1.055 ) ^ 2.4 )
-		end
-		return total
-	end
-
-	local a, b = luminance( first ), luminance( second )
-	return ( math.max( a, b ) + 0.05 ) / ( math.min( a, b ) + 0.05 )
+	describe( name, title, text, cor.rgb2int( r, g, b ))
+		:option( 'solidColor', cor.rgb2str( r, g, b ))
 end
 
 
@@ -157,14 +140,14 @@ local function row( index, width )
 		for j = 1, 2 do
 			local foreground = theme[ 'Foreground'.. j ]
 			paint( name ..'-foreground'.. j, 'Foreground'.. j, foreground,
-				string.format( 'Contrast %.1f:1 on Background%d', contrast( foreground, background ), i ))
+				string.format( 'Contrast %.1f:1 on Background%d', cor.contrast( foreground, background ), i ))
 		end
 	end
 
 	-- The luminance square has no tooltip of its own: the average shows both.
 	paint( prefix ..'average', 'Average', theme.Average,
-		string.format( 'Luminance %.3f  #%02X%02X%02X', theme.Luminance, unpack( theme.Gray )))
-	meter( prefix ..'luminance' ):option( 'solidColor', table.concat( theme.Gray, ',' ))
+		string.format( 'Luminance %.3f  %s', theme.Luminance, cor.rgb2hex( unpack( theme.Gray )):upper()))
+	meter( prefix ..'luminance' ):option( 'solidColor', cor.rgb2str( unpack( theme.Gray )))
 
 	for i = 1, 4 do
 		paint( prefix ..'light'.. i, 'Light'.. i, theme[ 'Light'.. i ])

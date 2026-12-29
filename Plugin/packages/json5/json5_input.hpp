@@ -11,6 +11,16 @@
  *  2. parser::parse_object: quoted keys are read with parse_string(), so keys
  *     such as "content-type", "1" or non-ASCII names are accepted. Upstream
  *     only accepted quoted keys made of [A-Za-z0-9_].
+ *  3. parser::parse_value: nesting of objects and arrays is limited to
+ *     JSON5_MAX_DEPTH (error::nesting_too_deep, added in json5_base.hpp).
+ *     Upstream recursed without a limit.
+ *  4. parser::parse_number: the whole token must be a finite number, and '/'
+ *     ends the token. Upstream parsed only its prefix (0x10 gave 0) and stored
+ *     -inf / -nan, which read back as null.
+ *  5. parser::parse_string: the escapes \f and \v are kept (upstream dropped
+ *     them) and a backslash before CR or CRLF continues the line.
+ *  6. parser::peek_next_token: block comments ending in more than one '*'
+ *     now close.
  */
 
 #pragma once
@@ -24,8 +34,13 @@
 	#endif
 #endif
 
+#include <cmath>
 #include <fstream>
 #include <sstream>
+
+#if !defined(JSON5_MAX_DEPTH)
+	#define JSON5_MAX_DEPTH 200
+#endif
 
 namespace json5 {
 
@@ -70,6 +85,7 @@ private:
 	error parse_literal( token_type &result );
 
 	detail::char_source &_chars;
+	int _depth = 0;
 };
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -211,23 +227,31 @@ inline error parser::parse_value( value &result )
 
 		case token_type::object_begin:
 		{
+			if ( ++_depth > JSON5_MAX_DEPTH )
+				return make_error( error::nesting_too_deep );
+
 			push_object();
 			{
 				if ( auto err = parse_object() )
 					return err;
 			}
 			result = pop();
+			--_depth;
 		}
 		break;
 
 		case token_type::array_begin:
 		{
+			if ( ++_depth > JSON5_MAX_DEPTH )
+				return make_error( error::nesting_too_deep );
+
 			push_array();
 			{
 				if ( auto err = parse_array() )
 					return err;
 			}
 			result = pop();
+			--_depth;
 		}
 		break;
 
@@ -354,8 +378,10 @@ inline error parser::peek_next_token( token_type &result )
 		{
 			if ( parsingComment == comment_type::block && ch == '*' && next() ) // Consume '*'
 			{
-				if ( peek() == '/' )
-					parsingComment = comment_type::none;
+				if ( peek() != '/' )
+					continue; // RainJIT: the next character may be another '*'
+
+				parsingComment = comment_type::none;
 			}
 		}
 		else if ( ch == '/' && next() ) // Consume '/'
@@ -421,14 +447,15 @@ inline error parser::parse_number( double &result )
 		buff[length++] = next();
 
 		int ch = peek();
-		if ( ( ch > 0 && ch <= 32 ) || ch == ',' || ch == '}' || ch == ']' )
+		if ( ( ch > 0 && ch <= 32 ) || ch == ',' || ch == '}' || ch == ']' || ch == '/' )
 			break;
 	}
 
 #if defined(_JSON5_HAS_CHARCONV)
 	auto convResult = std::from_chars( buff, buff + length, result );
 
-	if ( convResult.ec != std::errc() )
+	// RainJIT: the whole token must be consumed (0x10, 1abc)
+	if ( convResult.ec != std::errc() || convResult.ptr != buff + length )
 		return make_error( error::syntax_error );
 #else
 	char *buffEnd = nullptr;
@@ -437,6 +464,10 @@ inline error parser::parse_number( double &result )
 	if ( result == 0.0 && buffEnd == buff )
 		return make_error( error::syntax_error );
 #endif
+
+	// RainJIT: value is NaN-boxed, so -inf and -nan would be read as null
+	if ( !std::isfinite( result ) )
+		return make_error( error::invalid_literal );
 
 	return { error::none };
 }
@@ -459,8 +490,17 @@ inline error parser::parse_string( detail::string_offset &result )
 		else if ( ch == '\\' && next() ) // Consume '\\'
 		{
 			ch = peek();
-			if ( ch == '\n' || ch == 'v' || ch == 'f' )
+			if ( ch == '\n' )
 				next();
+			else if ( ch == '\r' && next() ) // RainJIT: CR or CRLF line continuation
+			{
+				if ( peek() == '\n' )
+					next();
+			}
+			else if ( ch == 'f' && next() )
+				string_buffer_add( '\f' );
+			else if ( ch == 'v' && next() )
+				string_buffer_add( '\v' );
 			else if ( ch == 't' && next() )
 				string_buffer_add( '\t' );
 			else if ( ch == 'n' && next() )

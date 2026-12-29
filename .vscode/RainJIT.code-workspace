@@ -16,6 +16,14 @@
 			"name": "Lua",
 			"path": "../Lua"
 		},
+		{
+			"name": "Catalog (branch)",
+			"path": "../../RainJIT-catalog"
+		},
+		{
+			"name": "Rainmeter Skins",
+			"path": "D:\\Development\\Rainmeter\\Skins"
+		}
 	],
 
 	"settings": {
@@ -75,9 +83,10 @@
 
 		"material-icon-theme.files.associations": {
 			"*.vcxproj.user": "visualstudio",
-			"tasks.json": "vscode",
-			"settings.json": "vscode",
-			"extensions.json": "vscode",
+			".vscode/tasks.json": "vscode",
+			".vscode/settings.json": "vscode",
+			".vscode/extensions.json": "vscode",
+			".vscode/launch.json": "vscode",
 			"*.filters": "visualstudio",
 			"packages.config": "nuget",
 			"skin.ini": "liquid",
@@ -93,6 +102,8 @@
 			"Skins/Anima-Minecraft": "layout",
 			"Skins/Battery": "layout",
 			"Skins/Bundle": "layout",
+			"Skins/Storage": "layout",
+			"Skins/Tinta": "layout",
 			"Skins/Calendar": "layout",
 			"Skins/Feedi": "layout",
 			"Skins/Finance-Market": "layout",
@@ -112,7 +123,7 @@
 				"base": "home",
 				"color": "deep-orange-500",
 				"lightColor": "orange-500",
-				"rootFolderNames": ["RainJIT"]
+				"rootFolderNames": ["RainJIT","Catalog (branch)"]
 			},
 			{
 				"name": "web-folder",

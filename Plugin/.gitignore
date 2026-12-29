@@ -7,7 +7,6 @@
 build
 .vscode/tasks.json
 
-src/Modules/interval
 src/Modules/github
 
 packages/luasocket

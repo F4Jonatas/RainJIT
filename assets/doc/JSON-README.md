@@ -300,7 +300,7 @@ print(raw) -- {"1":"a","2":"b"}
 - Numbers are doubles: integers above 2<sup>53</sup> lose precision. Numbers are written in their shortest exact form.
 - Duplicate keys in a document: the last value wins.
 - The reader is lenient: text after the end of the root value is ignored.
-- Not supported by the reader: hexadecimal numbers (`0x10`), `Infinity` and `NaN`.
+- Not supported by the reader: hexadecimal numbers (`0x10`), `Infinity` and `NaN`, with or without a sign. They return an error, as do malformed numbers such as `1abc`.
 - A `\u0000` escape inside a string truncates that string.
 - Bad data never raises a Lua error. Wrong argument types (for example, `JSON.parse({})`) do, as in any Lua function.
 
@@ -315,7 +315,7 @@ print(raw) -- {"1":"a","2":"b"}
 Licensed under the **GPL v2.0 License**.
 
 The reader uses [**JSON5**](https://github.com/P-i-N/json5), developed [**by P-i-N**](https://github.com/P-i-N) and licensed under the **MIT License - Copyright (c) 2020 P-i-N**.<br>
-[**Two minor modifications have been made**](../../Plugin/packages/json5/RAINJIT.patch) (`null` is read as `null` instead of `0`, and quoted keys now accept any characters).<br>
+[**Some modifications have been made**](../../Plugin/packages/json5/RAINJIT.patch) (`null` is read as `null` instead of `0`, quoted keys accept any characters, nesting is limited, malformed and non-finite numbers are rejected, and the `\f` / `\v` escapes, CRLF line continuations and block comments ending in `**/` work).<br>
 The original copyright and permission notice has been preserved.
 
 <br>

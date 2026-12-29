@@ -46,9 +46,10 @@ in most cases.
 - **Multiple shape entries per meter** — manage `Shape`, `Shape2`, `Shape3`...
   through `add()`, `shape()`, and `length()`.
 - **Geometric primitives** — `rectangle`, `ellipse`, `path`, `polygon`, `polyline`.
-- **SVG-like path syntax** — `path()` accepts simplified SVG-style commands
-  (`M`, `L`, `V`, `H`, `C`/`Q`, `A`, `Z`) and converts them to Rainmeter's
-  `LineTo` / `CurveTo` / `ArcTo` / `ClosePath` segments.
+- **Short path syntax** — `path()` accepts letters like the SVG ones
+  (`M`, `L`, `V`, `H`, `C`/`S`/`Q`, `A`, `Z`) in place of Rainmeter's
+  `LineTo` / `CurveTo` / `ArcTo` / `ClosePath` segment names, and the full
+  Rainmeter syntax.
 - **Stroke configuration** — color, width, line join, start cap, dash pattern,
   dash cap, dash offset.
 - **Fill configuration** — solid colors (RGB/RGBA/hex/short-hex/`transparent`),
@@ -109,7 +110,6 @@ local total = shape:length()
 ```lua
 shape:rectangle(0, 0, 200, 100)              -- x, y, width, height
 shape:rectangle(0, 0, 200, 100, 10, 10)      -- with rounded corners (radiusX, radiusY)
-shape:rectangle("10%", "10%", "80%", "50%")  -- percentage values, resolved against the meter's size
 
 local current = shape:rectangle()  -- getter
 ```
@@ -123,11 +123,19 @@ local current = shape:ellipse()  -- getter
 
 ### Path
 ```lua
+-- short syntax
 shape:path("0,0 L 100,0 L 100,50 Z")
 
+-- Rainmeter syntax
+shape:path("0,0|LineTo 100,0|SetNoStroke 1|LineTo 100,50|ClosePath 1")
+
 -- Supported commands: M (move), L (line), V (vertical line),
--- H (horizontal line), C/Q (curve), A (arc), Z (close path)
+-- H (horizontal line), C/S/Q (curve), A (arc), Z (close path)
 ```
+
+The letters only shorten the segment names, this is not SVG: the values keep the [Rainmeter order](https://docs.rainmeter.net/manual/meters/shape/#Path), so `A` is written as `ArcTo`, and `C` or `Q` as `CurveTo`. Values may be formulas, `(#W# / 2)`, or variables, `#W#`. A path that cannot be read is ignored, with a warning.
+
+`M` may be used again to draw several parts in one shape, such as `M 0,0 L 10,0 Z M 0,5 L 10,5 Z`: the way to the new point has no stroke. Rainmeter still has a single figure, so keep the fill transparent for separate parts.
 
 ### Polygon / Polyline
 ```lua

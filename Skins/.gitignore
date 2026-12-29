@@ -17,19 +17,11 @@ Weather/images/inspiration
 Weather/*.ps1
 
 /Bundle
-/Finance-Market
-/Lumina
-
-
-Rainmeter-Forum/Settings.inc
-Rainmeter-Forum/feeds.xml
-Rainmeter-Forum/example.txt
-Rainmeter-Forum/scriptold.lua
 
 
 Radio.net/index.html
-Radio.net/43d2d8be9801d4615b447954c2daa250.webp
 Radio.net/icons/*
+Radio.net/reference/*
 !Radio.net/icons/radio-net.png
 
 Calendar/8f21649f32e36a576f37262604f39774.mp4
@@ -39,5 +31,5 @@ Calendar/calendar.json
 
 AudioWave
 Downloader
-Tinta
 /Feedi/test.xml
+/Finance-Market/FormatPrice.lua

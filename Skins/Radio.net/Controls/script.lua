@@ -28,6 +28,7 @@
 
 
 local depot  = require( 'depot' )
+local utf8   = require( 'string.utf8' )
 local meter  = require( 'meter' )
 local glass  = require( 'glass' )
 
@@ -48,6 +49,10 @@ local TARGET_FREQS = { 51, 83, 135, 281, 747 }
 --- Metadata of every adjustable parameter.
 -- `min`/`max`: limits; `step`: increment; `dec`: decimals;
 -- `pow2`: double/halve instead of adding a step;
+-- `switch`: 0 or 1, shown as Off/On;
+-- `choices`: names the value alternates between;
+-- `glyph`: the choice is a code point, shown as its character;
+-- `hidden`: has no label in the panel;
 -- `static`: the main skin must be refreshed after a change.
 -- @table PARAMS
 local PARAMS = {
@@ -59,6 +64,16 @@ local PARAMS = {
 	FFTDecay    = { min = 0, max = 1000, step = 25, dec = 0, static = true },
 	LobeW       = { min = 30, max = 140, step = 4, dec = 0 },
 	CoreRatio   = { min = 0.5, max = 1.0, step = 0.05, dec = 2 },
+	AutoGain    = { min = 0, max = 1, dec = 0, switch = true },
+	Style       = { choices = { 'Classic', 'Dynamic', 'Charts' }, static = true },
+	Char        = { glyph = true, choices = {
+		'0x26AB', '0x25CF', '0x25CB', '0x25EF', '0x25A0', '0x25FC', '0x25FE', '0x2314', '0x2666',
+		'0x2662', '0x2665', '0x26A1', '0x266B', '0x26CA', '0x26CF', '0x26DB', '0x26DA', '0x0D9E',
+	} },
+	BandsClassic = { dec = 0, hidden = true },
+	BandsDynamic = { dec = 0, hidden = true },
+	BandsCharts  = { dec = 0, hidden = true },
+	LobeBands    = { dec = 0, hidden = true },
 }
 
 for index = 1, LOBES do
@@ -72,13 +87,20 @@ end
 -- @table DEFAULTS
 local DEFAULTS = {
 	FFTSize = 2048,
-	FFTOverlap = 640,
+	FFTOverlap = 1536,
 	Bands = 24,
 	Sensitivity = 20,
-	FFTAttack = 40,
+	FFTAttack = 10,
 	FFTDecay = 425,
 	LobeW = 30,
 	CoreRatio = 0.85,
+	AutoGain = 1,
+	Style = 'Dynamic',
+	Char = '0x26AB',
+	BandsClassic = 24,
+	BandsDynamic = 24,
+	BandsCharts = 40,
+	LobeBands = 24,
 }
 
 local DEFAULT_IDX  = { 5, 7, 8, 10, 22 }
@@ -164,6 +186,10 @@ end
 -- @param (number) value - value
 -- @return (string) formatted value
 local function fmt( name, value )
+	if PARAMS[ name ].choices then
+		return value
+	end
+
 	return string.format( '%.' .. PARAMS[ name ].dec .. 'f', value )
 end
 
@@ -214,7 +240,7 @@ local function limitMax( name )
 		return math.max( 0, state.FFTSize - 128 )
 
 	elseif name:match( '^Idx%d+$' ) then
-		return state.Bands - 1
+		return state.LobeBands - 1
 	end
 
 	return PARAMS[ name ].max
@@ -228,7 +254,7 @@ end
 local function commit( name, value )
 	local v = fmt( name, value )
 	local n = name:match( '^Idx(%d+)$' )
-	state[ name ] = tonumber( v )
+	state[ name ] = PARAMS[ name ].choices and v or tonumber( v )
 
 	rain:bang( 'setVariable', name, v )
 	rain:bang( 'setVariable', name, v, mainConfig )
@@ -242,15 +268,38 @@ end
 
 
 
+--- Move the lobes to a band count, keeping each one on the same frequency.
+-- @param (number) bands - new number of bands
+local function remapLobes( bands )
+	if bands == state.LobeBands then return end
+
+	for n = 1, LOBES do
+		local f = idxToFreq( state[ 'Idx' .. n ], state.LobeBands )
+		commit( 'Idx' .. n, freqToIdx( f, bands ))
+	end
+
+	commit( 'LobeBands', bands )
+end
+
+
+
 --- Refresh every value label of the panel.
 local function refreshUI()
-	for name in pairs( PARAMS ) do
+	for name, p in pairs( PARAMS ) do
 		local text = fmt( name, state[ name ])
-		if name:match( '^Idx%d+$' ) then
-			text = text .. ' (' .. fmtFreq( idxToFreq( state[ name ], state.Bands )) .. ')'
+		if p.glyph then
+			text = utf8.char( tonumber( state[ name ]))
+
+		elseif p.switch then
+			text = state[ name ] == 1 and 'On' or 'Off'
+
+		elseif name:match( '^Idx%d+$' ) then
+			text = text .. ' (' .. fmtFreq( idxToFreq( state[ name ], state.LobeBands )) .. ')'
 		end
 
-		rain:bang( 'setOption', 'Val' .. name, 'Text', text )
+		if not p.hidden then
+			rain:bang( 'setOption', 'Val' .. name, 'Text', text )
+		end
 	end
 
 	rain:bang( 'updateMeterGroup', 'Values' )
@@ -262,13 +311,16 @@ end
 --- Called by Rainmeter when the measure is created.
 function rain:init()
 	mainConfig    = rain:var( 'ROOTCONFIG' ) .. MAIN_SUFFIX
-	settingsFile  = rain:absPath( '../settings.inc' )
+	settingsFile  = rain:absPath( '../inc/settings.inc' )
 	state.FreqMin = rain:var( 'FreqMin' ) or 40
 	state.FreqMax = rain:var( 'FreqMax' ) or 14000
 
 	for name in pairs( PARAMS ) do
 		state[ name ] = rain:var( name ) or DEFAULTS[ name ]
 	end
+
+	-- `rain:var` turns the code point into a number.
+	state.Char = ( '0x%04X' ):format( tonumber( state.Char ))
 end
 
 
@@ -305,7 +357,6 @@ function Adjust( name, dir )
 
 	new = round( clamp( new, p.min, limitMax( name )), p.dec )
 	if new == cur then return end
-		local oldBands = state.Bands
 		commit( name, new )
 
 		if name == 'FFTSize' then
@@ -316,19 +367,53 @@ function Adjust( name, dir )
 			end
 
 		elseif name == 'Bands' then
-			-- Keep each lobe on the same frequency when the band count changes.
-			for n = 1, LOBES do
-				local f = idxToFreq(state['Idx' .. n], oldBands)
-				commit('Idx' .. n, freqToIdx(f, new))
-			end
+			-- Each style keeps its own number of bands.
+			commit( 'Bands' .. state.Style, new )
+			if state.Style ~= 'Charts' then remapLobes( new ) end
 		end
 
 
-		-- if p.static then
+		if p.static then
 			rain:bang( 'refresh', mainConfig )
-		-- end
+		end
 
 		refreshUI()
+end
+
+
+
+--- Turn a switch parameter on or off, or move to the next choice.
+-- @param (string) name parameter name (for example "AutoGain" or "Style")
+function Toggle( name )
+	local p = PARAMS[ name ]
+	if not ( p and ( p.switch or p.choices )) then
+		return
+	end
+
+	local new = state[ name ] == 1 and 0 or 1
+
+	if p.choices then
+		local current = 0
+		for index, choice in ipairs( p.choices ) do
+			if choice == state[ name ] then current = index end
+		end
+
+		new = p.choices[ current % #p.choices + 1 ]
+	end
+
+	commit( name, new )
+
+	if name == 'Style' then
+		local bands = state[ 'Bands' .. new ]
+		commit( 'Bands', bands )
+		if new ~= 'Charts' then remapLobes( bands ) end
+	end
+
+	if p.static then
+		rain:bang( 'refresh', mainConfig )
+	end
+
+	refreshUI()
 end
 
 
@@ -341,6 +426,9 @@ function Preset( key )
 	for name, value in pairs( preset ) do
 		commit( name, value )
 	end
+
+	commit( 'Bands' .. state.Style, preset.Bands )
+	commit( 'LobeBands', preset.Bands )
 
 	for n = 1, LOBES do
 		commit( 'Idx' .. n, freqToIdx( TARGET_FREQS[n], preset.Bands ))

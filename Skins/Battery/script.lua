@@ -3,7 +3,8 @@
 local meter   = require( 'meter' )
 local depot   = require( 'depot' )
 local glass   = require( 'glass' )
-local hsl2rgb = require( 'cor' ).hsl2rgb
+local cor     = require( 'cor' )
+local hsl2rgb = cor.hsl2rgb
 local battery = require( 'battery' )
 
 
@@ -16,7 +17,7 @@ local HEIGHT = rain:var( 'HEIGHT' )
 -- interpolação linear
 local MINIMUM    = 20 -- 20% <= 0
 local MAXIMUM    = 80 -- 80% >= 100
-local INTERPOLAR = 130 / MAXIMUM
+local GREEN   = 130 -- hue reached at 100%
 
 local body    = meter( 'body' )
 local title   = meter( 'title' )
@@ -45,12 +46,12 @@ local bolt = body:add()
 
 
 local redraw = function()
-	local hue = math.max( 0, ( battery.BatteryLifePercent - MINIMUM ) * INTERPOLAR )
+	local hue = cor.levelhue( battery.BatteryLifePercent, MINIMUM, MAXIMUM, GREEN )
 	local percent = battery.BatteryLifePercent / 100
 	local r, g, b = hsl2rgb( hue, 100, 50 )
 
 	fill:fill( r, g ,b ):rectangle( 16, 96, ( WIDTH - 30 ) * percent, 38, 8 )
-	body:lgradient(('90|%d,%d,%d,150;-1|0,0,0,0;1'):format( r, g, b ))
+	body:lgradient( '90|'.. cor.rgb2str( r, g, b, 150 ) ..';-1|0,0,0,0;1' )
 
 	if battery.ACLineStatus == 1 then
 		bolt:fill( hsl2rgb( 91, 100, 50 ))

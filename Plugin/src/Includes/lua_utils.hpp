@@ -23,7 +23,7 @@
 #include "modules/json5/json.hpp"
 #include "modules/websocket/websocket.hpp"
 #include "modules/lfs/lfs.hpp"
-// #include "modules/interval/interval.hpp"
+#include "modules/timer/timer.hpp"
 
 
 
@@ -180,7 +180,7 @@ namespace Lua {
 		trident::RegisterModule( measure->L, measure );
 		html::RegisterModule( measure->L, measure );
 		xml::RegisterModule( measure->L, measure );
-		// interval::RegisterModule(measure->L, rain);
+		timer::RegisterModule( measure->L, measure );
 		tooltip::RegisterModule( measure->L, measure );
 		json::RegisterModule( measure->L, measure );
 		websocket::RegisterModule( measure->L, measure );

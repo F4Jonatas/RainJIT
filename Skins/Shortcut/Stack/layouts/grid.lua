@@ -6,6 +6,8 @@
 -- @author F4Jonatas
 -- @license GPL v2.0 License
 
+local cor = require( 'cor' )
+
 local COLUMNS, ROWS = 3, 3
 local BACKGROUND = { 42, 42, 46, 238 }
 
@@ -57,7 +59,7 @@ return function( env )
 	--- A page button: a circle with a chevron.
 	local function button( name, centerX, direction, enabled, alpha )
 		local r = 7.5 * S
-		local color = '255,255,255,' .. math.floor(( enabled and 190 or 55 ) * alpha )
+		local color = cor.fade( '255,255,255', alpha, enabled and 190 or 55 )
 
 		env.set( name, 'x', env.left( centerX - r ))
 		env.set( name, 'y', env.top( footY - r ))
@@ -95,7 +97,7 @@ return function( env )
 
 
 		decor = function( alpha, state )
-			local color = string.format( '%d,%d,%d,%d', BACKGROUND[1], BACKGROUND[2], BACKGROUND[3], BACKGROUND[4] * alpha )
+			local color = cor.fade( BACKGROUND, alpha )
 			local meterY = env.up and y or y - tip
 			local bodyY  = env.up and 0 or tip
 			local base   = env.up and h or tip

@@ -17,6 +17,7 @@
 
 local ffi = require( 'ffi' )
 local VBox = require( 'paleta.vbox' )
+local cor = require( 'cor' )
 
 local floor, max, min, sqrt = math.floor, math.max, math.min, math.sqrt
 
@@ -38,45 +39,10 @@ local DARK_TONES = { 10, 18, 27, 36 }
 
 
 
+-- Table of `cor.linear`, as the thumbnail reads it for every pixel of the image
 local linear = ffi.new( 'double[256]' )
 for i = 0, 255 do
-	local v = i / 255
-	linear[i] = v <= 0.04045 and v / 12.92 or (( v + 0.055 ) / 1.055 ) ^ 2.4
-end
-
-
-
-local function encode( v )
-	v = max( 0, min( 1, v ))
-	v = v <= 0.0031308 and v * 12.92 or 1.055 * v ^ ( 1 / 2.4 ) - 0.055
-	return floor( v * 255 + 0.5 )
-end
-
-
-
-local function pivot( t )
-	return t > 216 / 24389 and t ^ ( 1 / 3 ) or ( 24389 / 27 * t + 16 ) / 116
-end
-
-
-
-local function unpivot( f )
-	return f ^ 3 > 216 / 24389 and f ^ 3 or ( 116 * f - 16 ) * 27 / 24389
-end
-
-
-
---- Oklab coordinates of a linear color. Unlike CIELAB, it keeps the hue when
--- the lightness changes (blue does not turn purple).
--- @local
-local function oklab( r, g, b )
-	local l = ( 0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b ) ^ ( 1 / 3 )
-	local m = ( 0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b ) ^ ( 1 / 3 )
-	local s = ( 0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b ) ^ ( 1 / 3 )
-
-	return 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
-		1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
-		0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+	linear[i] = cor.linear( i )
 end
 
 
@@ -84,53 +50,24 @@ end
 --- A color with its relative luminance, CIELAB coordinates and Oklab hue.
 -- @local
 local function color( r, g, b )
-	local lr, lg, lb = linear[r], linear[g], linear[b]
-	local x = pivot(( 0.4124564 * lr + 0.3575761 * lg + 0.1804375 * lb ) / 0.95047 )
-	local luminance = 0.2126729 * lr + 0.7151522 * lg + 0.0721750 * lb
-	local y = pivot( luminance )
-	local z = pivot(( 0.0193339 * lr + 0.1191920 * lg + 0.9503041 * lb ) / 1.08883 )
-	local ca, cb = 500 * ( x - y ), 200 * ( y - z )
-	local _, oa, ob = oklab( lr, lg, lb )
+	local L, ca, cb = cor.rgb2lab( r, g, b )
+	local _, oa, ob = cor.rgb2oklab( r, g, b )
 
-	return { r, g, b, luminance = luminance, L = 116 * y - 16, a = ca, b = cb,
+	return { r, g, b, luminance = cor.relativeluminance( r, g, b ), L = L, a = ca, b = cb,
 		chroma = sqrt( ca * ca + cb * cb ), hue = { oa, ob } }
 end
 
 
 
 --- Color with the lightness `L` (L*) and the Oklab hue and chroma `hue`.
--- The chroma is reduced until the color exists in sRGB.
 -- @local
 local function tone( hue, L )
-	-- Oklab lightness of the gray with the same luminance.
-	local lightness = unpivot(( L + 16 ) / 116 ) ^ ( 1 / 3 )
-
-	for step = 20, 0, -1 do
-		local a, b = hue[1] * step / 20, hue[2] * step / 20
-		local l = ( lightness + 0.3963377774 * a + 0.2158037573 * b ) ^ 3
-		local m = ( lightness - 0.1055613458 * a - 0.0638541728 * b ) ^ 3
-		local s = ( lightness - 0.0894841775 * a - 1.2914855480 * b ) ^ 3
-
-		local r = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s
-		local g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s
-		local blue = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
-
-		if step == 0 or ( r >= -0.001 and r <= 1.001 and g >= -0.001 and g <= 1.001 and blue >= -0.001 and blue <= 1.001 ) then
-			return color( encode( r ), encode( g ), encode( blue ))
-		end
-	end
+	return color( cor.tone( hue, L ))
 end
 
 
 local function ratio( a, b )
-	local high, low = max( a.luminance, b.luminance ), min( a.luminance, b.luminance )
-	return ( high + 0.05 ) / ( low + 0.05 )
-end
-
-
-
-local function distance( a, b )
-	return sqrt(( a.L - b.L ) ^ 2 + ( a.a - b.a ) ^ 2 + ( a.b - b.b ) ^ 2 )
+	return cor.ratio( a.luminance, b.luminance )
 end
 
 
@@ -138,29 +75,11 @@ end
 --- Mixes a color with white or black until it reaches a contrast ratio.
 -- @local
 local function readable( source, background, wanted )
-	if ratio( source, background ) >= wanted then return source end
+	local result = cor.readable( source, background, wanted )
 
-	local white, black = color( 255, 255, 255 ), color( 0, 0, 0 )
-	local target = ratio( white, background ) >= ratio( black, background ) and white or black
-	local low, high, result = 0, 1, target
-
-	for _ = 1, 8 do
-		local amount = ( low + high ) / 2
-		local mixed = color(
-			floor( source[1] + ( target[1] - source[1] ) * amount + 0.5 ),
-			floor( source[2] + ( target[2] - source[2] ) * amount + 0.5 ),
-			floor( source[3] + ( target[3] - source[3] ) * amount + 0.5 ))
-
-		if ratio( mixed, background ) >= wanted then
-			high, result = amount, mixed
-		else
-			low = amount
-		end
-	end
-
-	return result
+	-- the same object is kept when it was already readable
+	return result == source and source or color( result[1], result[2], result[3] )
 end
-
 
 
 --- Shrinks the image by averaging areas in linear light.
@@ -194,7 +113,7 @@ local function thumbnail( image )
 			-- Mostly transparent areas are ignored.
 			if weight >= 125 * ( bottom - top + 1 ) * ( right - left + 1 ) then
 				pixels[ #pixels + 1 ] = {
-					encode( r / weight ), encode( g / weight ), encode( b / weight ),
+					cor.gamma( r / weight ), cor.gamma( g / weight ), cor.gamma( b / weight ),
 					edge = tx == 0 or ty == 0 or tx == w - 1 or ty == h - 1
 				}
 			end
@@ -225,7 +144,7 @@ local function palette( pixels )
 		local nearest, best = nil, math.huge
 
 		for _, item in ipairs( colors ) do
-			local d = distance( sample, item )
+			local d = cor.distance( sample, item )
 			if d < best then nearest, best = item, d end
 		end
 
@@ -268,7 +187,7 @@ local function expressive( pixels )
 	for i = 0, 35 do slices[i] = { a = 0, b = 0, weight = 0 } end
 
 	for _, pixel in ipairs( pixels ) do
-		local _, a, b = oklab( linear[ pixel[1] ], linear[ pixel[2] ], linear[ pixel[3] ])
+		local _, a, b = cor.rgb2oklab( pixel[1], pixel[2], pixel[3] )
 		local chroma = sqrt( a * a + b * b )
 
 		if chroma > 0.03 then
@@ -298,7 +217,7 @@ end
 -- @local
 local function foreground( colors, background, wanted, other )
 	local function allowed( item )
-		return item ~= background and ( not other or distance( item, other ) >= FOREGROUND_DISTANCE )
+		return item ~= background and ( not other or cor.distance( item, other ) >= FOREGROUND_DISTANCE )
 	end
 
 	-- Weights of the Android Palette, with contrast in the place of lightness.
@@ -343,7 +262,7 @@ function M.build( image )
 	for _, pixel in ipairs( pixels ) do
 		local r, g, b = linear[ pixel[1] ], linear[ pixel[2] ], linear[ pixel[3] ]
 		lr, lg, lb = lr + r, lg + g, lb + b
-		lightness = lightness + 116 * pivot( 0.2126729 * r + 0.7151522 * g + 0.0721750 * b ) - 16
+		lightness = lightness + cor.lightness( cor.relativeluminance( pixel[1], pixel[2], pixel[3] ))
 	end
 
 	local colors = palette( pixels )
@@ -355,7 +274,7 @@ function M.build( image )
 
 	local alternative = best( colors, function( item )
 		if item ~= background and item ~= first and item ~= second
-			and distance( item, background ) >= BACKGROUND_DISTANCE
+			and cor.distance( item, background ) >= BACKGROUND_DISTANCE
 			and ratio( first, item ) >= TITLE_RATIO and ratio( second, item ) >= TITLE_RATIO then
 			return item.share + item.edge
 		end
@@ -376,7 +295,7 @@ function M.build( image )
 		Background2 = alternative,
 		Foreground1 = first,
 		Foreground2 = second,
-		Average = { encode( lr / #pixels ), encode( lg / #pixels ), encode( lb / #pixels ) }
+		Average = { cor.gamma( lr / #pixels ), cor.gamma( lg / #pixels ), cor.gamma( lb / #pixels ) }
 	}
 	for i = 1, 4 do
 		result[ 'Light' .. i ] = tone( seed, LIGHT_TONES[i] )
@@ -389,7 +308,7 @@ function M.build( image )
 
 	-- The luminance as a number and as the gray with that lightness.
 	local mean = lightness / #pixels
-	local gray = encode( unpivot(( mean + 16 ) / 116 ))
+	local gray = cor.gamma( cor.fromlightness( mean ))
 	result.Luminance = mean / 100
 	result.Gray = { gray, gray, gray }
 
