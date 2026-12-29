@@ -86,11 +86,11 @@ jobs:
           CATALOG_DIR: catalog
           GITHUB_TOKEN: ${{ github.token }}
 
-      - name: Install the antivirus
+      - name: Install the antivirus and the image tools
         if: steps.check.outputs.pending == 'true'
         run: |
           sudo apt-get update --quiet
-          sudo apt-get install --yes --quiet clamav p7zip-full
+          sudo apt-get install --yes --quiet clamav p7zip-full optipng jpegoptim
           sudo systemctl stop clamav-freshclam || true
           sudo freshclam --quiet
 

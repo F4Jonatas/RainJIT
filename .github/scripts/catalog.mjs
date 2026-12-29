@@ -28,6 +28,7 @@
  * @license GPL v2.0 License
  */
 
+import { execFile } from 'node:child_process';
 import { access, appendFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import { join } from 'node:path';
@@ -52,6 +53,13 @@ const BRANCH = 'catalog';
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 120000;
 const FILE_EXTENSION = /\.(rmskin|zip|7z|rar|dll|lua)$/i;
+const OPTIMIZE_TIMEOUT_MS = 120000;
+// Both work without loss. GIF and WebP stay as they are.
+const OPTIMIZERS = {
+	png: ['optipng', '-quiet', '-strip', 'all'],
+	bmp: ['optipng', '-quiet', '-strip', 'all'],
+	jpg: ['jpegoptim', '--quiet', '--strip-all'],
+};
 
 // Titles of the form fields, in the order of `submit.yml`. The optional ones are
 // not in issues written by an older form.
@@ -577,7 +585,39 @@ async function setScanLabel(issue, label) {
 
 
 /**
- * Writes the checked images as the `preview` of the item.
+ * Makes the copy of an image smaller. On any failure it stays as it was.
+ *
+ * @param {string} folder
+ * @param {{name: string, data: Buffer}} image - Already written in the folder.
+ * @returns {Promise<string>} Name of the copy: a `.bmp` becomes a `.png`.
+ */
+async function optimize(folder, { name, data }) {
+	const extension = name.slice(name.lastIndexOf('.') + 1);
+
+	// Stripping the extra chunks of an animated PNG could stop the animation.
+	if (!OPTIMIZERS[extension] || data.includes('acTL'))
+		return name;
+
+	const [command, ...options] = OPTIMIZERS[extension];
+	// The tool reads a file sent by anyone, so it does not get the keys.
+	const settings = { env: { PATH: process.env.PATH }, timeout: OPTIMIZE_TIMEOUT_MS };
+	const failure = await new Promise((resolve) => execFile(command, [...options, join(folder, name)], settings, resolve));
+
+	if (failure) {
+		warn(`image not optimized: ${failure.message}`);
+		return name;
+	}
+
+	if (extension !== 'bmp')
+		return name;
+
+	await rm(join(folder, name), { force: true });
+	return name.replace(/bmp$/, 'png');
+}
+
+
+/**
+ * Writes the checked images as the `preview` of the item, optimized.
  *
  * @param {object} item - Item of the catalog, changed in place.
  * @param {{name: string, data: Buffer}[]} images
@@ -590,7 +630,7 @@ async function saveImages(item, images) {
 	for (const image of images) {
 		await mkdir(folder, { recursive: true });
 		await writeFile(join(folder, image.name), image.data);
-		item.preview.push(copyAddress(item.id, 'preview', image.name));
+		item.preview.push(copyAddress(item.id, 'preview', await optimize(folder, image)));
 	}
 }
 
