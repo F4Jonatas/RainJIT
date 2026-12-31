@@ -18,7 +18,7 @@ body:
     validations:
       required: true
 
-  # 2. Resource type (no default)
+  # 2. Resource type (Skin by default)
   - type: dropdown
     id: resource_type
     attributes:
@@ -30,6 +30,7 @@ body:
         - Skin (.rmskin)
         - Archive (.zip)
         - Other
+      default: 2
     validations:
       required: true
 
@@ -112,6 +113,7 @@ body:
         **you are responsible for the mistake** — the maintainer cannot verify licensing on your behalf.
       options:
         - I created it — I hold the rights
+        - Not mine — I only shared the file
         - MIT
         - Apache-2.0
         - GPL v2
