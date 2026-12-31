@@ -10,8 +10,9 @@
  * The labels keep the state: a submission without the label of a scan, or
  * changed after it, is pending. What cannot be scanned now stays pending.
  *
- * The flagged files are listed in `virus-check.json`. The owner of the
- * repository releases them by removing the label `virus-suspect`.
+ * The flagged files are listed in `virus-check.json`, each with the address of
+ * its report on VirusTotal. The owner of the repository releases them by
+ * removing the label `virus-suspect`.
  *
  * Each item may have copies in `files/<id>/`: the scanned resource and, in
  * `preview/`, its images. For links to GitHub, the license and the owner of the
@@ -1024,7 +1025,9 @@ console.log(`${items.length} item(s) in the catalog`);
 const files = [...flagged]
 	.filter(([id]) => submissions.has(id))
 	.sort(([a], [b]) => a - b)
-	.flatMap(([, entries]) => entries);
+	.flatMap(([, entries]) => entries)
+	// Added here, so the entries of earlier runs have it too.
+	.map((entry) => ({ ...entry, report: `https://www.virustotal.com/gui/file/${entry.sha256}` }));
 const sameFiles = previousCheck.updatedAt && JSON.stringify(previousCheck.files) === JSON.stringify(files);
 const check = {
 	schemaVersion: SCHEMA_VERSION,
