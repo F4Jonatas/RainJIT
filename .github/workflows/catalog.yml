@@ -5,12 +5,16 @@ run-name: >-
 
 on:
   issues:
-    types: [opened, edited, labeled, unlabeled, deleted, transferred]
+    # A new issue of a form already comes with its label, so `opened` is not
+    # listened to: it would only add a skipped run.
+    types: [edited, labeled, unlabeled, deleted, transferred]
 
-  # Tries again what could not be scanned, and reads the repositories again.
+  # Midnight and 18h in New York, only to try again what could not be scanned.
   schedule:
-    - cron: '23 * * * *'
+    - cron: '0 0,18 * * *'
+      timezone: 'America/New_York'
 
+  # By hand: the same, and reads the repositories again.
   workflow_dispatch:
 
 permissions:
@@ -20,10 +24,11 @@ permissions:
 jobs:
   # Locks and closes a new issue of a form, before anyone comments on it.
   intake:
+    # `report` added to a submission is not a new report, so it is left to `build`.
     if: >-
-      github.event_name == 'issues' && github.event.action == 'opened' && (
-        contains(github.event.issue.labels.*.name, 'submit') ||
-        contains(github.event.issue.labels.*.name, 'report')
+      github.event_name == 'issues' && github.event.action == 'labeled' && (
+        (github.event.label.name == 'submit' && !contains(github.event.issue.labels.*.name, 'report')) ||
+        (github.event.label.name == 'report' && !contains(github.event.issue.labels.*.name, 'submit'))
       )
 
     runs-on: ubuntu-latest
@@ -53,7 +58,6 @@ jobs:
         github.event_name == 'schedule' ||
         github.event_name == 'workflow_dispatch' ||
         needs.intake.result == 'success' || (
-          github.event.action != 'opened' &&
           (github.event.action != 'labeled' || github.event.label.name == 'report') &&
           (contains(github.event.issue.labels.*.name, 'submit') || github.event.label.name == 'submit')
         )
@@ -94,7 +98,9 @@ jobs:
           sudo systemctl stop clamav-freshclam || true
           sudo freshclam --quiet
 
+      # A scheduled run with nothing pending leaves the catalog as it is.
       - name: Build catalog
+        if: github.event_name != 'schedule' || steps.check.outputs.pending == 'true'
         run: node .github/scripts/catalog.mjs
         env:
           CATALOG_DIR: catalog
@@ -114,6 +120,7 @@ jobs:
           git push --force-with-lease=catalog:"$(git rev-parse HEAD)" origin "$commit:refs/heads/catalog"
 
       - name: Notify the submitters
+        if: github.event_name != 'schedule' || steps.check.outputs.pending == 'true'
         run: node .github/scripts/notify.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}
