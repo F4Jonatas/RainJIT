@@ -13,7 +13,7 @@
 
 [badge1]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sBadge
+	@inherit         = segoe-semibold-font | antialias | sBadge
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -23,7 +23,7 @@
 
 [ticker1]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sTicker
+	@inherit         = segoe-semibold-font | antialias | sTicker
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -33,7 +33,7 @@
 
 [name1]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sName
+	@inherit         = segoe-font | antialias | sName
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -53,7 +53,7 @@
 
 [price1]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sPrice
+	@inherit         = segoe-font | antialias | sPrice
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -64,7 +64,7 @@
 
 [change1]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sChange
+	@inherit         = segoe-semibold-font | antialias | sChange
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -74,7 +74,7 @@
 
 [session1]
 	meter            = string
-	meterStyle       = antialias | sIcon
+	@inherit         = antialias | sIcon
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -97,7 +97,7 @@
 
 [badge2]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sBadge
+	@inherit         = segoe-semibold-font | antialias | sBadge
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -107,7 +107,7 @@
 
 [ticker2]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sTicker
+	@inherit         = segoe-semibold-font | antialias | sTicker
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -117,7 +117,7 @@
 
 [name2]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sName
+	@inherit         = segoe-font | antialias | sName
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -137,7 +137,7 @@
 
 [price2]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sPrice
+	@inherit         = segoe-font | antialias | sPrice
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -148,7 +148,7 @@
 
 [change2]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sChange
+	@inherit         = segoe-semibold-font | antialias | sChange
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -158,7 +158,7 @@
 
 [session2]
 	meter            = string
-	meterStyle       = antialias | sIcon
+	@inherit         = antialias | sIcon
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -181,7 +181,7 @@
 
 [badge3]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sBadge
+	@inherit         = segoe-semibold-font | antialias | sBadge
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -191,7 +191,7 @@
 
 [ticker3]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sTicker
+	@inherit         = segoe-semibold-font | antialias | sTicker
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -201,7 +201,7 @@
 
 [name3]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sName
+	@inherit         = segoe-font | antialias | sName
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -221,7 +221,7 @@
 
 [price3]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sPrice
+	@inherit         = segoe-font | antialias | sPrice
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -232,7 +232,7 @@
 
 [change3]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sChange
+	@inherit         = segoe-semibold-font | antialias | sChange
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -242,7 +242,7 @@
 
 [session3]
 	meter            = string
-	meterStyle       = antialias | sIcon
+	@inherit         = antialias | sIcon
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -265,7 +265,7 @@
 
 [badge4]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sBadge
+	@inherit         = segoe-semibold-font | antialias | sBadge
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -275,7 +275,7 @@
 
 [ticker4]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sTicker
+	@inherit         = segoe-semibold-font | antialias | sTicker
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -285,7 +285,7 @@
 
 [name4]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sName
+	@inherit         = segoe-font | antialias | sName
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -305,7 +305,7 @@
 
 [price4]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sPrice
+	@inherit         = segoe-font | antialias | sPrice
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -316,7 +316,7 @@
 
 [change4]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sChange
+	@inherit         = segoe-semibold-font | antialias | sChange
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -326,7 +326,7 @@
 
 [session4]
 	meter            = string
-	meterStyle       = antialias | sIcon
+	@inherit         = antialias | sIcon
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -349,7 +349,7 @@
 
 [badge5]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sBadge
+	@inherit         = segoe-semibold-font | antialias | sBadge
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -359,7 +359,7 @@
 
 [ticker5]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sTicker
+	@inherit         = segoe-semibold-font | antialias | sTicker
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -369,7 +369,7 @@
 
 [name5]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sName
+	@inherit         = segoe-font | antialias | sName
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -389,7 +389,7 @@
 
 [price5]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sPrice
+	@inherit         = segoe-font | antialias | sPrice
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -400,7 +400,7 @@
 
 [change5]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sChange
+	@inherit         = segoe-semibold-font | antialias | sChange
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -410,7 +410,7 @@
 
 [session5]
 	meter            = string
-	meterStyle       = antialias | sIcon
+	@inherit         = antialias | sIcon
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -433,7 +433,7 @@
 
 [badge6]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sBadge
+	@inherit         = segoe-semibold-font | antialias | sBadge
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -443,7 +443,7 @@
 
 [ticker6]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sTicker
+	@inherit         = segoe-semibold-font | antialias | sTicker
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -453,7 +453,7 @@
 
 [name6]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sName
+	@inherit         = segoe-font | antialias | sName
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -473,7 +473,7 @@
 
 [price6]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sPrice
+	@inherit         = segoe-font | antialias | sPrice
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -484,7 +484,7 @@
 
 [change6]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sChange
+	@inherit         = segoe-semibold-font | antialias | sChange
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -494,7 +494,7 @@
 
 [session6]
 	meter            = string
-	meterStyle       = antialias | sIcon
+	@inherit         = antialias | sIcon
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -517,7 +517,7 @@
 
 [badge7]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sBadge
+	@inherit         = segoe-semibold-font | antialias | sBadge
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -527,7 +527,7 @@
 
 [ticker7]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sTicker
+	@inherit         = segoe-semibold-font | antialias | sTicker
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -537,7 +537,7 @@
 
 [name7]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sName
+	@inherit         = segoe-font | antialias | sName
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -557,7 +557,7 @@
 
 [price7]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sPrice
+	@inherit         = segoe-font | antialias | sPrice
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -568,7 +568,7 @@
 
 [change7]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sChange
+	@inherit         = segoe-semibold-font | antialias | sChange
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -578,7 +578,7 @@
 
 [session7]
 	meter            = string
-	meterStyle       = antialias | sIcon
+	@inherit         = antialias | sIcon
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -601,7 +601,7 @@
 
 [badge8]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sBadge
+	@inherit         = segoe-semibold-font | antialias | sBadge
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -611,7 +611,7 @@
 
 [ticker8]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sTicker
+	@inherit         = segoe-semibold-font | antialias | sTicker
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -621,7 +621,7 @@
 
 [name8]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sName
+	@inherit         = segoe-font | antialias | sName
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -641,7 +641,7 @@
 
 [price8]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sPrice
+	@inherit         = segoe-font | antialias | sPrice
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -652,7 +652,7 @@
 
 [change8]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sChange
+	@inherit         = segoe-semibold-font | antialias | sChange
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -662,7 +662,7 @@
 
 [session8]
 	meter            = string
-	meterStyle       = antialias | sIcon
+	@inherit         = antialias | sIcon
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -685,7 +685,7 @@
 
 [badge9]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sBadge
+	@inherit         = segoe-semibold-font | antialias | sBadge
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -695,7 +695,7 @@
 
 [ticker9]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sTicker
+	@inherit         = segoe-semibold-font | antialias | sTicker
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -705,7 +705,7 @@
 
 [name9]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sName
+	@inherit         = segoe-font | antialias | sName
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -725,7 +725,7 @@
 
 [price9]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sPrice
+	@inherit         = segoe-font | antialias | sPrice
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -736,7 +736,7 @@
 
 [change9]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sChange
+	@inherit         = segoe-semibold-font | antialias | sChange
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -746,7 +746,7 @@
 
 [session9]
 	meter            = string
-	meterStyle       = antialias | sIcon
+	@inherit         = antialias | sIcon
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -769,7 +769,7 @@
 
 [badge10]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sBadge
+	@inherit         = segoe-semibold-font | antialias | sBadge
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -779,7 +779,7 @@
 
 [ticker10]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sTicker
+	@inherit         = segoe-semibold-font | antialias | sTicker
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -789,7 +789,7 @@
 
 [name10]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sName
+	@inherit         = segoe-font | antialias | sName
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -809,7 +809,7 @@
 
 [price10]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sPrice
+	@inherit         = segoe-font | antialias | sPrice
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -820,7 +820,7 @@
 
 [change10]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sChange
+	@inherit         = segoe-semibold-font | antialias | sChange
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -830,7 +830,7 @@
 
 [session10]
 	meter            = string
-	meterStyle       = antialias | sIcon
+	@inherit         = antialias | sIcon
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -853,7 +853,7 @@
 
 [badge11]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sBadge
+	@inherit         = segoe-semibold-font | antialias | sBadge
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -863,7 +863,7 @@
 
 [ticker11]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sTicker
+	@inherit         = segoe-semibold-font | antialias | sTicker
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -873,7 +873,7 @@
 
 [name11]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sName
+	@inherit         = segoe-font | antialias | sName
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -893,7 +893,7 @@
 
 [price11]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sPrice
+	@inherit         = segoe-font | antialias | sPrice
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -904,7 +904,7 @@
 
 [change11]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sChange
+	@inherit         = segoe-semibold-font | antialias | sChange
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -914,7 +914,7 @@
 
 [session11]
 	meter            = string
-	meterStyle       = antialias | sIcon
+	@inherit         = antialias | sIcon
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -937,7 +937,7 @@
 
 [badge12]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sBadge
+	@inherit         = segoe-semibold-font | antialias | sBadge
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -947,7 +947,7 @@
 
 [ticker12]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sTicker
+	@inherit         = segoe-semibold-font | antialias | sTicker
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -957,7 +957,7 @@
 
 [name12]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sName
+	@inherit         = segoe-font | antialias | sName
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -977,7 +977,7 @@
 
 [price12]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sPrice
+	@inherit         = segoe-font | antialias | sPrice
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -988,7 +988,7 @@
 
 [change12]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sChange
+	@inherit         = segoe-semibold-font | antialias | sChange
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -998,7 +998,7 @@
 
 [session12]
 	meter            = string
-	meterStyle       = antialias | sIcon
+	@inherit         = antialias | sIcon
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1021,7 +1021,7 @@
 
 [badge13]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sBadge
+	@inherit         = segoe-semibold-font | antialias | sBadge
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1031,7 +1031,7 @@
 
 [ticker13]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sTicker
+	@inherit         = segoe-semibold-font | antialias | sTicker
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1041,7 +1041,7 @@
 
 [name13]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sName
+	@inherit         = segoe-font | antialias | sName
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1061,7 +1061,7 @@
 
 [price13]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sPrice
+	@inherit         = segoe-font | antialias | sPrice
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1072,7 +1072,7 @@
 
 [change13]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sChange
+	@inherit         = segoe-semibold-font | antialias | sChange
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1082,7 +1082,7 @@
 
 [session13]
 	meter            = string
-	meterStyle       = antialias | sIcon
+	@inherit         = antialias | sIcon
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1105,7 +1105,7 @@
 
 [badge14]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sBadge
+	@inherit         = segoe-semibold-font | antialias | sBadge
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1115,7 +1115,7 @@
 
 [ticker14]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sTicker
+	@inherit         = segoe-semibold-font | antialias | sTicker
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1125,7 +1125,7 @@
 
 [name14]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sName
+	@inherit         = segoe-font | antialias | sName
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1145,7 +1145,7 @@
 
 [price14]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sPrice
+	@inherit         = segoe-font | antialias | sPrice
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1156,7 +1156,7 @@
 
 [change14]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sChange
+	@inherit         = segoe-semibold-font | antialias | sChange
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1166,7 +1166,7 @@
 
 [session14]
 	meter            = string
-	meterStyle       = antialias | sIcon
+	@inherit         = antialias | sIcon
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1189,7 +1189,7 @@
 
 [badge15]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sBadge
+	@inherit         = segoe-semibold-font | antialias | sBadge
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1199,7 +1199,7 @@
 
 [ticker15]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sTicker
+	@inherit         = segoe-semibold-font | antialias | sTicker
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1209,7 +1209,7 @@
 
 [name15]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sName
+	@inherit         = segoe-font | antialias | sName
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1229,7 +1229,7 @@
 
 [price15]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sPrice
+	@inherit         = segoe-font | antialias | sPrice
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1240,7 +1240,7 @@
 
 [change15]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sChange
+	@inherit         = segoe-semibold-font | antialias | sChange
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1250,7 +1250,7 @@
 
 [session15]
 	meter            = string
-	meterStyle       = antialias | sIcon
+	@inherit         = antialias | sIcon
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1273,7 +1273,7 @@
 
 [badge16]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sBadge
+	@inherit         = segoe-semibold-font | antialias | sBadge
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1283,7 +1283,7 @@
 
 [ticker16]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sTicker
+	@inherit         = segoe-semibold-font | antialias | sTicker
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1293,7 +1293,7 @@
 
 [name16]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sName
+	@inherit         = segoe-font | antialias | sName
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1313,7 +1313,7 @@
 
 [price16]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sPrice
+	@inherit         = segoe-font | antialias | sPrice
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1324,7 +1324,7 @@
 
 [change16]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sChange
+	@inherit         = segoe-semibold-font | antialias | sChange
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1334,7 +1334,7 @@
 
 [session16]
 	meter            = string
-	meterStyle       = antialias | sIcon
+	@inherit         = antialias | sIcon
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1357,7 +1357,7 @@
 
 [badge17]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sBadge
+	@inherit         = segoe-semibold-font | antialias | sBadge
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1367,7 +1367,7 @@
 
 [ticker17]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sTicker
+	@inherit         = segoe-semibold-font | antialias | sTicker
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1377,7 +1377,7 @@
 
 [name17]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sName
+	@inherit         = segoe-font | antialias | sName
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1397,7 +1397,7 @@
 
 [price17]
 	meter            = string
-	meterStyle       = segoe-font | antialias | sPrice
+	@inherit         = segoe-font | antialias | sPrice
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1408,7 +1408,7 @@
 
 [change17]
 	meter            = string
-	meterStyle       = segoe-semibold-font | antialias | sChange
+	@inherit         = segoe-semibold-font | antialias | sChange
 	container        = list
 	group            = rows
 	dynamicVariables = 1
@@ -1418,7 +1418,7 @@
 
 [session17]
 	meter            = string
-	meterStyle       = antialias | sIcon
+	@inherit         = antialias | sIcon
 	container        = list
 	group            = rows
 	dynamicVariables = 1

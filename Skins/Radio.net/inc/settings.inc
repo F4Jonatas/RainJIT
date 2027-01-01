@@ -16,56 +16,56 @@
 ; along with this program; if not, see
 ; <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>.
 
+
 ; Shared settings. The controls skin rewrites these values with
 ; !WriteKeyValue, and the main skin reads them through @Include.
 ; Defaults are also stored in Controls.lua (Reset button).
 
 [variables]
+	; Audio analysis (changing these reloads the main skin)
+	FFTSIZE      = 2048
+	FFTOVERLAP   = 1536
+	; Bands of the style in use, and the number each style keeps
+	BANDS        = 24
+	BANDSCLASSIC = 24
+	BANDSDYNAMIC = 24
+	BANDSCHARTS  = 40
+	; Band count the Idx values of the lobes refer to
+	LOBEBANDS    = 24
+	SENSITIVITY  = 20
+	FFTATTACK    = 10
+	FFTDECAY     = 425
 
-; Audio analysis (changing these reloads the main skin)
-FFTSize=2048
-FFTOverlap=1536
-; Bands of the style in use, and the number each style keeps
-Bands=24
-BandsClassic=24
-BandsDynamic=24
-BandsCharts=40
-; Band count the Idx values of the lobes refer to
-LobeBands=24
-Sensitivity=20
-FFTAttack=10
-FFTDecay=425
+	; Frequency range of the log-spaced bands (not adjustable in the panel)
+	FREQMIN      = 40
+	FREQMAX      = 14000
 
-; Frequency range of the log-spaced bands (not adjustable in the panel)
-FreqMin=40
-FreqMax=14000
+	; Animation: Classic, Dynamic or Charts
+	STYLE        = Dynamic
 
-; Animation: Classic, Dynamic or Charts
-Style=Dynamic
+	; Character of the Charts columns, as its code point (live)
+	CHAR         = 0x26AB
 
-; Character of the Charts columns, as its code point (live)
-Char=0x26AB
+	; Lobe shape (live)
+	LOBEW        = 30
+	CORERATIO    = 0.85
 
-; Lobe shape (live)
-LobeW=30
-CoreRatio=0.85
+	; 1 = the lobes follow the loudest recent level, whatever the volume
+	AUTOGAIN     = 1
 
-; 1 = the lobes follow the loudest recent level, whatever the volume
-AutoGain=1
-
-; Per-lobe values (live). Lobe 1 is at the screen edge, lobe 5 next to the center.
-Idx1=5
-Idx2=7
-Idx3=8
-Idx4=10
-Idx5=22
-Gain1=1.3
-Gain2=1.6
-Gain3=1.6
-Gain4=1.9
-Gain5=1.8
-Max1=35
-Max2=40
-Max3=30
-Max4=25
-Max5=18
+	; Per-lobe values (live). Lobe 1 is at the screen edge, lobe 5 next to the center.
+	IDX1         = 5
+	IDX2         = 7
+	IDX3         = 8
+	IDX4         = 10
+	IDX5         = 22
+	GAIN1        = 1.3
+	GAIN2        = 1.6
+	GAIN3        = 1.6
+	GAIN4        = 1.9
+	GAIN5        = 1.8
+	MAX1         = 35
+	MAX2         = 40
+	MAX3         = 30
+	MAX4         = 25
+	MAX5         = 18

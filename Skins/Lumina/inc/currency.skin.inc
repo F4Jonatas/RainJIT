@@ -1,5 +1,4 @@
-
-[currencyCard]
+[currencycard]
 	meter  = shape
 	group  = currency
 	x      = 12
@@ -9,18 +8,18 @@
 	shape3 = Rectangle 14,84,388,1 | Fill Color 255,255,255,18 | StrokeWidth 0
 
 
-[currencyTitle]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sMuted
-	group      = currency
-	x          = 26
-	y          = 276
-	text       = Exchange rates
+[currencytitle]
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sMuted
+	group    = currency
+	x        = 26
+	y        = 276
+	text     = Exchange rates
 
 
-[currencyStatus]
+[currencystatus]
 	meter       = string
-	meterStyle  = segoe-font | antialias | sMuted
+	@inherit    = segoe-font | antialias | sMuted
 	group       = currency
 	stringAlign = rightCenter
 	x           = 414
@@ -28,7 +27,7 @@
 	text        = Loading...
 
 
-[pairHit1]
+[pairhit1]
 	meter = shape
 	group = currency
 	x     = 18
@@ -37,20 +36,20 @@
 
 
 [pair1]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sText
-	group      = currency
-	x          = 26
-	y          = 303
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sText
+	group    = currency
+	x        = 26
+	y        = 303
 
 
 [rate1]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sValue
-	group      = currency
-	x          = 334
-	y          = 303
-	text       = ...
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sValue
+	group    = currency
+	x        = 334
+	y        = 303
+	text     = ...
 
 
 [pill1]
@@ -62,15 +61,15 @@
 
 
 [change1]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sChange
-	group      = currency
-	x          = 380
-	y          = 303
-	text       = --
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sChange
+	group    = currency
+	x        = 380
+	y        = 303
+	text     = --
 
 
-[pairHit2]
+[pairhit2]
 	meter = shape
 	group = currency
 	x     = 18
@@ -79,20 +78,20 @@
 
 
 [pair2]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sText
-	group      = currency
-	x          = 26
-	y          = 330
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sText
+	group    = currency
+	x        = 26
+	y        = 330
 
 
 [rate2]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sValue
-	group      = currency
-	x          = 334
-	y          = 330
-	text       = ...
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sValue
+	group    = currency
+	x        = 334
+	y        = 330
+	text     = ...
 
 
 [pill2]
@@ -104,15 +103,15 @@
 
 
 [change2]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sChange
-	group      = currency
-	x          = 380
-	y          = 330
-	text       = --
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sChange
+	group    = currency
+	x        = 380
+	y        = 330
+	text     = --
 
 
-[pairHit3]
+[pairhit3]
 	meter = shape
 	group = currency
 	x     = 18
@@ -121,20 +120,20 @@
 
 
 [pair3]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sText
-	group      = currency
-	x          = 26
-	y          = 357
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sText
+	group    = currency
+	x        = 26
+	y        = 357
 
 
 [rate3]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sValue
-	group      = currency
-	x          = 334
-	y          = 357
-	text       = ...
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sValue
+	group    = currency
+	x        = 334
+	y        = 357
+	text     = ...
 
 
 [pill3]
@@ -146,9 +145,9 @@
 
 
 [change3]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sChange
-	group      = currency
-	x          = 380
-	y          = 357
-	text       = --
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sChange
+	group    = currency
+	x        = 380
+	y        = 357
+	text     = --

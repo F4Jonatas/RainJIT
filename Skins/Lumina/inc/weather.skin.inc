@@ -1,5 +1,4 @@
-
-[weatherCard]
+[weathercard]
 	meter    = shape
 	group    = weather
 	x        = 12
@@ -11,9 +10,9 @@
 	glowBase = -208,-52,0,0,260,130 | COLOR,75 ; 0.0 | COLOR,0 ; 1.0
 
 
-[currentIcon]
+[currenticon]
 	meter               = image
-	meterStyle          = antialias
+	@inherit            = antialias
 	group               = weather
 	imageName           = Icons\partly_cloudy_day.png
 	x                   = 24
@@ -23,18 +22,18 @@
 	preserveAspectRatio = 1
 
 
-[currentTemp]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sTitle
-	group      = weather
-	x          = 80
-	y          = 79
-	fontSize   = 28
+[currenttemp]
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sTitle
+	group    = weather
+	x        = 80
+	y        = 79
+	fontSize = 28
 
 
-[currentCondition]
+[currentcondition]
 	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sText
+	@inherit   = segoe-semibold-font | antialias | sText
 	group      = weather
 	x          = 26
 	y          = 116
@@ -43,9 +42,9 @@
 	clipString = 1
 
 
-[currentDetails]
+[currentdetails]
 	meter      = string
-	meterStyle = segoe-font | antialias | sMuted
+	@inherit   = segoe-font | antialias | sMuted
 	group      = weather
 	x          = 26
 	y          = 134
@@ -56,7 +55,7 @@
 
 ; shape = track, shape2 = progress and shape3 = sun, both written by the script.
 ; Start and end are one diameter apart, so the radius is never enlarged.
-[sunArc]
+[sunarc]
 	meter  = shape
 	group  = weather
 	x      = ( 332 - #SunArcR# - #SunArcPad# )
@@ -70,7 +69,7 @@
 
 [daylight]
 	meter       = string
-	meterStyle  = segoe-semibold-font | antialias | sMuted
+	@inherit    = segoe-semibold-font | antialias | sMuted
 	group       = weather
 	stringAlign = centerCenter
 	x           = 332
@@ -79,7 +78,7 @@
 
 [sunrise]
 	meter       = string
-	meterStyle  = segoe-font | antialias | sMuted
+	@inherit    = segoe-font | antialias | sMuted
 	group       = weather
 	stringAlign = centerCenter
 	x           = 274
@@ -88,7 +87,7 @@
 
 [sunset]
 	meter       = string
-	meterStyle  = segoe-font | antialias | sMuted
+	@inherit    = segoe-font | antialias | sMuted
 	group       = weather
 	stringAlign = centerCenter
 	x           = 390

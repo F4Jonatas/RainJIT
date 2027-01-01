@@ -4,6 +4,7 @@
 ; @author F4Jonatas
 ; @license GPL v2.0 License
 
+
 [body]
 	meter         = shape
 	shape         = rectangle 0, 0, #WIDTH#, #HEIGHT#, #RADIUS# | fill color ffffff00 | strokeWidth 0

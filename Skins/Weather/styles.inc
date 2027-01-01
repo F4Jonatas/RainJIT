@@ -5,8 +5,9 @@
 
 
 [icons]
-	imagePath  = #ROOTCONFIGPATH#Weather\images\WeatherIcons\
-	imageName  = unknown
+	imagePath = #ROOTCONFIGPATH#Weather\images\WeatherIcons\
+	imageName = unknown
+
 
 [texts]
 	fontColor       = ffffff
@@ -15,44 +16,57 @@
 	fontEffectColor = 0,0,0,120
 	stringStyle     = normal
 	fontFace        = "Segoe UI"
-	antialias       = 1
+	antiAlias       = 1
+
 
 ; alpha 1 keeps the area invisible and still receives the mouse
 [hover]
 	solidColor = 0,0,0,1
 
-[clipString]
+
+[clip-string]
 	clipString = 1
+
 
 [align-left]
 	stringAlign = left
 
+
 [align-left-center]
 	stringAlign = leftCenter
+
 
 [align-center-center]
 	stringAlign = centerCenter
 
+
 [bold]
 	stringStyle = bold
 
-[fontSize-9]
+
+[fontsize-9]
 	fontSize = 9
 
-[fontSize-12]
+
+[fontsize-12]
 	fontSize = 12
 
-[font-E2B3B3]
+
+[font-e2b3b3]
 	fontColor = E2B3B3
 
-[font-DAECFF]
+
+[font-daecff]
 	fontColor = DAECFF
+
 
 [paused]
 	updateDivider = -1
 
+
 [group-theme-wide]
 	group = themeWide
+
 
 [hide]
 	hidden = 1

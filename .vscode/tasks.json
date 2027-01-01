@@ -225,9 +225,9 @@
 		},
 
 		{
-			"label": "Find RMSKIN",
+			"label": "Find .rmskin",
 			"detail": "Procura no GitHub repositórios com .rmskin nos releases, usando o token de Rmskin-Finder/.env. O LIMIT do mesmo arquivo define quantos repositórios cada execução confere. Pode parar com Ctrl+C e continuar depois.",
-			"view": { "parentLabel": "Rmskin" },
+			"view": { "parentLabel": "Find .rmskin" },
 			"type": "process",
 			"command": "node",
 			"args": [
@@ -246,6 +246,30 @@
 			"problemMatcher": []
 		},
 
+		{
+			"label": "Run Open Lua",
+			"detail": "Executa o .lua aberto no editor com o LuaJIT do ZeroBrane, em x86 ou x64. Acha os módulos da pasta Lua/ e as libs do ZeroBrane; as libs nativas (socket, lfs, wx) só carregam em x86.",
+			"type": "process",
+			"command": "D:/Program Files/ZeroBrane Studio/older/bin/ulua/luajit/2_1_head20151128/Windows/${input:luaArch}/luajit.exe",
+			"args": ["${file}"],
+			"options": {
+				"cwd": "${fileDirname}",
+				"env": {
+					"LUA_PATH": "${workspaceFolder}/Lua/?.lua;${workspaceFolder}/Lua/?/init.lua;D:/Program Files/ZeroBrane Studio/lualibs/?.lua;D:/Program Files/ZeroBrane Studio/lualibs/?/?.lua;D:/Program Files/ZeroBrane Studio/lualibs/?/init.lua;;",
+					"LUA_CPATH": "D:/Program Files/ZeroBrane Studio/bin/clibs/?.dll;;"
+				}
+			},
+			"icon": {
+				"id": "play-circle",
+				"color": "terminal.ansiBlue"
+			},
+			"presentation": {
+				"reveal": "always",
+				"panel": "dedicated",
+				"clear": true
+			},
+			"problemMatcher": []
+		},
 		{
 			"label": "Manage Agent Chats",
 			"detail": "Abre as conversas deste projeto, nas pastas do painel do Claude, e envia as marcadas para a Lixeira, depois de você confirmar.",
@@ -284,6 +308,16 @@
 		// },
 	],
 	"inputs": [
+		{
+			"id": "luaArch",
+			"type": "pickString",
+			"description": "LuaJIT de qual arquitetura?",
+			"options": [
+				"x86",
+				"x64"
+			],
+			"default": "x86"
+		},
 		{
 			"id": "skinAction",
 			"type": "pickString",

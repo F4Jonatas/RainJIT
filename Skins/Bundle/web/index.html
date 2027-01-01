@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en-US">
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<meta http-equiv="Content-Security-Policy">
+		<meta http-equiv="X-UA-Compatible" content="IE=edge">
+		<meta name='viewport' content='width=device-width, initial-scale=1.0'>
+		<link rel="stylesheet" type="text/css" href="./styles.css">
+		<link rel="stylesheet" type="text/css" href="./table.css">
+		<script src="skin://@Resources/js/legacyScroll.js"></script>
+	</head>
+
+	<body>
+		<!-- Covers the page until the skins arrive. -->
+		<div id="loading"><span>Loading...</span></div>
+
+		<div id="main">
+			<div id="panel">
+				<div class="item-group">
+					<span>Local</span>
+
+					<div class="item clock active" id="nav-skins">
+						<i class="icon">&#xECA5;</i>
+						<span>Skins</span>
+					</div>
+
+					<!-- TODO: Layouts has no action yet -->
+					<div class="item layouts">
+						<i class="icon">&#xF246;</i>
+						<span>Layouts</span>
+					</div>
+
+					<div class="item datasets" id="nav-datasets">
+						<i class="icon">&#xEE94;</i>
+						<span>Datasets</span>
+					</div>
+				</div>
+
+				<div class="item-group">
+					<span>Online</span>
+
+					<div class="item download" id="nav-download">
+						<i class="icon">&#xEBD3;</i>
+						<span>Download</span>
+					</div>
+				</div>
+
+				<!-- TODO: the categories wait for a way to tag the skins -->
+				<div class="item-group">
+					<span>Categories</span>
+
+					<div class="item clock">
+						<i class="icon">&#xE823;</i>
+						<span>Clocks</span>
+					</div>
+
+					<div class="item calendar">
+						<i class="icon">&#xE787;</i>
+						<span>Calendars</span>
+					</div>
+
+					<div class="item weather">
+						<i class="icon">&#xE706;</i>
+						<span>Weathers</span>
+					</div>
+
+					<div class="item all">
+						<i class="icon">&#xE712;</i>
+						<span>Others</span>
+					</div>
+				</div>
+
+				<!-- TODO: Information and Settings have no action yet -->
+				<div class="item info">
+					<i class="icon">&#xE946;</i>
+					<span>Information</span>
+				</div>
+
+				<div class="item config">
+					<i class="icon">&#xE713;</i>
+					<span>Settings</span>
+				</div>
+			</div>
+
+			<div id="content">
+				<div id="search">
+					<input id="search-input" type="text" placeholder="Search skins" autocomplete="off">
+				</div>
+				<div id="note"></div>
+				<div id="list-frame">
+					<div id="list"></div>
+				</div>
+				<div id="table"></div>
+			</div>
+
+			<div id="info">
+				<div id="detail"></div>
+				<div id="close" title="Close">&#215;</div>
+			</div>
+		</div>
+
+		<script src="./table.js"></script>
+		<script src="./app.js"></script>
+	</body>
+</html>

@@ -1,73 +1,72 @@
-
 ; @kind Meter
-[sTitle]
+[stitle]
 	stringAlign = leftCenter
 	fontSize    = 12
 	fontColor   = #COLOR_TEXT#
 
 
-[sText]
+[stext]
 	stringAlign = leftCenter
 	fontSize    = 10
 	fontColor   = #COLOR_TEXT#
 
 
-[sMuted]
+[smuted]
 	stringAlign = leftCenter
 	fontSize    = 8.5
 	fontColor   = #COLOR_MUTED#
 
 
-[sGlyph]
+[sglyph]
 	stringAlign = centerCenter
 	fontFace    = "Segoe Fluent Icons"
 	fontSize    = 9.5
 	fontColor   = #COLOR_TEXT#
 
 
-[sLetter]
+[sletter]
 	stringAlign = centerCenter
 	fontSize    = 8.5
 	fontColor   = #COLOR_TEXT#
 
 
-[sDayName]
+[sdayname]
 	stringAlign = centerCenter
 	fontSize    = 9
 	fontColor   = #COLOR_TEXT#
 
 
-[sDayHigh]
+[sdayhigh]
 	stringAlign = centerCenter
 	fontSize    = 10.5
 	fontColor   = #COLOR_TEXT#
 
 
-[sDayLow]
+[sdaylow]
 	stringAlign = centerCenter
 	fontSize    = 9
 	fontColor   = #COLOR_MUTED#
 
 
-[sDayIcon]
+[sdayicon]
 	w                   = 28
 	h                   = 28
 	preserveAspectRatio = 1
 
 
-[sValue]
+[svalue]
 	stringAlign = rightCenter
 	fontSize    = 10.5
 	fontColor   = #COLOR_TEXT#
 
 
-[sChange]
+[schange]
 	stringAlign = centerCenter
 	fontSize    = 8.5
 	fontColor   = #COLOR_MUTED#
 
 
-[sNews]
+[snews]
 	stringAlign = leftCenter
 	fontSize    = 10
 	fontColor   = #COLOR_TEXT#
@@ -77,7 +76,7 @@
 	solidColor  = 0,0,0,1
 
 
-[sDotText]
+[sdottext]
 	stringAlign = centerCenter
 	fontSize    = 7.5
 	fontColor   = #COLOR_MUTED#

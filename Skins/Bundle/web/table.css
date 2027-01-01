@@ -1,0 +1,97 @@
+/**
+ * Table of the Bundle page, built by `table.js`.
+ *
+ * @license GPL v2.0 License
+ * @author F4Jonatas
+ */
+
+.dt-bar {
+	position: absolute;
+	top: 0;
+	right: 0;
+	left: 0;
+	height: 28px;
+	padding: 0 12px;
+	color: #8a8a96;
+	font-size: 12px;
+	line-height: 28px;
+}
+
+.dt-count {
+	float: right;
+}
+
+.dt-grid {
+	width: 100%;
+	border-collapse: collapse;
+	table-layout: fixed;
+	font-size: 13px;
+}
+
+.dt-grid th,
+.dt-grid td {
+	overflow: hidden;
+	height: 28px;
+	padding: 0 10px;
+	border: 1px solid #27282b;
+	text-align: left;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.dt-head {
+	position: absolute;
+	top: 28px;
+	left: 0;
+}
+
+.dt-head th {
+	background-color: #1b1c1d;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.dt-head th:hover {
+	background-color: #232427;
+}
+
+.dt-sort {
+	margin-left: 6px;
+	color: #8a8a96;
+	font-size: 9px;
+}
+
+.dt-frame {
+	position: absolute;
+	top: 58px;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	overflow: hidden;
+}
+
+.dt-body {
+	box-sizing: border-box;
+	height: 100%;
+	overflow: hidden;
+}
+
+/* The head already draws the line above the first row. */
+.dt-body tr:first-child td {
+	border-top: 0;
+}
+
+.dt-body td {
+	color: #d6d6dc;
+	-ms-user-select: text;
+}
+
+.dt-body tr:hover {
+	background-color: #1c1d1f;
+}
+
+.dt-empty {
+	margin: 40px 10px;
+	color: #6b6b77;
+	text-align: center;
+}

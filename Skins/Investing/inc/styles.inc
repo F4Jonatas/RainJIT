@@ -1,4 +1,3 @@
-
 ; @kind Meter
 [stitle]
 	stringAlign = leftCenter

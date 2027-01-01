@@ -1,5 +1,4 @@
-
-[forecastCard]
+[forecastcard]
 	meter = shape
 	group = forecast
 	x     = 12
@@ -7,7 +6,7 @@
 	shape = Rectangle 0.5,0.5,415,95,8 | Fill Color #COLOR_CARD# | StrokeWidth 1 | Stroke Color #COLOR_BORDER#
 
 
-[dayHit1]
+[dayhit1]
 	meter = shape
 	group = forecast
 	x     = 21
@@ -15,40 +14,40 @@
 	shape = Rectangle 0,0,52,86,8 | Fill Color 255,255,255,18 | StrokeWidth 0
 
 
-[dayName1]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sDayName
-	group      = forecast
-	x          = 47
-	y          = 174
+[dayname1]
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sDayName
+	group    = forecast
+	x        = 47
+	y        = 174
 
 
-[dayIcon1]
-	meter      = image
-	meterStyle = antialias | sDayIcon
-	group      = forecast
-	imageName  = Icons\partly_cloudy_day.png
-	x          = 33
-	y          = 184
+[dayicon1]
+	meter     = image
+	@inherit  = antialias | sDayIcon
+	group     = forecast
+	imageName = Icons\partly_cloudy_day.png
+	x         = 33
+	y         = 184
 
 
-[dayHigh1]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sDayHigh
-	group      = forecast
-	x          = 47
-	y          = 224
+[dayhigh1]
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sDayHigh
+	group    = forecast
+	x        = 47
+	y        = 224
 
 
-[dayLow1]
-	meter      = string
-	meterStyle = segoe-font | antialias | sDayLow
-	group      = forecast
-	x          = 47
-	y          = 239
+[daylow1]
+	meter    = string
+	@inherit = segoe-font | antialias | sDayLow
+	group    = forecast
+	x        = 47
+	y        = 239
 
 
-[dayHit2]
+[dayhit2]
 	meter = shape
 	group = forecast
 	x     = 79
@@ -56,40 +55,40 @@
 	shape = Rectangle 0,0,52,86,8 | Fill Color 255,255,255,1 | StrokeWidth 0
 
 
-[dayName2]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sDayName
-	group      = forecast
-	x          = 105
-	y          = 174
+[dayname2]
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sDayName
+	group    = forecast
+	x        = 105
+	y        = 174
 
 
-[dayIcon2]
-	meter      = image
-	meterStyle = antialias | sDayIcon
-	group      = forecast
-	imageName  = Icons\partly_cloudy_day.png
-	x          = 91
-	y          = 184
+[dayicon2]
+	meter     = image
+	@inherit  = antialias | sDayIcon
+	group     = forecast
+	imageName = Icons\partly_cloudy_day.png
+	x         = 91
+	y         = 184
 
 
-[dayHigh2]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sDayHigh
-	group      = forecast
-	x          = 105
-	y          = 224
+[dayhigh2]
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sDayHigh
+	group    = forecast
+	x        = 105
+	y        = 224
 
 
-[dayLow2]
-	meter      = string
-	meterStyle = segoe-font | antialias | sDayLow
-	group      = forecast
-	x          = 105
-	y          = 239
+[daylow2]
+	meter    = string
+	@inherit = segoe-font | antialias | sDayLow
+	group    = forecast
+	x        = 105
+	y        = 239
 
 
-[dayHit3]
+[dayhit3]
 	meter = shape
 	group = forecast
 	x     = 136
@@ -97,40 +96,40 @@
 	shape = Rectangle 0,0,52,86,8 | Fill Color 255,255,255,1 | StrokeWidth 0
 
 
-[dayName3]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sDayName
-	group      = forecast
-	x          = 162
-	y          = 174
+[dayname3]
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sDayName
+	group    = forecast
+	x        = 162
+	y        = 174
 
 
-[dayIcon3]
-	meter      = image
-	meterStyle = antialias | sDayIcon
-	group      = forecast
-	imageName  = Icons\partly_cloudy_day.png
-	x          = 148
-	y          = 184
+[dayicon3]
+	meter     = image
+	@inherit  = antialias | sDayIcon
+	group     = forecast
+	imageName = Icons\partly_cloudy_day.png
+	x         = 148
+	y         = 184
 
 
-[dayHigh3]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sDayHigh
-	group      = forecast
-	x          = 162
-	y          = 224
+[dayhigh3]
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sDayHigh
+	group    = forecast
+	x        = 162
+	y        = 224
 
 
-[dayLow3]
-	meter      = string
-	meterStyle = segoe-font | antialias | sDayLow
-	group      = forecast
-	x          = 162
-	y          = 239
+[daylow3]
+	meter    = string
+	@inherit = segoe-font | antialias | sDayLow
+	group    = forecast
+	x        = 162
+	y        = 239
 
 
-[dayHit4]
+[dayhit4]
 	meter = shape
 	group = forecast
 	x     = 194
@@ -138,40 +137,40 @@
 	shape = Rectangle 0,0,52,86,8 | Fill Color 255,255,255,1 | StrokeWidth 0
 
 
-[dayName4]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sDayName
-	group      = forecast
-	x          = 220
-	y          = 174
+[dayname4]
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sDayName
+	group    = forecast
+	x        = 220
+	y        = 174
 
 
-[dayIcon4]
-	meter      = image
-	meterStyle = antialias | sDayIcon
-	group      = forecast
-	imageName  = Icons\partly_cloudy_day.png
-	x          = 206
-	y          = 184
+[dayicon4]
+	meter     = image
+	@inherit  = antialias | sDayIcon
+	group     = forecast
+	imageName = Icons\partly_cloudy_day.png
+	x         = 206
+	y         = 184
 
 
-[dayHigh4]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sDayHigh
-	group      = forecast
-	x          = 220
-	y          = 224
+[dayhigh4]
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sDayHigh
+	group    = forecast
+	x        = 220
+	y        = 224
 
 
-[dayLow4]
-	meter      = string
-	meterStyle = segoe-font | antialias | sDayLow
-	group      = forecast
-	x          = 220
-	y          = 239
+[daylow4]
+	meter    = string
+	@inherit = segoe-font | antialias | sDayLow
+	group    = forecast
+	x        = 220
+	y        = 239
 
 
-[dayHit5]
+[dayhit5]
 	meter = shape
 	group = forecast
 	x     = 252
@@ -179,40 +178,40 @@
 	shape = Rectangle 0,0,52,86,8 | Fill Color 255,255,255,1 | StrokeWidth 0
 
 
-[dayName5]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sDayName
-	group      = forecast
-	x          = 278
-	y          = 174
+[dayname5]
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sDayName
+	group    = forecast
+	x        = 278
+	y        = 174
 
 
-[dayIcon5]
-	meter      = image
-	meterStyle = antialias | sDayIcon
-	group      = forecast
-	imageName  = Icons\partly_cloudy_day.png
-	x          = 264
-	y          = 184
+[dayicon5]
+	meter     = image
+	@inherit  = antialias | sDayIcon
+	group     = forecast
+	imageName = Icons\partly_cloudy_day.png
+	x         = 264
+	y         = 184
 
 
-[dayHigh5]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sDayHigh
-	group      = forecast
-	x          = 278
-	y          = 224
+[dayhigh5]
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sDayHigh
+	group    = forecast
+	x        = 278
+	y        = 224
 
 
-[dayLow5]
-	meter      = string
-	meterStyle = segoe-font | antialias | sDayLow
-	group      = forecast
-	x          = 278
-	y          = 239
+[daylow5]
+	meter    = string
+	@inherit = segoe-font | antialias | sDayLow
+	group    = forecast
+	x        = 278
+	y        = 239
 
 
-[dayHit6]
+[dayhit6]
 	meter = shape
 	group = forecast
 	x     = 309
@@ -220,40 +219,40 @@
 	shape = Rectangle 0,0,52,86,8 | Fill Color 255,255,255,1 | StrokeWidth 0
 
 
-[dayName6]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sDayName
-	group      = forecast
-	x          = 335
-	y          = 174
+[dayname6]
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sDayName
+	group    = forecast
+	x        = 335
+	y        = 174
 
 
-[dayIcon6]
-	meter      = image
-	meterStyle = antialias | sDayIcon
-	group      = forecast
-	imageName  = Icons\partly_cloudy_day.png
-	x          = 321
-	y          = 184
+[dayicon6]
+	meter     = image
+	@inherit  = antialias | sDayIcon
+	group     = forecast
+	imageName = Icons\partly_cloudy_day.png
+	x         = 321
+	y         = 184
 
 
-[dayHigh6]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sDayHigh
-	group      = forecast
-	x          = 335
-	y          = 224
+[dayhigh6]
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sDayHigh
+	group    = forecast
+	x        = 335
+	y        = 224
 
 
-[dayLow6]
-	meter      = string
-	meterStyle = segoe-font | antialias | sDayLow
-	group      = forecast
-	x          = 335
-	y          = 239
+[daylow6]
+	meter    = string
+	@inherit = segoe-font | antialias | sDayLow
+	group    = forecast
+	x        = 335
+	y        = 239
 
 
-[dayHit7]
+[dayhit7]
 	meter = shape
 	group = forecast
 	x     = 367
@@ -261,34 +260,34 @@
 	shape = Rectangle 0,0,52,86,8 | Fill Color 255,255,255,1 | StrokeWidth 0
 
 
-[dayName7]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sDayName
-	group      = forecast
-	x          = 393
-	y          = 174
+[dayname7]
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sDayName
+	group    = forecast
+	x        = 393
+	y        = 174
 
 
-[dayIcon7]
-	meter      = image
-	meterStyle = antialias | sDayIcon
-	group      = forecast
-	imageName  = Icons\partly_cloudy_day.png
-	x          = 379
-	y          = 184
+[dayicon7]
+	meter     = image
+	@inherit  = antialias | sDayIcon
+	group     = forecast
+	imageName = Icons\partly_cloudy_day.png
+	x         = 379
+	y         = 184
 
 
-[dayHigh7]
-	meter      = string
-	meterStyle = segoe-semibold-font | antialias | sDayHigh
-	group      = forecast
-	x          = 393
-	y          = 224
+[dayhigh7]
+	meter    = string
+	@inherit = segoe-semibold-font | antialias | sDayHigh
+	group    = forecast
+	x        = 393
+	y        = 224
 
 
-[dayLow7]
-	meter      = string
-	meterStyle = segoe-font | antialias | sDayLow
-	group      = forecast
-	x          = 393
-	y          = 239
+[daylow7]
+	meter    = string
+	@inherit = segoe-font | antialias | sDayLow
+	group    = forecast
+	x        = 393
+	y        = 239

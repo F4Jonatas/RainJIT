@@ -1,4 +1,3 @@
-
 ; Colors shared by both themes, without the alpha when the script fades them.
 [variables]
 	ACCENT       = 64,156,255,255
@@ -14,12 +13,14 @@
 [cellstyle]
 	shape = Rectangle 0,0,0,0 | StrokeWidth 0 | Fill Color 0,0,0,0
 
+
 [weekdaystyle]
 	fontFace    = "Segoe UI SemiBold"
 	fontSize    = ( 8.5 * #SCALE# )
 	fontColor   = #COLOR_MUTED#
 	stringAlign = centerCenter
 	antiAlias   = 1
+
 
 [daystyle]
 	fontFace    = "Segoe UI SemiBold"
@@ -31,6 +32,7 @@
 	solidColor  = 0,0,0,1
 	antiAlias   = 1
 
+
 [buttonstyle]
 	fontFace    = "Segoe Fluent Icons"
 	fontSize    = ( 9 * #SCALE# )
@@ -40,6 +42,7 @@
 	h           = #BUTTON#
 	solidColor  = 0,0,0,1
 	antiAlias   = 1
+
 
 ; Lines of the detail card, shown by the script as the card opens
 [detailstyle]

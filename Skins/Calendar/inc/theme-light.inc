@@ -1,4 +1,3 @@
-
 [variables]
 	COLOR_WINDOW     = 236,239,245,120
 	COLOR_CARD       = 255,255,255,255

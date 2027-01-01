@@ -1,4 +1,3 @@
-
 [variables]
 	COLOR_WINDOW     = #GLOBALS_DARK_BACKGROUND#
 	COLOR_CARD       = 30,31,36,255
