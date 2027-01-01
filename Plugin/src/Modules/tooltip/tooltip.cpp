@@ -13,8 +13,14 @@
  * - show()
  * - hide()
  * - move(x, y)
+ * - size()
  * - isVisible()
+ * - isHovered()
  * - hwnd()
+ *
+ * The module also has `escape( text )`, for text that must not be read as
+ * Markdown. The `onlink` function of a tooltip is kept in the environment of
+ * its userdata, so one that uses the tooltip does not keep it alive.
  *
  * Error handling: every C function does its C++ work in an inner helper that
  * reports failures through a trivially destructible ParseError. luaL_error is
@@ -29,22 +35,148 @@
 
 #include "tooltip.hpp"
 
+#include "tooltip_markdown.hpp"
+#include "tooltip_runtime.hpp"
+
 #include <Includes/measure.hpp>
 #include <lua.hpp>
 #include <utils/strings.hpp>
 
+#include <shellapi.h>
+
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cwchar>
 #include <memory>
 #include <string>
 #include <utility>
+
+#pragma comment( lib, "shell32.lib" )
 
 namespace tooltip {
 
 
 
 #define TOOLTIP_META "tooltip.meta"
+#define TOOLTIP_KEEPER "tooltip.runtime"
+// Weak table: Tooltip pointer -> userdata, for the calls that come from the window
+#define TOOLTIP_OBJECTS "tooltip.objects"
+
+
+
+	void Tooltip::anchor( lua_State *L, int index ) {
+		unanchor();
+		lua_pushvalue( L, index );
+		Anchor = luaL_ref( L, LUA_REGISTRYINDEX );
+	}
+
+
+
+	void Tooltip::unanchor() noexcept {
+		if ( State && Anchor != LUA_NOREF )
+			luaL_unref( State, LUA_REGISTRYINDEX, Anchor );
+
+		Anchor = LUA_NOREF;
+	}
+
+
+
+	/// @brief Writes one warning to the Rainmeter log.
+	static void logWide( void *rm, const std::wstring &message ) {
+		RmLog( rm, LOG_WARNING, ( L"[RainJIT:Tooltip] " + message ).c_str() );
+	}
+
+
+
+	/// @brief Hands an address to the browser. Nothing else is opened.
+	static void openAddress( void *rm, const std::wstring &url ) {
+		if ( _wcsnicmp( url.c_str(), L"http://", 7 ) != 0 && _wcsnicmp( url.c_str(), L"https://", 8 ) != 0 ) {
+			logWide( rm, L"link not opened (only http and https): " + url );
+			return;
+		}
+
+		ShellExecuteW( nullptr, L"open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL );
+	}
+
+
+
+	void Tooltip::onLink( void *context, const std::wstring &url ) noexcept {
+		auto *tip = static_cast<Tooltip *>( context );
+
+		if ( !tip || !tip->State )
+			return;
+
+		try {
+			lua_State *L = tip->State;
+			void *rm = tip->Rm;
+			const int top = lua_gettop( L );
+
+			lua_getfield( L, LUA_REGISTRYINDEX, TOOLTIP_OBJECTS );
+			lua_pushlightuserdata( L, tip );
+			lua_rawget( L, -2 );
+
+			if ( lua_isuserdata( L, -1 ) ) {
+				lua_getfenv( L, -1 );
+				lua_getfield( L, -1, "onlink" );
+			}
+
+			if ( !lua_isfunction( L, -1 ) ) {
+				lua_settop( L, top );
+				openAddress( rm, url );
+				return;
+			}
+
+			const std::string address = wstring_to_utf8( url );
+			lua_pushlstring( L, address.c_str(), address.size() );
+
+			// The function may destroy the tooltip: `tip` is not used after it
+			if ( lua_pcall( L, 1, 0, 0 ) != 0 ) {
+				const char *message = lua_tostring( L, -1 );
+				logWide( rm, L"onlink: " + utf8_to_wstring( message ? message : "error" ) );
+			}
+
+			lua_settop( L, top );
+		} catch ( ... ) {
+		}
+	}
+
+
+
+	/// @brief False when `onlink` of the options table is not a function or false.
+	static bool checkLink( lua_State *L, int options ) {
+		lua_getfield( L, options, "onlink" );
+		const bool ok = lua_isnil( L, -1 ) || lua_isfunction( L, -1 ) || ( lua_isboolean( L, -1 ) && !lua_toboolean( L, -1 ) );
+		lua_pop( L, 1 );
+		return ok;
+	}
+
+
+
+	/// @brief Keeps `onlink` of the options table at 3 in the userdata at @p index. false removes it.
+	static void storeLink( lua_State *L, int index ) {
+		if ( !lua_istable( L, 3 ) )
+			return;
+
+		lua_getfield( L, 3, "onlink" );
+
+		if ( lua_isnil( L, -1 ) ) {
+			lua_pop( L, 1 );
+			return;
+		}
+
+		lua_getfenv( L, index );
+		lua_insert( L, -2 );
+
+		if ( !lua_isfunction( L, -1 ) ) {
+			lua_pop( L, 1 );
+			lua_pushnil( L );
+		}
+
+		lua_setfield( L, -2, "onlink" );
+		lua_pop( L, 1 );
+	}
 
 
 
@@ -162,12 +294,19 @@ namespace tooltip {
 		else if ( !lua_isnoneornil( L, 3 ) )
 			err.set( "tooltip: options must be a table" );
 
+		if ( !err && lua_istable( L, 3 ) && !checkLink( L, 3 ) )
+			err.set( "tooltip option 'onlink' must be a function or false" );
+
 		if ( err )
 			return;
 
 		logUnknown( measure, unknown );
 
 		auto tip = std::make_unique<Tooltip>();
+		tip->State = measure->L;
+		tip->Rm = measure->rm;
+		tip->Win.Skin = measure->hwnd;
+
 		const bool opened = tip->open( std::move( text ), std::move( opts ) );
 
 		logWarning( measure, tip.get() );
@@ -210,10 +349,16 @@ namespace tooltip {
 		else if ( !lua_isnoneornil( L, 3 ) )
 			err.set( "tooltip: options must be a table" );
 
+		if ( !err && lua_istable( L, 3 ) && !checkLink( L, 3 ) )
+			err.set( "tooltip option 'onlink' must be a function or false" );
+
 		if ( err )
 			return;
 
 		logUnknown( measure, unknown );
+
+		// Before the update is shown, so a click never reaches the old function
+		storeLink( L, 1 );
 
 		const bool ok = t->commit( std::move( next ), std::move( text ), dirty );
 
@@ -244,6 +389,10 @@ namespace tooltip {
 	 *       Acrylic uses SetWindowCompositionAttribute (Windows 10 1803+); mica
 	 *       needs Windows 11 22H2+. The material is visible only where
 	 *       `backgroundColor` is translucent (low alpha).
+	 *
+	 * @note `interactive = true` keeps the tooltip while the pointer is on it and
+	 *       makes `[text](url)` links clickable. `onlink( url )` receives the
+	 *       clicks, without it http and https addresses open in the browser.
 	 *
 	 * @note `fadeDuration` (ms) animates show, hide, the auto-hide timeout and
 	 *       `destroy( fadeDuration )`. Unknown option keys are reported in the
@@ -289,7 +438,38 @@ namespace tooltip {
 		if ( err )
 			return luaL_error( L, "%s", err.message );
 
+		// An environment of its own for `onlink`, instead of the globals
+		lua_newtable( L );
+		lua_setfenv( L, 4 );
+		storeLink( L, 4 );
+
+		lua_getfield( L, LUA_REGISTRYINDEX, TOOLTIP_OBJECTS );
+		lua_pushlightuserdata( L, *ud );
+		lua_pushvalue( L, 4 );
+		lua_rawset( L, -3 );
+		lua_pop( L, 1 );
+
+		// One reference per Lua state, so the engine is not restarted on every hover
+		auto *held = static_cast<bool *>( lua_touserdata( L, lua_upvalueindex( 2 ) ) );
+
+		if ( held && !*held )
+			*held = Runtime::acquire();
+
 		return 1;
+	}
+
+
+
+	/// @brief Releases the Runtime reference of the Lua state when it closes.
+	static int keeper_gc( lua_State *L ) {
+		auto *held = static_cast<bool *>( luaL_checkudata( L, 1, TOOLTIP_KEEPER ) );
+
+		if ( *held ) {
+			*held = false;
+			Runtime::release();
+		}
+
+		return 0;
 	}
 
 
@@ -334,8 +514,8 @@ namespace tooltip {
 	 *
 	 * Destroys the window and releases every resource. Idempotent.
 	 * Without an argument the tooltip is destroyed at once; with a fade duration
-	 * (milliseconds) it fades out first. Calling `show()` or `update()` during the
-	 * fade cancels the destruction.
+	 * (milliseconds) it fades out first, even if the script drops the object.
+	 * Calling `show()` or `update()` during the fade cancels the destruction.
 	 *
 	 * @param L Lua state.
 	 * @return Always 0 (no return values).
@@ -358,7 +538,12 @@ namespace tooltip {
 		else if ( !lua_isnoneornil( L, 2 ) && !( lua_type( L, 2 ) == LUA_TBOOLEAN && !lua_toboolean( L, 2 ) ) )
 			return luaL_argerror( L, 2, "number expected (fade duration in ms)" );
 
+		t->unanchor();
 		t->close( static_cast<std::uint32_t>( ( std::clamp )( ms, 0.0, 60000.0 ) ) );
+
+		if ( t->alive() )
+			t->anchor( L, 1 );
+
 		return 0;
 	}
 
@@ -400,13 +585,41 @@ namespace tooltip {
 	 * @param[in] y Screen Y (number).
 	 */
 	static int tooltip_move( lua_State *L ) {
+		auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
 		Tooltip *t = checkTooltip( L );
 
-		const int x = static_cast<int>( luaL_checknumber( L, 2 ) );
-		const int y = static_cast<int>( luaL_checknumber( L, 3 ) );
+		const double x = luaL_checknumber( L, 2 );
+		const double y = luaL_checknumber( L, 3 );
 
-		t->moveTo( x, y );
+		luaL_argcheck( L, std::isfinite( x ), 2, "finite number expected" );
+		luaL_argcheck( L, std::isfinite( y ), 3, "finite number expected" );
+
+		// Same range as the x / y options
+		t->moveTo( static_cast<int>( ( std::clamp )( x, -1.0e6, 1.0e6 ) ), static_cast<int>( ( std::clamp )( y, -1.0e6, 1.0e6 ) ) );
+		logWarning( measure, t );
+
 		return 0;
+	}
+
+
+
+	/**
+	 * @brief Lua: tt:size() → number, number | nil
+	 *
+	 * @return Width and height in screen pixels, tail included, or nil when the
+	 *         tooltip was destroyed. Known even while it is hidden or waiting.
+	 */
+	static int tooltip_size( lua_State *L ) {
+		Tooltip *t = checkTooltip( L, true );
+
+		if ( !t->alive() ) {
+			lua_pushnil( L );
+			return 1;
+		}
+
+		lua_pushinteger( L, t->Canvas.Width );
+		lua_pushinteger( L, t->Canvas.Height );
+		return 2;
 	}
 
 
@@ -417,6 +630,40 @@ namespace tooltip {
 	static int tooltip_isVisible( lua_State *L ) {
 		Tooltip *t = checkTooltip( L, true );
 		lua_pushboolean( L, t->alive() && t->visible() );
+		return 1;
+	}
+
+
+
+	/**
+	 * @brief Lua: tt:isHovered() → boolean
+	 *
+	 * @return True while the pointer is on an interactive tooltip.
+	 */
+	static int tooltip_isHovered( lua_State *L ) {
+		Tooltip *t = checkTooltip( L, true );
+		lua_pushboolean( L, t->alive() && t->Win.hovered() );
+		return 1;
+	}
+
+
+
+	/**
+	 * @brief Lua: tooltip.escape(text) → string
+	 *
+	 * @return The text with a backslash before every Markdown mark.
+	 *
+	 * @example
+	 * @code{.lua}
+	 * popup:update( '- [' .. tooltip.escape( title ) .. '](' .. url .. ')' )
+	 * @endcode
+	 */
+	static int tooltip_escape( lua_State *L ) {
+		size_t len = 0;
+		const char *text = luaL_checklstring( L, 1, &len );
+
+		const std::string escaped = markdown::escape( std::string_view( text, len ) );
+		lua_pushlstring( L, escaped.c_str(), escaped.size() );
 		return 1;
 	}
 
@@ -447,9 +694,9 @@ namespace tooltip {
 	 * Destroys the window and frees the Tooltip, so no Finalize hook is needed.
 	 */
 	static int tooltip_gc( lua_State *L ) {
-		auto **ud = static_cast<Tooltip **>( lua_touserdata( L, 1 ) );
+		auto **ud = static_cast<Tooltip **>( luaL_checkudata( L, 1, TOOLTIP_META ) );
 
-		if ( ud && *ud ) {
+		if ( *ud ) {
 			delete *ud;
 			*ud = nullptr;
 		}
@@ -460,7 +707,7 @@ namespace tooltip {
 
 
 	static int tooltip_tostring( lua_State *L ) {
-		auto **ud = static_cast<Tooltip **>( lua_touserdata( L, 1 ) );
+		auto **ud = static_cast<Tooltip **>( luaL_checkudata( L, 1, TOOLTIP_META ) );
 
 		if ( ud && *ud && ( *ud )->alive() )
 			lua_pushfstring( L, "tooltip<%p>", static_cast<void *>( ( *ud )->Win.Handle ) );
@@ -479,7 +726,9 @@ static const luaL_Reg tooltip_methods[] = {
 	{ "show",       tooltip_show       },
 	{ "hide",       tooltip_hide       },
 	{ "move",       tooltip_move       },
+	{ "size",       tooltip_size       },
 	{ "isVisible",  tooltip_isVisible  },
+	{ "isHovered",  tooltip_isHovered  },
 	{ "hwnd",       tooltip_hwnd       },
 	{ "__gc",       tooltip_gc         },
 	{ "__tostring", tooltip_tostring   },
@@ -520,12 +769,41 @@ extern "C" int luaopen_tooltip( lua_State *L ) {
 
 	lua_pop( L, 1 );
 
+	if ( luaL_newmetatable( L, TOOLTIP_KEEPER ) ) {
+		lua_pushcfunction( L, tooltip::keeper_gc );
+		lua_setfield( L, -2, "__gc" );
+	}
+
+	lua_pop( L, 1 );
+
+	lua_getfield( L, LUA_REGISTRYINDEX, TOOLTIP_OBJECTS );
+
+	if ( lua_isnil( L, -1 ) ) {
+		lua_newtable( L );
+		lua_newtable( L );
+		lua_pushliteral( L, "v" );
+		lua_setfield( L, -2, "__mode" );
+		lua_setmetatable( L, -2 );
+		lua_setfield( L, LUA_REGISTRYINDEX, TOOLTIP_OBJECTS );
+	}
+
+	lua_pop( L, 1 );
+
 	/* module table */
 	lua_newtable( L );
 
+	lua_pushcfunction( L, tooltip::tooltip_escape );
+	lua_setfield( L, -2, "escape" );
+
 	lua_newtable( L );
 	lua_pushlightuserdata( L, measure );
-	lua_pushcclosure( L, tooltip::constructor, 1 );
+
+	auto *held = static_cast<bool *>( lua_newuserdata( L, sizeof( bool ) ) );
+	*held = false;
+	luaL_getmetatable( L, TOOLTIP_KEEPER );
+	lua_setmetatable( L, -2 );
+
+	lua_pushcclosure( L, tooltip::constructor, 2 );
 	lua_setfield( L, -2, "__call" );
 
 	lua_setmetatable( L, -2 );

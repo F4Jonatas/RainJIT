@@ -62,6 +62,7 @@
 #include <Includes/lua_utils.hpp>
 #include <Includes/measure.hpp>
 #include <Includes/wrapper.hpp>
+#include <Modules/depot/vault.hpp>
 #include <Modules/fetch/fetch.hpp>
 #include <Modules/hotkey/hotkey.hpp>
 #include <Modules/lfs/lfs.hpp>
@@ -335,6 +336,10 @@ PLUGIN_EXPORT void ExecuteBang( void *data, LPCWSTR script ) {
 	if ( !script || !*script )
 		return; // Could add warning log
 
+	// Waiting for the depot password: the script is not initialized yet
+	if ( measure->initHolds > 0 )
+		return;
+
 	// Convert UTF-16 → UTF-8 (robust)
 	std::string script_utf8 = DetectAndConvertToUTF8( script );
 
@@ -374,7 +379,7 @@ PLUGIN_EXPORT void ExecuteBang( void *data, LPCWSTR script ) {
 PLUGIN_EXPORT LPCWSTR eval( void *data, const int argc, const WCHAR *argv[] ) {
 	auto *measure = static_cast<Measure *>( data );
 
-	if ( !measure || !measure->L )
+	if ( !measure || !measure->L || measure->initHolds > 0 )
 		return L"";
 
 
@@ -456,9 +461,14 @@ PLUGIN_EXPORT void Finalize( void *data ) {
 	// A rain:init() still waiting for the fade-in must never run from now on
 	measure->cancelInit();
 
+	// A measure still waiting for the depot password never ran rain:init(),
+	// so rain:finalize() is not called either
+	const bool held = measure->initHolds > 0;
+	depot::vault::forget( measure );
+
 	lua_getglobal( measure->L, "rain" );
 
-	if ( lua_istable( measure->L, -1 ) ) {
+	if ( !held && lua_istable( measure->L, -1 ) ) {
 		lua_getfield( measure->L, -1, "finalize" );
 
 		if ( lua_isfunction( measure->L, -1 ) ) {

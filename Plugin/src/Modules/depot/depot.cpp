@@ -1,28 +1,34 @@
 /**
  * @file depot.cpp
- * @brief Lua bindings for Depot INI file accessor as a Lua module.
+ * @brief Lua bindings of the Depot as a Lua module.
  * @license GPL v2.0 License
  *
- * Implements the Lua module for depot::Depot, allowing Lua scripts to
- * read/write INI files through the `require("depot")` interface.
+ * A depot is created from a table, every field being optional:
+ * - `config`   root config, default `#ROOTCONFIG#`
+ * - `skin`     skin folder below the root config, default the current one,
+ *              `..` is the parent folder
+ * - `group`    group of names chosen by the script, default none
+ * - `filepath` another file, default `#@#.depot` of the config
  *
- * @details
- * Each Depot instance is bound to a Lua userdata with the following methods:
- * - set(key, value)
- * - get(key [, default [, raw]])
- * - has(key)
- * - remove(key)
+ * Methods of a depot:
+ * - set(name, value)
+ * - get(name [, default [, raw]])
+ * - has(name)
+ * - remove(name)
  * - clear()
  * - keys()
  * - values()
- * - delete()
  * - name()
  * - filePath()
+ * - password()
+ *
+ * A value keeps its type (string, number or boolean). A file has no password
+ * unless password() creates one.
  *
  * @module depot
  * @usage
- * local depot = require("depot")
- * local d = depot("MySection", "config.ini")
+ * local depot = require( 'depot' )
+ * local dp = depot()
  */
 
 #include "depot.hpp"
@@ -30,7 +36,9 @@
 #include <Includes/measure.hpp>
 #include <lua.hpp>
 
-#include <memory>
+#include <cstring>
+
+
 
 namespace depot {
 
@@ -39,7 +47,20 @@ namespace depot {
 #define DEPOT_META "depot.meta"
 
 
-/// helpers
+
+/** First byte of a stored value. */
+constexpr char kString  = 's';
+constexpr char kNumber  = 'n';
+constexpr char kBoolean = 'b';
+
+
+
+static Measure *upMeasure( lua_State *L ) {
+	return static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+}
+
+
+
 static Depot *checkDepot( lua_State *L ) {
 	auto **ud = static_cast<Depot **>( luaL_checkudata( L, 1, DEPOT_META ) );
 	luaL_argcheck( L, ud != nullptr && *ud != nullptr, 1, "Invalid Depot" );
@@ -48,202 +69,196 @@ static Depot *checkDepot( lua_State *L ) {
 
 
 
+static std::string checkName( lua_State *L ) {
+	size_t length    = 0;
+	const char *name = luaL_checklstring( L, 2, &length );
+	luaL_argcheck( L, length > 0, 2, "the name is empty" );
+	return std::string( name, length );
+}
 
-static void push_typed( lua_State *L, const std::string &value ) {
-	const char *s = value.c_str();
 
-	// Boolean detection
-	if ( _stricmp( s, "true" ) == 0 ) {
-		lua_pushboolean( L, 1 );
-		return;
-	}
 
-	if ( _stricmp( s, "false" ) == 0 ) {
-		lua_pushboolean( L, 0 );
-		return;
-	}
+/** Push `true`, or `false` and the reason. */
+static int pushResult( lua_State *L, const char *error ) {
+	lua_pushboolean( L, error == nullptr );
 
-	// Try integer first (strtoll consumes the entire string with no remainder)
-	{
-		char *end = nullptr;
-		long long i = std::strtoll( s, &end, 10 );
-		if ( end && *end == '\0' ) {
-			lua_pushinteger( L, static_cast<lua_Integer>( i ) );
-			return;
-		}
-	}
+	if ( !error )
+		return 1;
 
-	// Try float (strtod consumes the entire string with no remainder)
-	{
-		char *end = nullptr;
-		double f = std::strtod( s, &end );
-		if ( end && *end == '\0' ) {
-			lua_pushnumber( L, f );
-			return;
-		}
-	}
-
-	lua_pushstring( L, s );
+	lua_pushstring( L, error );
+	return 2;
 }
 
 
 
 /**
- * @brief Lua: d:set(key, value)
+ * @brief Push a stored value with its type.
  *
- * Writes a string value to the INI file.
+ * @param[in,out] L     Lua state.
+ * @param[in]     value Type byte followed by the data.
+ * @param[in]     raw   Push numbers and booleans as strings.
+ * @return false, pushing nothing, when the value is not valid.
+ */
+static bool pushValue( lua_State *L, const std::string &value, bool raw ) {
+	if ( value.empty() )
+		return false;
+
+	const char *data  = value.data() + 1;
+	const size_t size = value.size() - 1;
+
+	switch ( value[0] ) {
+		case kString:
+			lua_pushlstring( L, data, size );
+			return true;
+
+		case kNumber: {
+			if ( size != sizeof( double ) )
+				return false;
+
+			double number = 0;
+			std::memcpy( &number, data, sizeof( number ) );
+			lua_pushnumber( L, number );
+
+			if ( raw )
+				lua_tolstring( L, -1, nullptr ); // converts in place
+
+			return true;
+		}
+
+		case kBoolean:
+			if ( size != 1 )
+				return false;
+
+			if ( raw )
+				lua_pushstring( L, data[0] ? "true" : "false" );
+			else
+				lua_pushboolean( L, data[0] != 0 );
+
+			return true;
+	}
+
+	return false;
+}
+
+
+
+/**
+ * @brief Lua: d:set(name, value)
+ *
+ * Writes a string, number or boolean. A nil value deletes the name.
  *
  * @param L Lua state.
- * @return Always 0 (no return values).
- *
- * @pre Depot instance in upvalue 1.
- * @param[in] key Key name (string).
- * @param[in] value Value to write (string).
+ * @return `true`, or `false` and the reason (`"locked"` without the password).
  *
  * @example
  * @code{.lua}
- * local depot = require("depot")
- * local d = depot("MySection", "config.ini")
- * d:set("Username", "JohnDoe")
+ * local ok, reason = dp:set( 'volume', 50 )
  * @endcode
  */
 static int depot_set( lua_State *L ) {
-	Depot *D = checkDepot( L );
+	Depot *D               = checkDepot( L );
+	const std::string name = checkName( L );
 
-	const char *key = luaL_checkstring( L, 2 );
+	luaL_argcheck( L, lua_gettop( L ) >= 3, 3, "a value is expected, nil deletes the name" );
 
-	if ( lua_isnil( L, 3 ) ) {
-		D->delKey( key );
-		return 0;
+	std::string value;
+
+	switch ( lua_type( L, 3 ) ) {
+		case LUA_TNIL:
+			return pushResult( L, D->erase( name ) );
+
+		case LUA_TSTRING: {
+			size_t length    = 0;
+			const char *text = lua_tolstring( L, 3, &length );
+			value            = kString;
+			value.append( text, length );
+			break;
+		}
+
+		case LUA_TNUMBER: {
+			const double number = lua_tonumber( L, 3 );
+			value               = kNumber;
+			value.append( reinterpret_cast<const char *>( &number ), sizeof( number ) );
+			break;
+		}
+
+		case LUA_TBOOLEAN:
+			value = kBoolean;
+			value += static_cast<char>( lua_toboolean( L, 3 ) );
+			break;
+
+		default:
+			return luaL_argerror( L, 3, "string, number, boolean or nil expected" );
 	}
 
-	lua_getglobal( L, "tostring" );
-	lua_pushvalue( L, 3 );
-	lua_call( L, 1, 1 );
-
-	const char *value = lua_tostring( L, -1 );
-
-	if ( value )
-		D->set( key, value );
-
-	return 0;
+	return pushResult( L, D->write( name, value ) );
 }
 
 
 
 /**
- * @brief Lua: d:get(key [, default [, raw]])
- *
- * Reads a value from the INI file. If raw is true, returns the raw string
- * without type conversion; otherwise applies automatic Lua type detection.
+ * @brief Lua: d:get(name [, default [, raw]])
  *
  * @param L Lua state.
- * @return 1 value (converted or raw), or nil if not found and no default.
- *
- * @pre Depot instance in upvalue 1.
- * @param[in] key Key name (string).
- * @param[in] default Optional default value if key doesn't exist.
- * @param[in] raw Optional boolean; if true, return raw string (no conversion).
- *
- * @retval string|number|boolean The value if found (converted or raw).
- * @retval nil If key not found and no default provided.
+ * @return The value with the type it was written with, or the default, or nil.
+ *         With `raw` a number or boolean comes as a string.
  *
  * @example
  * @code{.lua}
- * local depot = require("depot")
- * local d = depot("MySection", "config.ini")
- * d:set("code", "001")
- * print(d:get("code"))            -- 1 (number)
- * print(d:get("code", nil, true)) -- "001" (string)
+ * local volume = dp:get( 'volume', 100 )
  * @endcode
  */
 static int depot_get( lua_State *L ) {
-	Depot *D = checkDepot( L );
-
-	const char *key = luaL_checkstring( L, 2 );
+	Depot *D               = checkDepot( L );
+	const std::string name = checkName( L );
 
 	const int argc = lua_gettop( L );
-	const bool hasDefault = argc >= 3;
 	const bool raw = ( argc >= 4 ) && lua_toboolean( L, 4 );
 
-	auto value = D->getOptional( key );
+	const auto value = D->read( name );
 
-	if ( value && !value->empty() ) {
-		if ( raw )
-			lua_pushstring( L, value->c_str() );
-		else
-			push_typed( L, *value );
-
+	if ( value && pushValue( L, *value, raw ) )
 		return 1;
+
+	if ( D->has( name ) ) {
+		const std::wstring message =
+			L"[RainJIT:Depot] d:get() cannot read " + utf8_to_wstring( D->label + '\\' + name );
+		RmLog( upMeasure( L )->rm, LOG_WARNING, message.c_str() );
 	}
 
-	if ( hasDefault ) {
+	if ( argc >= 3 )
 		lua_pushvalue( L, 3 );
-		return 1;
-	}
+	else
+		lua_pushnil( L );
 
-	lua_pushnil( L );
 	return 1;
 }
 
 
 
 /**
- * @brief Lua: d:has(key) → boolean
- *
- * Checks if a key exists in the INI section.
+ * @brief Lua: d:has(name)
  *
  * @param L Lua state.
- * @return 1 boolean value.
- *
- * @pre Depot instance in upvalue 1.
- * @param[in] key Key name to check (string).
- *
- * @example
- * @code{.lua}
- * local depot = require("depot")
- * local d = depot("MySection", "config.ini")
- * if d:has("Username") then
- *     print("Key exists")
- * end
- * @endcode
+ * @return true if the name exists. False while the file is locked.
  */
-static int depot_hasKey( lua_State *L ) {
+static int depot_has( lua_State *L ) {
 	Depot *D = checkDepot( L );
-
-	const char *key = luaL_checkstring( L, 2 );
-	lua_pushboolean( L, D->hasKey( key ) );
-
+	lua_pushboolean( L, D->has( checkName( L ) ) );
 	return 1;
 }
 
 
 
 /**
- * @brief Lua: d:remove(key)
- *
- * Deletes a key from the INI section.
+ * @brief Lua: d:remove(name)
  *
  * @param L Lua state.
- * @return Always 0 (no return values).
- *
- * @pre Depot instance in upvalue 1.
- * @param[in] key Key name to remove (string).
- *
- * @example
- * @code{.lua}
- * local depot = require("depot")
- * local d = depot("MySection", "config.ini")
- * d:remove("ObsoleteKey")
- * @endcode
+ * @return `true`, or `false` and the reason.
  */
 static int depot_remove( lua_State *L ) {
 	Depot *D = checkDepot( L );
-
-	const char *key = luaL_checkstring( L, 2 );
-	D->delKey( key );
-
-	return 0;
+	return pushResult( L, D->erase( checkName( L ) ) );
 }
 
 
@@ -251,44 +266,112 @@ static int depot_remove( lua_State *L ) {
 /**
  * @brief Lua: d:clear()
  *
- * Deletes the entire section from the INI file.
+ * Deletes every name of the group.
  *
  * @param L Lua state.
- * @return Always 0 (no return values).
- *
- * @pre Depot instance in upvalue 1.
- *
- * @warning This removes all keys under the section.
- *
- * @example
- * @code{.lua}
- * local depot = require("depot")
- * loca d = depot("MySection", "config.ini")
- * d:clear()  -- Clears entire section
- * @endcode
+ * @return `true`, or `false` and the reason.
  */
 static int depot_clear( lua_State *L ) {
 	Depot *D = checkDepot( L );
-
-	D->delSection();
-
-	return 0;
+	return pushResult( L, D->clear() );
 }
 
 
 
 /**
- * @brief Garbage collector for Depot Lua object.
- *
- * Called when Lua garbage collects the Depot table.
+ * @brief Lua: d:keys()
  *
  * @param L Lua state.
- * @return Always 0 (no return values).
+ * @return Array of the names of the group, in the order they were created.
  */
-static int __gc( lua_State *L ) {
-	auto **ud = static_cast<Depot **>( lua_touserdata( L, 1 ) );
+static int depot_keys( lua_State *L ) {
+	Depot *D = checkDepot( L );
 
-	if ( ud && *ud ) {
+	lua_newtable( L );
+
+	int index = 1;
+	for ( const Depot::Item &item : D->entries() ) {
+		lua_pushlstring( L, item.name.data(), item.name.size() );
+		lua_rawseti( L, -2, index++ );
+	}
+
+	return 1;
+}
+
+
+
+/**
+ * @brief Lua: d:values()
+ *
+ * @param L Lua state.
+ * @return Array of the values of the group, in the order of keys().
+ */
+static int depot_values( lua_State *L ) {
+	Depot *D = checkDepot( L );
+
+	lua_newtable( L );
+
+	int index = 1;
+	for ( const Depot::Item &item : D->entries() ) {
+		if ( pushValue( L, item.value, false ) )
+			lua_rawseti( L, -2, index++ );
+	}
+
+	return 1;
+}
+
+
+
+static int depot_name( lua_State *L ) {
+	Depot *D = checkDepot( L );
+	lua_pushstring( L, D->label.c_str() );
+	return 1;
+}
+
+
+
+static int depot_filePath( lua_State *L ) {
+	Depot *D = checkDepot( L );
+	lua_pushstring( L, wstring_to_utf8( D->filePath ).c_str() );
+	return 1;
+}
+
+
+
+/**
+ * @brief Lua: d:password()
+ *
+ * Opens the window that creates the password of the file, or asks for it when
+ * the file is locked.
+ *
+ * @param L Lua state.
+ * @return `true` when the window is open, or `false` and the reason.
+ *
+ * @example
+ * @code{.lua}
+ * -- [!CommandMeasure mScript "dp:password()"], with `dp` global
+ * dp:password()
+ * @endcode
+ */
+static int depot_password( lua_State *L ) {
+	Depot *D = checkDepot( L );
+	return pushResult( L, vault::askPassword( D->store, upMeasure( L ) ) );
+}
+
+
+
+static int depot_tostring( lua_State *L ) {
+	Depot *D = checkDepot( L );
+	lua_pushfstring( L, "depot<%s>", D->label.c_str() );
+	return 1;
+}
+
+
+
+static int depot_gc( lua_State *L ) {
+	auto **ud = static_cast<Depot **>( luaL_checkudata( L, 1, DEPOT_META ) );
+
+	if ( *ud ) {
 		delete *ud;
 		*ud = nullptr;
 	}
@@ -298,245 +381,149 @@ static int __gc( lua_State *L ) {
 
 
 
-static int depot_name( lua_State *L ) {
-	Depot *D = checkDepot( L );
-	lua_pushstring( L, D->Section.c_str() );
-	return 1;
-}
+/** Read an optional string field of the options table at index 2. */
+static std::string option( lua_State *L, const char *field ) {
+	std::string result;
 
+	if ( !lua_istable( L, 2 ) )
+		return result;
 
+	lua_getfield( L, 2, field );
 
-static int depot_filePath( lua_State *L ) {
-	Depot *D = checkDepot( L );
-	lua_pushstring( L, D->getFilePath().c_str() );
-	return 1;
+	if ( !lua_isnil( L, -1 ) ) {
+		if ( lua_type( L, -1 ) != LUA_TSTRING )
+			luaL_error( L, "depot: '%s' must be a string", field );
+
+		size_t length    = 0;
+		const char *text = lua_tolstring( L, -1, &length );
+
+		if ( std::strlen( text ) != length )
+			luaL_error( L, "depot: '%s' has a NUL byte", field );
+
+		result.assign( text, length );
+	}
+
+	lua_pop( L, 1 );
+	return result;
 }
 
 
 
 /**
- * @brief Lua: depot(section [, filepath])
+ * @brief Lua: depot([options])
  *
- * Creates a new Depot instance bound to a section and INI file.
- * Automatically creates directories if they don't exist.
+ * Creates a depot. When the file is locked, the password window is opened and,
+ * before rain:init(), the measure is held until the file is unlocked.
  *
  * @param L Lua state.
- * @return 1 table representing the Depot instance.
- *
- * @pre Measure instance in upvalue 1.
- * @param[in] section Optional section name (default: "root").
- * @param[in] filepath Optional file path (default: "#@#data.cook").
- *
- * @note The default path uses Rainmeter's #@# variable (skin config folder).
- * @note Directories are created automatically if they don't exist.
- * @note Depot instances are allocated on the heap and managed by Lua's GC.
+ * @return 1 userdata.
  *
  * @example
  * @code{.lua}
- * local depot = require("depot")
+ * local depot = require( 'depot' )
  *
- * -- Default section and file
- * local d1 = depot()
- *
- * -- Custom section, default file
- * local d2 = depot("Settings")
- *
- * -- Custom section and file
- * local d3 = depot("Data", "C:\\data.ini")
+ * local own    = depot()
+ * local theme  = depot{ group = 'theme' }
+ * local parent = depot{ skin = '..' }
+ * local other  = depot{ config = 'ilistro', skin = 'calendar' }
  * @endcode
  */
 static int constructor( lua_State *L ) {
-	auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+	Measure *measure = upMeasure( L );
 
-	std::wstring defaultPath = RmReplaceVariables( measure->rm, L"#@#depot\\#CURRENTCONFIG#\\main.depot" );
+	if ( !lua_isnoneornil( L, 2 ) )
+		luaL_checktype( L, 2, LUA_TTABLE );
 
-	const char *section = luaL_optstring( L, 2, "root" );
-	const char *path = luaL_optstring( L, 3, nullptr );
+	std::string config         = option( L, "config" );
+	std::string skin           = option( L, "skin" );
+	const std::string group    = option( L, "group" );
+	const std::string filepath = option( L, "filepath" );
 
-	/* resolve final file path */
-	std::string finalPath = path ? path : wstring_to_utf8( defaultPath );
+	const std::string root    = wstring_to_utf8( measure->var( L"ROOTCONFIG" ) );
+	const std::string current = wstring_to_utf8( measure->var( L"CURRENTCONFIG" ) );
+	const std::string own     = current.size() > root.size() + 1 ? current.substr( root.size() + 1 ) : "";
 
-	std::wstring wpath = utf8_to_wstring( finalPath );
+	if ( config.empty() )
+		config = root;
 
-	/* ensure directory exists */
-	if ( !wpath.empty() ) {
-		std::filesystem::path fsPath( wpath );
-		std::filesystem::path dir = fsPath.parent_path();
+	if ( skin.empty() )
+		skin = own;
 
-		if ( !dir.empty() ) {
-			try {
-				std::filesystem::create_directories( dir );
-			} catch ( ... ) {
-				RmLog( measure->rm, LOG_WARNING, L"[RainJIT:Depot] constructor - failed creating directories" );
-			}
-		}
+	else if ( skin == ".." ) {
+		if ( own.empty() )
+			return luaL_error( L, "depot: this skin has no parent" );
+
+		const size_t slash = own.rfind( '\\' );
+		skin               = slash == std::string::npos ? "" : own.substr( 0, slash );
 	}
 
-	/* create Lua userdata */
-	auto **ud = static_cast<Depot **>( lua_newuserdata( L, sizeof( Depot * ) ) );
+	else {
+		std::replace( skin.begin(), skin.end(), '/', '\\' );
 
-	*ud = new Depot( section, finalPath );
+		while ( !skin.empty() && skin.back() == '\\' )
+			skin.pop_back();
+	}
+
+	std::wstring file;
+
+	if ( !filepath.empty() )
+		file = measure->absPath( utf8_to_wstring( filepath ) );
+
+	else if ( ::string::ToLowerCase( config ) == ::string::ToLowerCase( root ) )
+		file = measure->var( L"@" ) + L".depot";
+
+	else
+		file = measure->var( L"SKINSPATH" ) + utf8_to_wstring( config ) + L"\\@Resources\\.depot";
+
+	if ( file.empty() )
+		return luaL_error( L, "depot: invalid file path" );
+
+	/* create Lua userdata (null first, so __gc is safe if the constructor throws) */
+	auto **ud = static_cast<Depot **>( lua_newuserdata( L, sizeof( Depot * ) ) );
+	*ud       = nullptr;
 
 	luaL_getmetatable( L, DEPOT_META );
 	lua_setmetatable( L, -2 );
 
-	return 1;
-}
+	*ud      = new Depot( config, skin, group, file );
+	Depot *D = *ud;
 
+	const kamoodb::Status status = D->probe();
 
+	if ( status != kamoodb::Status::Ok && status != kamoodb::Status::NotFound ) {
+		const std::wstring message = L"[RainJIT:Depot] constructor - cannot use " + D->filePath + L" (" +
+		                             utf8_to_wstring( kamoodb::to_string( status ) ) + L")";
 
-/**
- * @brief Collect all keys from the current section.
- *
- * @param L Lua state.
- * @return int Lua return count.
- */
-static int depot_keys( lua_State *L ) {
-	Depot *D = checkDepot( L );
-
-	std::vector<wchar_t> buffer( 512 );
-
-	while ( true ) {
-		// clang-format off
-		DWORD read = GetPrivateProfileStringW(
-			D->SectionW.c_str(),
-			nullptr,
-			nullptr,
-			buffer.data(),
-			static_cast<DWORD>( buffer.size() ),
-			D->getFilePathW().c_str()
-		);
-		// clang-format on
-
-		if ( read < static_cast<DWORD>( buffer.size() ) - 2 )
-			break;
-
-		buffer.resize( buffer.size() * 2 );
+		RmLog( measure->rm, LOG_WARNING, message.c_str() );
 	}
 
-	lua_newtable( L );
-
-	const wchar_t *ptr = buffer.data();
-	int index = 1;
-	while ( *ptr ) {
-		lua_pushstring( L, wstring_to_utf8( ptr ).c_str() );
-		lua_rawseti( L, -2, index++ );
-		ptr += wcslen( ptr ) + 1;
-	}
+	else if ( D->locked() )
+		vault::require( D->store, measure );
 
 	return 1;
 }
 
-
-
-/**
- * @brief Collect all values from the current section.
- *
- * @param L Lua state.
- * @return int Lua return count.
- */
-static int depot_values( lua_State *L ) {
-	Depot *D = checkDepot( L );
-
-	std::vector<wchar_t> buffer( 512 );
-
-	while ( true ) {
-		// clang-format off
-		DWORD read = GetPrivateProfileStringW(
-			D->SectionW.c_str(),
-			nullptr,
-			nullptr,
-			buffer.data(),
-			static_cast<DWORD>( buffer.size() ),
-			D->getFilePathW().c_str()
-		);
-		// clang-format on
-
-		if ( read < static_cast<DWORD>( buffer.size() ) - 2 )
-			break;
-
-		buffer.resize( buffer.size() * 2 );
-	}
-
-
-	lua_newtable( L );
-
-	const wchar_t *ptr = buffer.data();
-	int index = 1;
-	while ( *ptr ) {
-		std::string key   = wstring_to_utf8( ptr );
-		std::string value = D->get( key );
-
-		push_typed( L, value );
-		lua_rawseti( L, -2, index++ );
-
-		ptr += wcslen( ptr ) + 1;
-	}
-
-	return 1;
-}
-
-
-
-/**
- * @brief Delete the depot file from disk.
- *
- * @param L Lua state.
- * @return int Lua return count.
- */
-static int depot_delete( lua_State *L ) {
-	Measure  *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
-	Depot *D    = checkDepot( L );
-
-	const std::wstring &path = D->getFilePathW();
-
-	BOOL result = DeleteFileW( path.c_str() );
-
-	if ( !result ) {
-		DWORD err = GetLastError();
-
-		std::wstring msg = L"[RainJIT:Depot] d:delete() failed - " + path +
-		                   L" (error " + std::to_wstring( err ) + L")";
-
-		RmLog( measure->rm, LOG_ERROR, msg.c_str() );
-
-		lua_pushboolean( L, 0 );
-		lua_pushinteger( L, static_cast<lua_Integer>( err ) );
-		return 2;
-	}
-
-	lua_pushboolean( L, 1 );
-	return 1;
-}
 
 
 // clang-format off
 static const luaL_Reg depot_methods[] = {
-	{ "set",      depot_set      },
-	{ "get",      depot_get      },
-	{ "has",      depot_hasKey   },
-	{ "remove",   depot_remove   },
-	{ "clear",    depot_clear    },
-	{ "keys",     depot_keys     },
-	{ "values",   depot_values   },
-	{ "name",     depot_name     },
-	{ "filePath", depot_filePath },
-	{ nullptr,    nullptr        }
-};
-
-
-
-static const luaL_Reg depot_meta[] = {
-	{ "__gc", __gc },
-	{ nullptr, nullptr }
+	{ "set",        depot_set      },
+	{ "get",        depot_get      },
+	{ "has",        depot_has      },
+	{ "remove",     depot_remove   },
+	{ "clear",      depot_clear    },
+	{ "keys",       depot_keys     },
+	{ "values",     depot_values   },
+	{ "name",       depot_name     },
+	{ "filePath",   depot_filePath },
+	{ "password",   depot_password },
+	{ "__tostring", depot_tostring },
+	{ "__gc",       depot_gc       },
+	{ nullptr,      nullptr        }
 };
 // clang-format on
 
-
-
-
 } // namespace depot (internal helpers)
-
 
 
 
@@ -556,27 +543,8 @@ extern "C" int luaopen_depot( lua_State *L ) {
 
 	luaL_newmetatable( L, DEPOT_META );
 
-	/* metamethods */
-	luaL_setfuncs( L, depot::depot_meta, 0 );
-
-	/* methods (no upvalue needed) */
-	luaL_setfuncs( L, depot::depot_methods, 0 );
-
-	/* d:delete() needs Measure* upvalue - registered separately */
 	lua_pushlightuserdata( L, measure );
-	lua_pushcclosure( L, depot::depot_delete, 1 );
-	lua_setfield( L, -2, "delete" );
-
-	/* __tostring → "depot<SectionName>" */
-	lua_pushcfunction( L, []( lua_State *L2 ) -> int {
-		auto **ud = static_cast<depot::Depot **>( lua_touserdata( L2, 1 ) );
-		if ( ud && *ud )
-			lua_pushfstring( L2, "depot<%s>", ( *ud )->Section.c_str() );
-		else
-			lua_pushstring( L2, "depot<invalid>" );
-		return 1;
-	} );
-	lua_setfield( L, -2, "__tostring" );
+	luaL_setfuncs( L, depot::depot_methods, 1 );
 
 	/* enable method lookup: userdata → metatable */
 	lua_pushvalue( L, -1 );
@@ -606,7 +574,7 @@ namespace depot {
 	 *
 	 * Consistent with xml::RegisterModule and html::RegisterModule.
 	 *
-	 * @param L    Lua state.
+	 * @param L       Lua state.
 	 * @param measure Rainmeter measure context (passed as upvalue to luaopen_depot).
 	 */
 	void RegisterModule( lua_State *L, Measure *measure ) {

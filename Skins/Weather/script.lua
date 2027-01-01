@@ -14,6 +14,7 @@ local meter = require( 'meter' )
 local depot = require( 'depot' )
 local i18n  = require( 'i18n'  )
 local menu  = require( 'menu.popupmenu' )
+local tips  = require( 'tips'  )
 
 i18n.language()
 
@@ -38,7 +39,7 @@ local cfg = {
 	timezone  = dp:get( 'timezone',   'auto'   ),
 	apikey    = dp:get( 'OWM_apikey', ''       ), -- openweathermap
 	units     = dp:get( 'OWM_units',  'metric' ), -- openweathermap
-	locale    = dp:get( 'locale',     'en'     ),
+	locale    = dp:get( 'locale',     i18n.locale == 'pt-br' and 'pt_br' or 'en' ),
 }
 
 
@@ -49,6 +50,10 @@ local Provider     = require( 'providers.' .. providerName )
 
 -- Forward declaration
 local gatherResults
+
+
+-- last results, time of the last one and message of the last failed request
+local forecast, updated, failure
 
 
 -- Acrylic effect
@@ -68,11 +73,40 @@ local function attribution()
 	local info = Provider.attribution
 	if not info then return end
 
-	rain:var( 'ATTRIBUTION_URL',  info.url  )
-	rain:var( 'ATTRIBUTION_NOTE', info.note )
+	rain:var( 'ATTRIBUTION_URL', info.url )
 
 	local m = meter( 'attribution' )
 	if m then m:text( info.text ):update() end
+
+	tips.bind( 'attribution', function()
+		return nil, info.note
+	end )
+end
+
+
+
+--- Gives each area of the skin its tooltip.
+-- @local
+local function tooltips()
+	tips.bind( 'hoverTitle', function()
+		return tips.status({
+			provider  = Provider.title,
+			latitude  = cfg.latitude,
+			longitude = cfg.longitude,
+			updated   = updated,
+			failure   = failure
+		})
+	end )
+
+	tips.bind( 'hoverNow', function()
+		return tips.now( forecast )
+	end )
+
+	for index = 1, 4 do
+		tips.bind( 'hoverDay' .. index, function()
+			return tips.day( forecast, index )
+		end )
+	end
 end
 
 
@@ -81,6 +115,7 @@ end
 --- Called once when the skin is fully loaded.
 function rain:init()
 	attribution()
+	tooltips()
 	upgrade( gatherResults() )
 end
 
@@ -117,7 +152,7 @@ upgrade = function( data )
 		apply( 'tempL'    .. index, 'text',  math.round( item.min ) .. '°' )
 		apply( 'week-day' .. index, 'text',  i18n( item.weekDayName ) )
 		apply( 'phrase'   .. index, 'text',  i18n( item.text ) )
-		apply( 'icon'     .. index, 'image', i18n( item.icon ) )
+		apply( 'icon'     .. index, 'image', item.icon )
 	end
 end
 
@@ -128,8 +163,14 @@ gatherResults = function()
 	local ok, result = pcall( Provider.fetch, cfg )
 	if not ok then
 		print( '[RainJIT-Weather] provider error: '.. tostring( result ))
+		-- without the file and line added by `error`
+		failure = ( tostring( result ):gsub( '^.-:%d+: ', '' ))
 		return {}
 	end
+
+	forecast = result
+	updated  = os.date( '%H:%M' )
+	failure  = nil
 	return result
 end
 

@@ -41,6 +41,9 @@ namespace tooltip {
 		/// @brief DirectWrite factory, or nullptr before start().
 		static IDWriteFactory *dwrite() noexcept;
 
+		/// @brief Direct2D factory, or nullptr before start().
+		static ID2D1Factory *d2d() noexcept;
+
 		/**
 		 * @brief Premultiplied B8G8R8A8 DC render target (created on first use).
 		 *

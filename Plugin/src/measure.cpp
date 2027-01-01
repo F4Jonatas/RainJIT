@@ -335,6 +335,10 @@ void Measure::onUpdate( double deltaTime ) {
  * Executes rain:init() exactly once when the skin is ready.
  */
 void Measure::onInit() {
+	// releaseInit() calls again when the depot is unlocked
+	if ( initHolds > 0 )
+		return;
+
 	if ( !ready && IsWindow( hwnd ) )
 		ready = true;
 
@@ -524,4 +528,32 @@ void Measure::cancelInit() {
 	KillTimer( nullptr, initTimer );
 	initTimers.erase( initTimer );
 	initTimer = 0;
+}
+
+
+
+
+/**
+ * @brief Hold rain:init() back.
+ */
+void Measure::holdInit() {
+	++initHolds;
+}
+
+
+
+
+/**
+ * @brief Release one hold and schedule rain:init() with the last one.
+ */
+void Measure::releaseInit() {
+	if ( initHolds == 0 || --initHolds > 0 )
+		return;
+
+	// A pending timer of the fade-in runs rain:init() by itself
+	if ( initCalled || initTimer || !initScheduled.load() )
+		return;
+
+	initFading = true;
+	armInitTimer( 0 );
 }

@@ -7,9 +7,9 @@
 --
 --  `name`    key of the provider in the depot
 --  `title`   text of the header and of the menu
---  `home`    address opened while there is no picture
 --  `search( limit )` returns a list of `{ url, image, label }`, or `nil` and
---   the failure reason
+--   the failure reason. For the tooltip an item may also have `title`, `info`
+--   (rows of `{ name, value }`) and `full` (address of the original size)
 --  `menu()`  returns the menu with its filters
 --
 -- @script script
@@ -17,14 +17,16 @@
 -- @license GPL v2.0 License
 
 
-local depot  = require( 'depot' )
-local meter  = require( 'meter' )
-local anima  = require( 'meter.animate' )
-local timer  = require( 'timer' )
-local glass  = require( 'glass' )
-local fetch  = require( 'fetch.utils' )
-local msgbox = require( 'winapi.msgbox' )
-local menu   = require( 'menu.popupmenu' )
+local depot   = require( 'depot' )
+local meter   = require( 'meter' )
+local anima   = require( 'meter.animate' )
+local easings = require( 'tween.easing' )
+local timer   = require( 'timer' )
+local glass   = require( 'glass' )
+local fetch   = require( 'fetch.utils' )
+local lfs     = require( 'lfs' )
+local tooltip = require( 'tooltip' )
+local menu    = require( 'menu.popupmenu' )
 
 
 local HEIGHT = rain:var( 'HEIGHT' )
@@ -44,6 +46,7 @@ local aFunc      = dp:get( 'animation-function', 'OutExpo' )
 local aDelay     = dp:get( 'animation-delay-ms', 35000 ) -- between transitions
 local effect     = dp:get( 'animation-effect', 'zoomfade' ):lower()
 local lastSearch = os.time()
+local failure          -- why the skin is locked
 
 
 
@@ -60,9 +63,6 @@ for _, item in ipairs( providers ) do
 		Provider = item
 	end
 end
-
--- Data of the chosen provider
-local store = depot( Provider.name )
 
 
 
@@ -100,6 +100,89 @@ local animaEffect = {
 		}
 	},
 
+	zoomout = {
+		{ -- front
+			from = { opacity = 255, scale = 1 },
+			to   = { opacity = 0  , scale = 0.5 }
+		},
+		{ -- cover
+			from = { opacity = 150, scale = 0.5 },
+			to   = { opacity = 255, scale = 1 }
+		}
+	},
+
+	slideright = {
+		{ -- front
+			from = { translateX = 0 },
+			to   = { translateX = WIDTH }
+		},
+		{ -- cover
+			from = { translateX = -WIDTH },
+			to   = { translateX = 0 }
+		}
+	},
+
+	slidedown = {
+		{ -- front
+			from = { translateY = 0 },
+			to   = { translateY = HEIGHT }
+		},
+		{ -- cover
+			from = { translateY = -HEIGHT },
+			to   = { translateY = 0 }
+		}
+	},
+
+	uncover = {
+		{ -- front
+			from = { translateX = 0 },
+			to   = { translateX = -WIDTH }
+		},
+		{ -- cover
+			from = {},
+			to   = {}
+		}
+	},
+
+	flip = {
+		{ -- front
+			from   = { scaleX = 1 },
+			['50'] = { scaleX = 0 },
+			to     = { scaleX = 0 }
+		},
+		{ -- cover
+			from   = { scaleX = 0 },
+			['50'] = { scaleX = 0 },
+			to     = { scaleX = 1 }
+		}
+	},
+
+	spin = {
+		{ -- front
+			from = { opacity = 255, scale = 1, angle = 0 },
+			to   = { opacity = 0  , scale = 0, angle = 360 }
+		},
+		{ -- cover
+			from = {},
+			to   = {}
+		}
+	},
+
+	diptoblack = {
+		{ -- front, black at the middle and then gone
+			from   = { opacity = 255, brightness = 255 },
+			['50'] = { opacity = 255, brightness = 0 },
+			['51'] = { opacity = 0 },
+			to     = { opacity = 0  , brightness = 0 }
+		},
+		{ -- cover
+			from   = { opacity = 0  , brightness = 0 },
+			['49'] = { opacity = 0 },
+			['50'] = { opacity = 255, brightness = 0 },
+			to     = { opacity = 255, brightness = 255 }
+		}
+	},
+
 
 	resolution = {
 		from   = { fontalpha = 255, translateX = 0 },
@@ -110,39 +193,59 @@ local animaEffect = {
 
 
 
--- The effects of the pictures, in the order of the menu
+-- The effects of the pictures, in the order of the menu. `easing` replaces the
+-- one of the depot, which would leave the frame empty for most of the time.
+-- `random` has no keyframes and stays last
 local effects = {
-	{ name = 'zoomfade',  title = 'Zoom Fade'  },
-	{ name = 'slideleft', title = 'Slide Left' },
-	{ name = 'slideup',   title = 'Slide Up'   }
+	{ name = 'zoomfade',   title = 'Zoom Fade In'                       },
+	{ name = 'zoomout',    title = 'Zoom Fade Out'                      },
+	{ name = 'slideleft',  title = 'Slide Left'                         },
+	{ name = 'slideright', title = 'Slide Right'                        },
+	{ name = 'slideup',    title = 'Slide Up'                           },
+	{ name = 'slidedown',  title = 'Slide Down'                         },
+	{ name = 'uncover',    title = 'Uncover Left'                       },
+	{ name = 'flip',       title = 'Flip',         easing = 'inOutQuad' },
+	{ name = 'spin',       title = 'Spin'                               },
+	{ name = 'diptoblack', title = 'Dip to Black', easing = 'inOutQuad' },
+	{ name = 'random',     title = 'Random'                             }
 }
 
--- Every keyframe of a picture sets all the properties, so nothing of an effect
--- is left on the meters when another one is chosen
+-- The first and the last keyframe of a picture set all the properties, so
+-- nothing of an effect is left on the meters when another one is used
+local neutral = {
+	opacity = 255, brightness = 255, angle = 0,
+	scale = 1, scaleX = 1, translateX = 0, translateY = 0
+}
+
 for _, item in ipairs( effects ) do
-	for _, side in ipairs( animaEffect[ item.name ] ) do
-		for _, frame in pairs( side ) do
-			frame.opacity    = frame.opacity    or 255
-			frame.scale      = frame.scale      or 1
-			frame.translateX = frame.translateX or 0
-			frame.translateY = frame.translateY or 0
+	for _, side in ipairs( animaEffect[ item.name ] or {} ) do
+		for _, frame in ipairs({ side.from, side.to }) do
+			for property, value in pairs( neutral ) do
+				frame[ property ] = frame[ property ] or value
+			end
 		end
 	end
 end
 
+if effect ~= 'random' and not animaEffect[ effect ] then
+	effect = 'zoomfade'
+end
 
 
--- Forward declaration
-local upgrade
+
+-- Forward declarations
+local upgrade, refreshCard
 
 
 --- Lock the skin after an unrecoverable failure.
--- The slideshow and the double click stop until the skin is refreshed, and the
--- menu only offers the provider switch and the restart.
--- @param (string) message - Reason, written to the Rainmeter log
+-- The slideshow stops until the skin is refreshed, and the menu only offers the
+-- provider switch and the restart.
+-- @param (string) message - Reason, written to the log and shown in the tooltip
 local function halt( message )
 	fetching = 'failed'
+	failure  = message
 	print.error( '[wallpaper] ' .. Provider.name .. ': ' .. message )
+	refreshCard()
 end
 
 
@@ -165,11 +268,97 @@ restn.anima = anima( restn, aDuration, aFunc )
 		restn:text( thumbs[ nextPic ].label ):update()
 	end )
 
-front.anima = anima( front, aDuration, aFunc )
-	:keyframes( animaEffect[ effect ][1] )
+--- Make a picture take the properties of the effects. All of them go into a
+-- single transformation matrix, written when the meter is updated.
+-- @param (table) picture - Image meter
+local function transformable( picture )
+	local update = picture.update
+	local values = { scale = 1, scalex = 1, angle = 0, translatex = 0, translatey = 0 }
 
+	for property in pairs( values ) do
+		picture[ property ] = function( _, value )
+			values[ property ] = tonumber( value )
+		end
+	end
+
+	function picture:brightness( value )
+		local level = math.floor( tonumber( value ) + 0.5 )
+		self:option( 'imageTint', ('%d,%d,%d'):format( level, level, level ))
+	end
+
+	function picture:update( force )
+		local function read( property )
+			return tonumber( rain:var( '[&' .. self.name .. ':' .. property .. ']' )) or 0
+		end
+
+		-- window coordinates, also for a meter inside a container
+		local x = read( 'X' ) + read( 'W' ) / 2
+		local y = read( 'Y' ) + read( 'H' ) / 2
+
+		-- scaled and turned around the center, then moved
+		local angle  = math.rad( values.angle )
+		local width  = math.max( values.scale * values.scalex, 0.001 )
+		local height = math.max( values.scale, 0.001 )
+		local a, b   = math.cos( angle ) * width, math.sin( angle ) * width
+		local c, d   = -math.sin( angle ) * height, math.cos( angle ) * height
+
+		self:option( 'transformationMatrix', ('%.7f;%.7f;%.7f;%.7f;%.7f;%.7f'):format(
+			a, b, c, d,
+			x - a * x - c * y + values.translatex,
+			y - b * x - d * y + values.translatey
+		))
+
+		return update( self, force )
+	end
+end
+
+
+transformable( front )
+transformable( cover )
+
+front.anima = anima( front, aDuration, aFunc )
 cover.anima = anima( cover, aDuration, aFunc )
-	:keyframes( animaEffect[ effect ][2] )
+
+local lastRandom
+
+
+--- Effect of the next transition: the chosen one, or any other for `random`,
+-- without repeating the last one.
+local function nextEffect()
+	if effect ~= 'random' then
+		return effect
+	end
+
+	local index
+
+	repeat
+		index = math.random( #effects - 1 )
+	until effects[ index ].name ~= lastRandom
+
+	lastRandom = effects[ index ].name
+	return lastRandom
+end
+
+
+--- Give the pictures the keyframes and the easing of the next transition.
+local function applyEffect()
+	local name  = nextEffect()
+	local curve = aFunc
+
+	for _, item in ipairs( effects ) do
+		if item.name == name then
+			curve = item.easing or aFunc
+		end
+	end
+
+	for index, picture in ipairs({ front, cover }) do
+		picture.anima:keyframes( animaEffect[ name ][ index ] )
+		picture.anima.easing = easings[ curve:lower() ]
+	end
+end
+
+
+applyEffect()
 
 
 
@@ -190,6 +379,7 @@ local function showCurrent( force )
 	front:image(('thumb%02d'):format( actualPic )):update( force )
 	cover:image(('thumb%02d'):format( nextPic )):update( force )
 
+	applyEffect()
 	front.anima:cancel() -- back to the first keyframe
 	cover.anima:cancel()
 	rain:bang( 'redraw' )
@@ -201,6 +391,7 @@ end
 front.anima:onfinish( function()
 	actualPic = actualPic % totalPic + 1
 	showCurrent()
+	refreshCard()
 
 	if os.time() - lastSearch >= RELOAD then
 		lastSearch = os.time()
@@ -209,6 +400,221 @@ front.anima:onfinish( function()
 		wait:restart()
 	end
 end )
+
+
+
+local TIP = {
+	font            = 'Segoe UI',
+	fontSize        = 10,
+	titleFontSize   = 11,
+	backdrop        = 'acrylic',
+	backdropCorner  = 'round',
+	backgroundColor = 0x00000080,
+	dark            = true,
+	margin          = 12,
+	maxWidth        = 360,
+	fadeDuration    = 150,
+	delay           = 400,
+	styles          = { dim = '160,160,160' }
+}
+
+local card         -- tooltip of the picture, with the links
+local shown        -- wallpaper the card describes, the links act on it
+local overPicture  -- whether the mouse is on the picture
+local notice       -- short answer of a link
+local header       -- tooltip of the icon and of the title
+local headerOwner  -- meter of the header tooltip
+
+
+
+local function options( extra )
+	local result = {}
+
+	for key, value in pairs( TIP ) do result[ key ] = value end
+	for key, value in pairs( extra or {} ) do result[ key ] = value end
+
+	return result
+end
+
+
+
+local function notify( text )
+	if notice then
+		notice:destroy()
+	end
+
+	notice = tooltip( text, options({ delay = 0, timeout = 2000 }))
+end
+
+
+
+--- Save the original size of a wallpaper. The folder is asked the first time.
+-- @param (table) item - Wallpaper with `full`
+local function download( item )
+	local folder = dp:get( 'download-folder' )
+
+	if not folder then
+		folder = lfs.selectFolder( 'Please select a folder for the wallpapers.' )
+
+		if not folder then return end
+
+		dp:set( 'download-folder', folder )
+	end
+
+	local name = ( item.full:match( '[^/]+$' ):gsub( '[^%w%._%-]', '_' ))
+
+	notify( 'Downloading…' )
+
+	fetch.async( item.full, { onlyASCII = true }):send( function( _, response )
+		local kind = response.ok and response:headers()[ 'content-type' ] or ''
+		local ok, message = false, ('status %d %s'):format( response.status, response.error )
+
+		if kind:find( '^image/' ) then
+			ok, message = response:save( folder .. '\\' .. name )
+		end
+
+		if ok then
+			notify( 'Saved' )
+		else
+			print.warn(('[wallpaper] could not download: %s %s'):format( item.full, message ))
+			notify( 'Download failed' )
+		end
+	end )
+end
+
+
+
+--- A link of the card was clicked.
+local function follow( link )
+	if not shown then return end
+
+	if link == 'download' then
+		download( shown )
+
+	elseif link == 'copy' then
+		rain:bang( 'setClip', shown.url )
+		notify( 'Link copied' )
+
+	elseif link == 'open' then
+		rain:bang( shown.url )
+	end
+end
+
+
+
+--- Text and title of the card.
+local function describe()
+	if fetching == 'failed' then
+		shown = nil
+		return tooltip.escape( failure ) .. '\n\nRight-click the skin to restart.', 'Search failed'
+	end
+
+	shown = thumbs[ actualPic ]
+
+	if not shown then
+		return 'Searching…', Provider.title
+	end
+
+	local lines = {}
+
+	for _, row in ipairs( shown.info or {} ) do
+		if row[2] ~= '' then
+			lines[ #lines + 1 ] = ('[%s]{dim}  %s'):format( row[1], tooltip.escape( tostring( row[2] )))
+		end
+	end
+
+	lines[ #lines + 1 ] = ('[Slideshow]{dim}  %d of %d'):format( actualPic, totalPic )
+	lines[ #lines + 1 ] = ''
+	lines[ #lines + 1 ] = ( shown.full and '[Download](download)  ·  ' or '' )
+		.. '[Copy link](copy)  ·  [Open page](open)'
+
+	return table.concat( lines, '\n' ), tooltip.escape( shown.title or shown.label )
+end
+
+
+
+--- Write the card again when the picture changes. Not while the mouse is on it,
+-- so its links keep acting on what it shows.
+refreshCard = function()
+	if overPicture and card and card:isVisible() and not card:isHovered() then
+		local text, title = describe()
+		card:update( text, { title = title })
+	end
+end
+
+
+
+local picture = meter( 'container' )
+
+picture:event( 'over', function()
+	overPicture = true
+
+	local text, title = describe()
+
+	-- still on screen, as the mouse came back from it
+	if card and card:isVisible() then
+		card:update( text, { title = title })
+		return
+	end
+
+	-- a new one appears next to the mouse
+	if card then
+		card:destroy()
+	end
+
+	card = tooltip( text, options({ title = title, interactive = true, onlink = follow }))
+end )
+
+-- the card waits a moment, so the mouse can go to it
+picture:event( 'leave', function()
+	overPicture = false
+
+	if card then
+		card:hide()
+	end
+end )
+
+picture:update()
+
+
+
+local function hideHeader()
+	if header then
+		header:destroy( TIP.fadeDuration )
+		header, headerOwner = nil, nil
+	end
+end
+
+
+
+for _, name in ipairs({ 'icon', 'title' }) do
+	local target = meter( name )
+
+	target:event( 'over', function()
+		hideHeader()
+
+		local current = ''
+
+		for _, item in ipairs( effects ) do
+			if item.name == effect then current = item.title end
+		end
+
+		headerOwner = name
+		header = tooltip(
+			('[Provider]{dim}  %s\n[Effect]{dim}  %s\nRight-click for the menu'):format( Provider.title, current ),
+			options()
+		)
+	end )
+
+	-- the next meter may be entered before this one is left
+	target:event( 'leave', function()
+		if headerOwner == name then
+			hideHeader()
+		end
+	end )
+
+	target:update()
+end
 
 
 
@@ -283,9 +689,9 @@ local promise = fetch.promiseAll( function( list )
 
 	fetching = 'done'
 
-	store:set( 'wall-url', thumbs[1].url )
 	restn:text( thumbs[1].label ):update()
 	rain:bang( 'redraw' )
+	refreshCard()
 	wait:restart()
 end )
 
@@ -324,21 +730,6 @@ end
 
 
 
-function doubleClick()
-	if fetching == 'failed' then return end
-
-	-- read before the dialog, the slideshow goes on while it is open
-	local address = thumbs[ actualPic ]
-		and thumbs[ actualPic ].url
-		or  store:get( 'wall-url', Provider.home )
-
-	if msgbox( 'Do you want to open the image link?' ) == 6 then
-		rain:bang( address )
-	end
-end
-
-
-
 local function restart()
 	rain:bang( 'refresh' )
 end
@@ -351,10 +742,9 @@ local function setEffect( name )
 	effect = name
 	dp:set( 'animation-effect', name )
 
-	front.anima:keyframes( animaEffect[ name ][1] )
-	cover.anima:keyframes( animaEffect[ name ][2] )
-
+	-- while running, the end of the transition takes the new one
 	if front.anima.playState ~= 'running' then
+		applyEffect()
 		front.anima:cancel() -- to the first keyframe of the new effect
 		cover.anima:cancel()
 		rain:bang( 'redraw' )

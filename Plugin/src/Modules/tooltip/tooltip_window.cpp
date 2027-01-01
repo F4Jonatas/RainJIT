@@ -6,9 +6,12 @@
 
 #include "tooltip_window.hpp"
 
+#include <windowsx.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cwchar>
 
 #pragma comment( lib, "advapi32.lib" )
 
@@ -19,6 +22,9 @@ namespace tooltip {
 		constexpr const wchar_t *kClassName = L"RainJIT.Tooltip";
 		constexpr UINT_PTR kTimeoutTimer = 1;
 		constexpr UINT_PTR kFadeTimer = 2;
+		constexpr UINT_PTR kDelayTimer = 3;
+		constexpr UINT_PTR kGraceTimer = 4;
+		constexpr UINT kGrace = 400; // ms the pointer has to reach an interactive tooltip
 		constexpr UINT kFadeInterval = 15; // ms (the system timer resolution is ~15.6 ms)
 		constexpr std::uint32_t kMaxFade = 60000; // ms
 
@@ -27,20 +33,45 @@ namespace tooltip {
 		/**
 		 * @brief Window procedure of the tooltip window.
 		 *
-		 * Refuses activation and forwards the timers to the owning Window.
+		 * Refuses activation and forwards the timers and the mouse to the owning
+		 * Window. Mouse messages only arrive without click-through.
 		 */
 		LRESULT CALLBACK windowProc( HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam ) {
-			switch ( msg ) {
-			case WM_MOUSEACTIVATE:
+			if ( msg == WM_MOUSEACTIVATE )
 				return MA_NOACTIVATE;
 
-			case WM_TIMER: {
-				auto *self = reinterpret_cast<Window *>( GetWindowLongPtrW( hwnd, GWLP_USERDATA ) );
+			auto *self = reinterpret_cast<Window *>( GetWindowLongPtrW( hwnd, GWLP_USERDATA ) );
 
-				if ( self && self->Handle == hwnd )
-					self->onTimer( static_cast<UINT_PTR>( wParam ) );
+			if ( !self || self->Handle != hwnd )
+				return DefWindowProcW( hwnd, msg, wParam, lParam );
 
+			switch ( msg ) {
+			case WM_TIMER:
+				self->onTimer( static_cast<UINT_PTR>( wParam ) );
 				return 0;
+
+			case WM_MOUSEMOVE:
+				self->onPointer();
+				return 0;
+
+			case WM_MOUSELEAVE:
+				self->onLeave();
+				return 0;
+
+			case WM_LBUTTONUP:
+				// Nothing may touch the Window after this: the script can destroy it
+				self->onClick( POINT{ GET_X_LPARAM( lParam ), GET_Y_LPARAM( lParam ) } );
+				return 0;
+
+			case WM_SETCURSOR: {
+				POINT point{};
+
+				if ( LOWORD( lParam ) == HTCLIENT && GetCursorPos( &point ) && ScreenToClient( hwnd, &point ) && self->linkAt( point ) ) {
+					SetCursor( LoadCursorW( nullptr, IDC_HAND ) );
+					return TRUE;
+				}
+
+				break;
 			}
 
 			default:
@@ -48,6 +79,136 @@ namespace tooltip {
 			}
 
 			return DefWindowProcW( hwnd, msg, wParam, lParam );
+		}
+
+
+
+		HHOOK g_mouseHook = nullptr;
+		HWINEVENTHOOK g_hideHook = nullptr;
+
+
+
+		/// @brief True while the calling thread runs a menu loop.
+		bool menuOpen() noexcept {
+			GUITHREADINFO info{};
+			info.cbSize = sizeof( info );
+
+			return GetGUIThreadInfo( GetCurrentThreadId(), &info ) && ( info.flags & ( GUI_INMENUMODE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE ) ) != 0;
+		}
+
+
+
+		/// @brief Button presses and wheel turns. Draggable skins get the non-client ones.
+		bool isPress( WPARAM message ) noexcept {
+			switch ( message ) {
+			case WM_LBUTTONDOWN:
+			case WM_LBUTTONDBLCLK:
+			case WM_RBUTTONDOWN:
+			case WM_RBUTTONDBLCLK:
+			case WM_MBUTTONDOWN:
+			case WM_MBUTTONDBLCLK:
+			case WM_XBUTTONDOWN:
+			case WM_XBUTTONDBLCLK:
+			case WM_NCLBUTTONDOWN:
+			case WM_NCLBUTTONDBLCLK:
+			case WM_NCRBUTTONDOWN:
+			case WM_NCRBUTTONDBLCLK:
+			case WM_NCMBUTTONDOWN:
+			case WM_NCMBUTTONDBLCLK:
+			case WM_NCXBUTTONDOWN:
+			case WM_NCXBUTTONDBLCLK:
+			case WM_MOUSEWHEEL:
+			case WM_MOUSEHWHEEL:
+				return true;
+
+			default:
+				return false;
+			}
+		}
+
+
+
+		/// @brief The Window behind a thread window, or nullptr when it is not a tooltip.
+		Window *tooltipOf( HWND hwnd ) noexcept {
+			wchar_t name[32]{};
+
+			if ( GetClassNameW( hwnd, name, 32 ) == 0 || std::wcscmp( name, kClassName ) != 0 )
+				return nullptr;
+
+			auto *self = reinterpret_cast<Window *>( GetWindowLongPtrW( hwnd, GWLP_USERDATA ) );
+
+			return self && self->Handle == hwnd ? self : nullptr;
+		}
+
+
+
+		/**
+		 * @brief EnumThreadWindows callback: hides the tooltips that asked for it.
+		 *
+		 * @p target is the window of the press: an interactive tooltip stays when it
+		 * is pressed itself.
+		 */
+		BOOL CALLBACK hidePressed( HWND hwnd, LPARAM target ) {
+			Window *self = tooltipOf( hwnd );
+
+			if ( self && self->HideOnClick && !( self->Interactive && hwnd == reinterpret_cast<HWND>( target ) ) && ( self->visible() || self->pending() ) )
+				self->dismiss( self->AutoFadeMs );
+
+			return TRUE;
+		}
+
+
+
+		/// @brief EnumThreadWindows callback: moves the tooltips that follow the pointer.
+		BOOL CALLBACK follow( HWND hwnd, LPARAM ) {
+			Window *self = tooltipOf( hwnd );
+
+			if ( self && self->FollowCursor && self->OnPlace && self->visible() )
+				self->OnPlace( self->Context );
+
+			return TRUE;
+		}
+
+
+
+		/// @brief EnumThreadWindows callback: hides the tooltips of the skin in @p skin.
+		BOOL CALLBACK hideOfSkin( HWND hwnd, LPARAM skin ) {
+			Window *self = tooltipOf( hwnd );
+
+			if ( self && self->Skin == reinterpret_cast<HWND>( skin ) && ( self->visible() || self->pending() ) )
+				self->dismiss( self->AutoFadeMs );
+
+			return TRUE;
+		}
+
+
+
+		/**
+		 * @brief WH_MOUSE hook of the main thread.
+		 *
+		 * Runs before the message is dispatched, so an action of the skin can still
+		 * show the tooltip again.
+		 */
+		LRESULT CALLBACK mouseProc( int code, WPARAM wParam, LPARAM lParam ) {
+			if ( code == HC_ACTION ) {
+				const auto *mouse = reinterpret_cast<const MOUSEHOOKSTRUCT *>( lParam );
+
+				if ( isPress( wParam ) )
+					EnumThreadWindows( GetCurrentThreadId(), hidePressed, reinterpret_cast<LPARAM>( mouse ? mouse->hwnd : nullptr ) );
+				else if ( wParam == WM_MOUSEMOVE || wParam == WM_NCMOUSEMOVE )
+					EnumThreadWindows( GetCurrentThreadId(), follow, 0 );
+			}
+
+			return CallNextHookEx( nullptr, code, wParam, lParam );
+		}
+
+
+
+		/// @brief Window event of the main thread: a window was hidden.
+		void CALLBACK windowHidden( HWINEVENTHOOK, DWORD, HWND hwnd, LONG object, LONG child, DWORD, DWORD ) {
+			// The event arrives later: the window may be visible again
+			if ( hwnd && object == OBJID_WINDOW && child == CHILDID_SELF && !IsWindowVisible( hwnd ) )
+				EnumThreadWindows( GetCurrentThreadId(), hideOfSkin, reinterpret_cast<LPARAM>( hwnd ) );
 		}
 
 
@@ -279,6 +440,30 @@ namespace tooltip {
 
 
 
+	void Window::installHook() noexcept {
+		if ( !g_mouseHook )
+			g_mouseHook = SetWindowsHookExW( WH_MOUSE, mouseProc, nullptr, GetCurrentThreadId() );
+
+		if ( !g_hideHook )
+			g_hideHook = SetWinEventHook( EVENT_OBJECT_HIDE, EVENT_OBJECT_HIDE, nullptr, windowHidden, GetCurrentProcessId(), GetCurrentThreadId(), WINEVENT_OUTOFCONTEXT );
+	}
+
+
+
+	void Window::removeHook() noexcept {
+		if ( g_mouseHook ) {
+			UnhookWindowsHookEx( g_mouseHook );
+			g_mouseHook = nullptr;
+		}
+
+		if ( g_hideHook ) {
+			UnhookWinEvent( g_hideHook );
+			g_hideHook = nullptr;
+		}
+	}
+
+
+
 	bool Window::create( bool topmost, bool clickThrough ) noexcept {
 		Topmost = topmost;
 
@@ -312,6 +497,9 @@ namespace tooltip {
 		Current = 0;
 		Fading = false;
 		Then = After::None;
+		Pending = false;
+		Hovered = false;
+		HideRequested = false;
 
 		return true;
 	}
@@ -329,6 +517,9 @@ namespace tooltip {
 		Handle = nullptr;
 		Fading = false;
 		Then = After::None;
+		Pending = false;
+		Hovered = false;
+		HideRequested = false;
 
 		SetWindowLongPtrW( handle, GWLP_USERDATA, 0 );
 		DestroyWindow( handle );
@@ -480,7 +671,7 @@ namespace tooltip {
 		case After::Hide:
 			if ( Handle ) {
 				KillTimer( Handle, kTimeoutTimer );
-				ShowWindow( Handle, SW_HIDE );
+				conceal();
 			}
 			break;
 
@@ -504,7 +695,59 @@ namespace tooltip {
 		if ( id == kTimeoutTimer ) {
 			KillTimer( Handle, kTimeoutTimer );
 			hide( AutoFadeMs );
+			return;
 		}
+
+		if ( id == kGraceTimer ) {
+			KillTimer( Handle, kGraceTimer );
+
+			// Still requested: a pointer that comes back during the fade revives it
+			if ( HideRequested && !Hovered && visible() )
+				fadeTo( 0, AutoFadeMs, After::Hide );
+
+			return;
+		}
+
+		if ( id == kDelayTimer ) {
+			cancelDelay();
+
+			if ( menuOpen() )
+				return;
+
+			// The pointer moved since the call
+			if ( OnPlace )
+				OnPlace( Context );
+
+			appear( AutoFadeMs );
+			setTimeout( TimeoutMs );
+		}
+	}
+
+
+
+	void Window::cancelDelay() noexcept {
+		if ( Pending ) {
+			Pending = false;
+
+			if ( Handle )
+				KillTimer( Handle, kDelayTimer );
+		}
+	}
+
+
+
+	void Window::appear( std::uint32_t fadeMs ) noexcept {
+		if ( !Handle )
+			return;
+
+		stopFade();
+		applyAlpha( fadeMs == 0 ? Level : 0 );
+
+		ShowWindow( Handle, SW_SHOWNOACTIVATE );
+		raise();
+
+		if ( fadeMs != 0 )
+			fadeTo( Level, fadeMs, After::None );
 	}
 
 
@@ -516,16 +759,39 @@ namespace tooltip {
 		// Showing cancels a pending hide / destroy.
 		Then = After::None;
 
+		// With the pointer on it, a hide that was asked for still applies when it leaves
+		if ( !Hovered )
+			resetPointer();
+
+		// Never over a menu: only settle a fade that was running
+		if ( menuOpen() ) {
+			cancelDelay();
+
+			if ( Fading ) {
+				stopFade();
+
+				if ( FadeTo == 0 )
+					conceal();
+				else
+					applyAlpha( Level );
+			}
+
+			return;
+		}
+
 		if ( !visible() ) {
-			stopFade();
-			applyAlpha( fadeMs == 0 ? Level : 0 );
+			// A running delay is not restarted, so updates do not postpone it
+			if ( Pending && DelayMs != 0 )
+				return;
 
-			ShowWindow( Handle, SW_SHOWNOACTIVATE );
-			raise();
+			cancelDelay();
 
-			if ( fadeMs != 0 )
-				fadeTo( Level, fadeMs, After::None );
+			if ( DelayMs != 0 && SetTimer( Handle, kDelayTimer, DelayMs, nullptr ) != 0 ) {
+				Pending = true;
+				return;
+			}
 
+			appear( fadeMs );
 			return;
 		}
 
@@ -549,7 +815,33 @@ namespace tooltip {
 		if ( !Handle )
 			return;
 
+		if ( !Interactive || Then == After::Destroy || !visible() ) {
+			dismiss( fadeMs );
+			return;
+		}
+
 		KillTimer( Handle, kTimeoutTimer );
+		HideRequested = true;
+
+		// Time for the pointer to get here, onLeave() starts it when it is here already
+		if ( !Hovered && !( Fading && FadeTo == 0 ) )
+			SetTimer( Handle, kGraceTimer, kGrace, nullptr );
+	}
+
+
+
+	void Window::dismiss( std::uint32_t fadeMs ) noexcept {
+		if ( !Handle )
+			return;
+
+		KillTimer( Handle, kTimeoutTimer );
+		KillTimer( Handle, kGraceTimer );
+		HideRequested = false;
+		cancelDelay();
+
+		// A destroy fade is already taking the tooltip off the screen
+		if ( Then == After::Destroy )
+			return;
 
 		if ( !visible() ) {
 			stopFade();
@@ -560,11 +852,108 @@ namespace tooltip {
 		if ( fadeMs == 0 ) {
 			stopFade();
 			Then = After::None;
-			ShowWindow( Handle, SW_HIDE );
+			conceal();
 			return;
 		}
 
 		fadeTo( 0, fadeMs, After::Hide );
+	}
+
+
+
+	void Window::resetPointer() noexcept {
+		Hovered = false;
+		HideRequested = false;
+
+		if ( Handle )
+			KillTimer( Handle, kGraceTimer );
+	}
+
+
+
+	void Window::conceal() noexcept {
+		resetPointer();
+
+		if ( Handle )
+			ShowWindow( Handle, SW_HIDE );
+	}
+
+
+
+	void Window::setInteractive( bool interactive ) noexcept {
+		if ( Interactive == interactive )
+			return;
+
+		Interactive = interactive;
+
+		// A hide that was waiting happens now
+		const bool waiting = HideRequested;
+		resetPointer();
+
+		if ( waiting )
+			dismiss( AutoFadeMs );
+	}
+
+
+
+	const LinkArea *Window::linkAt( POINT point ) const noexcept {
+		if ( !Interactive || !Content )
+			return nullptr;
+
+		for ( const LinkArea &link : Content->Links ) {
+			if ( PtInRect( &link.Area, point ) )
+				return &link;
+		}
+
+		return nullptr;
+	}
+
+
+
+	void Window::onPointer() noexcept {
+		if ( !Handle || !Interactive || Hovered )
+			return;
+
+		Hovered = true;
+		KillTimer( Handle, kGraceTimer );
+
+		TRACKMOUSEEVENT track{ sizeof( track ), TME_LEAVE, Handle, 0 };
+		TrackMouseEvent( &track );
+
+		// It was fading out after the wait: back in
+		if ( HideRequested && Fading && FadeTo == 0 )
+			fadeTo( Level, AutoFadeMs, After::None );
+	}
+
+
+
+	void Window::onLeave() noexcept {
+		if ( !Handle )
+			return;
+
+		Hovered = false;
+
+		if ( HideRequested && visible() )
+			SetTimer( Handle, kGraceTimer, kGrace, nullptr );
+	}
+
+
+
+	void Window::onClick( POINT point ) {
+		const LinkArea *link = linkAt( point );
+
+		if ( !link )
+			return;
+
+		const std::wstring url = link->Url;
+		const LinkFn fn = OnLink;
+		void *context = Context;
+
+		dismiss( AutoFadeMs );
+
+		// Last: the script may destroy the tooltip
+		if ( fn )
+			fn( context, url );
 	}
 
 
@@ -574,6 +963,8 @@ namespace tooltip {
 			return;
 
 		KillTimer( Handle, kTimeoutTimer );
+		KillTimer( Handle, kGraceTimer );
+		HideRequested = false;
 
 		if ( fadeMs == 0 || !visible() ) {
 			finish();
@@ -601,10 +992,11 @@ namespace tooltip {
 
 
 	void Window::setTopmost( bool topmost ) noexcept {
-		Topmost = topmost;
-
-		if ( !Handle )
+		// Setting the same style again would raise the window, maybe over a menu
+		if ( !Handle || Topmost == topmost )
 			return;
+
+		Topmost = topmost;
 
 		// clang-format off
 	SetWindowPos(
@@ -655,10 +1047,12 @@ namespace tooltip {
 
 
 	void Window::setTimeout( std::uint32_t milliseconds ) noexcept {
+		TimeoutMs = milliseconds;
+
 		if ( !Handle )
 			return;
 
-		if ( milliseconds == 0 )
+		if ( milliseconds == 0 || Pending )
 			KillTimer( Handle, kTimeoutTimer );
 		else
 			SetTimer( Handle, kTimeoutTimer, milliseconds, nullptr );

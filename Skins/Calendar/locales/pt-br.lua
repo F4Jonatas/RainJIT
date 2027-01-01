@@ -20,6 +20,36 @@ return {
 	Fri = 'Sex',
 	Sat = 'Sáb',
 
+	Sunday    = 'Domingo',
+	Monday    = 'Segunda-feira',
+	Tuesday   = 'Terça-feira',
+	Wednesday = 'Quarta-feira',
+	Thursday  = 'Quinta-feira',
+	Friday    = 'Sexta-feira',
+	Saturday  = 'Sábado',
+
+	['%{weekday}, %{month} %{day}'] = '%{weekday}, %{day} de %{month}',
+
+	Calendar = 'Calendário',
+
+	['Previous month'] = 'Mês anterior',
+	['Next month']     = 'Próximo mês',
+	['Previous week']  = 'Semana anterior',
+	['Next week']      = 'Próxima semana',
+	['Month view']     = 'Ver o mês',
+	['Week view']      = 'Ver a semana',
+	['Back to today']  = 'Voltar para hoje',
+
+	Holiday   = 'Feriado',
+	Birthday  = 'Aniversário',
+	Bill      = 'Conta',
+	Today     = 'Hoje',
+	Tomorrow  = 'Amanhã',
+	Yesterday = 'Ontem',
+
+	['in %{count} days']  = { one = 'em %{count} dia', other = 'em %{count} dias' },
+	['%{count} days ago'] = { one = 'há %{count} dia', other = 'há %{count} dias' },
+
 	['New Moon']        = 'Lua Nova',
 	['Waxing Crescent'] = 'Lua Crescente',
 	['First Quarter']   = 'Lua Crescente',

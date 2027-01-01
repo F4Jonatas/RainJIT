@@ -52,6 +52,9 @@
     <ClCompile Include="src\Modules\depot\depot.cpp">
       <Filter>Modules\depot</Filter>
     </ClCompile>
+    <ClCompile Include="src\Modules\depot\vault.cpp">
+      <Filter>Modules\depot</Filter>
+    </ClCompile>
     <ClCompile Include="src\Modules\html\html.cpp">
       <Filter>Modules\html</Filter>
     </ClCompile>
@@ -104,6 +107,9 @@
       <Filter>Modules\tooltip</Filter>
     </ClCompile>
     <ClCompile Include="src\Modules\tooltip\tooltip_text.cpp">
+      <Filter>Modules\tooltip</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Modules\tooltip\tooltip_markdown.cpp">
       <Filter>Modules\tooltip</Filter>
     </ClCompile>
     <ClCompile Include="src\Modules\webview\trident_create.cpp">
@@ -160,6 +166,12 @@
     <ClCompile Include="src\Modules\lfs\lfs_icon.cpp">
       <Filter>Modules\lfs</Filter>
     </ClCompile>
+    <ClCompile Include="src\Modules\lfs\lfs_job.cpp">
+      <Filter>Modules\lfs</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Modules\lfs\lfs_list.cpp">
+      <Filter>Modules\lfs</Filter>
+    </ClCompile>
     <ClCompile Include="src\Modules\lfs\lfs_stats.cpp">
       <Filter>Modules\lfs</Filter>
     </ClCompile>
@@ -170,6 +182,9 @@
       <Filter>Modules\websocket</Filter>
     </ClCompile>
     <ClCompile Include="src\Modules\websocket\websocket_network.cpp">
+      <Filter>Modules\websocket</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Modules\websocket\websocket_tls.cpp">
       <Filter>Modules\websocket</Filter>
     </ClCompile>
     <ClCompile Include="src\Modules\webview\trident_protocol.cpp">
@@ -220,6 +235,12 @@
       <Filter>Packages\Rainmeter</Filter>
     </ClInclude>
     <ClInclude Include="src\Modules\depot\depot.hpp">
+      <Filter>Modules\depot</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Modules\depot\crypto.hpp">
+      <Filter>Modules\depot</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Modules\depot\vault.hpp">
       <Filter>Modules\depot</Filter>
     </ClInclude>
     <ClInclude Include="src\Modules\html\html.hpp">
@@ -294,6 +315,9 @@
     <ClInclude Include="src\Modules\tooltip\tooltip_text.hpp">
       <Filter>Modules\tooltip</Filter>
     </ClInclude>
+    <ClInclude Include="src\Modules\tooltip\tooltip_markdown.hpp">
+      <Filter>Modules\tooltip</Filter>
+    </ClInclude>
     <ClInclude Include="src\Modules\webview\trident_internal.hpp">
       <Filter>Modules\webview</Filter>
     </ClInclude>
@@ -312,6 +336,12 @@
     <ClInclude Include="src\Modules\lfs\lfs_icon.hpp">
       <Filter>Modules\lfs</Filter>
     </ClInclude>
+    <ClInclude Include="src\Modules\lfs\lfs_job.hpp">
+      <Filter>Modules\lfs</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Modules\lfs\lfs_list.hpp">
+      <Filter>Modules\lfs</Filter>
+    </ClInclude>
     <ClInclude Include="src\Modules\lfs\lfs_stats.hpp">
       <Filter>Modules\lfs</Filter>
     </ClInclude>
@@ -322,6 +352,9 @@
       <Filter>Modules\websocket</Filter>
     </ClInclude>
     <ClInclude Include="src\Modules\websocket\websocket_network.hpp">
+      <Filter>Modules\websocket</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Modules\websocket\websocket_tls.hpp">
       <Filter>Modules\websocket</Filter>
     </ClInclude>
     <ClInclude Include="src\Modules\websocket\websocket.hpp">

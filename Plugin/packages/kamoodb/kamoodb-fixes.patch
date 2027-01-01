@@ -1,0 +1,2986 @@
+KamooDB header: review patch
+============================
+
+Subject : kamoodb.h - Win32 support, C++20 rewrite and defect fixes
+Base    : jweinst1/KamooDB include/kamoodb.h (main, 1148 lines)
+Result  : include/kamoodb.h (C++20, header-only, structs only)
+License : GPL v2.0 for the new code; the original MIT notice (Copyright (c) 2024
+          Josh Weinstein) is preserved verbatim inside the file header.
+Apply   : patch -p1 < kamoodb-fixes.patch        (or: git apply kamoodb-fixes.patch)
+
+Why this is a rewrite and not a small diff
+------------------------------------------
+Most defects below come from the page/offset model of the original format
+(pointers stored as {page, offset-in-page, size} int32 triples, one mmap per
+page). Fixing them in place is not possible without changing the on-disk
+format, so the file is now ONE mapped view addressed by 64-bit byte offsets.
+The on-disk format therefore changes (magic "KAMOODB2"); old "khom" files are
+rejected with Status::BadFormat instead of being silently re-initialised.
+
+Portability
+-----------
+ P1  POSIX only (mmap, sys/socket.h, arpa/inet.h, unistd.h, ssize_t)
+     -> Win32 backend (CreateFileW / CreateFileMappingW / MapViewOfFile /
+        FlushViewOfFile) plus the POSIX backend kept for testing.
+ P2  Windows maps at 64 KiB granularity, original required page_size % 4 KiB
+     -> single whole-file view, no per-page mapping, no granularity rule.
+ P3  Did not compile as C++ (void* -> char* from malloc/calloc/mmap, narrowing
+     int32_t init in database_expand)
+     -> C++20, no raw malloc/free in the public surface.
+ P4  Non-static functions in a header: duplicate symbols with 2+ translation
+     units -> every function is a member of a struct (implicitly inline).
+ P5  No lock: two handles on one file corrupt it
+     -> exclusive open (share mode 0 / flock). Depot shares one handle per file.
+ P6  No enumeration API -> Database::for_each(), Entry::seq (insertion order).
+
+Defects fixed (original location -> fix)
+----------------------------------------
+ Data corruption / data loss
+ C1  _shift_storage_ptr: offset += amount without modulo, page += amount/page
+     ignoring the current offset; offsets grew past page_size, then
+     dbfile_write_po computed `page_size - cur_off` as an unsigned underflow and
+     memcpy wrote outside the mapped page.
+     -> 64-bit absolute byte offsets, no page arithmetic (Database::alloc).
+ C2  database_adv_to_val: same offset overflow when key_size crossed a page.
+     -> value located by plain byte offset (read_rec).
+ C3  database_rehash_into: fallback loop passed the loop index `i` as a PAGE
+     NUMBER; i == 0 is the header page, so slots inside the header page could be overwritten.
+     Return value ignored in database_expand (silent item loss).
+     -> rehash() re-inserts by stored hash into a table that is at most 50% full
+        after growth; every insertion is checked.
+ C4  database_put/get/del fallback loops always re-probed `into_block` instead of
+     `block_iter`; the other hash blocks were never searched, put() returned 0
+     after already writing the record (leak).
+     -> one open-addressing table over the whole key space (find_slot).
+ C5  put(): hash_and_probe(put=1) returned the first tombstone even when the key
+     existed further on -> duplicate keys; a deleted key could reappear.
+     -> the whole probe chain is walked before a tombstone is reused.
+ C6  put(): item counter incremented on UPDATE as well -> load factor drifted,
+     the table was expanded far earlier than needed.
+     -> counter changes only on insert/delete (verify() recomputes it).
+ C7  del() on a missing key: probe returned an EMPTY slot, which was marked
+     deleted and the counter decremented.
+     -> NotFound, nothing modified.
+ C8  database_add_storage_blocks: find_space_block() == -1 passed to
+     dbfile_get_page(-1) -> dbfile_grow(~4 billion pages).
+     -> alloc() grows by a bounded step and returns NoSpace on failure.
+ C9  database_open: dbfile_open used cfg/system page size, then the header page
+     size overwrote it -> page_count/mapping inconsistent. dbcfg page_size == 0
+     passed validation -> division by zero. Non-KamooDB files were overwritten
+     by database_init.
+     -> no page size; header fully validated; foreign files are BadFormat and are
+        never modified.
+ C10 Free list never coalesced and kept unordered; blocks leaked after every
+     expand.
+     -> address-ordered free list with merge on both sides (free_insert).
+
+ Memory / resources
+ M1  dbfile_grow leaked the old `pages` array (calloc'd a new one, never freed).
+ M2  page_vec_clear + page_vec_move leaked the destination buffer.
+ M3  dbfile_close unmapped pages that were never mapped, never freed `pages`,
+     never msync'ed.  database_close skipped the page array.
+ M4  mmap/open/write/lseek/calloc/malloc results unchecked; MAP_FAILED was stored
+     in pages[] and dereferenced later.
+     -> MappedFile checks every call; failed resize restores the old view; the
+        file is pre-allocated (posix_fallocate / SetEndOfFile) so a full disk
+        fails the call instead of faulting later.
+ M5  _erase_region used memcpy through a malloc'ed temp buffer -> removed with the
+     old space blocks.
+
+ Robustness
+ R1  int64_t item counter at header offset 20 (unaligned access, UB on strict
+     targets).  -> every field naturally aligned; accesses use memcpy.
+ R2  hash_djb2 mixed a signed `char`; hash_djb2_n left `c` uninitialised for
+     n == 0; result depended on platform char signedness and size_t width.
+     -> hash_bytes(): unsigned bytes, 32-bit stable hash.
+ R3  dbfile_hash_null grew the file forever on a key without terminating NUL.
+     -> keys/values are length-prefixed (NUL safe); no scan for terminators.
+ R4  database_make_hash_blocks: `while (--n_blocks)` underflows for 0.
+ R5  size_t -> int32_t casts limited records to 2 GiB unchecked; a file size that
+     was not a multiple of page_size lost the last partial page.
+     -> 64-bit offsets, explicit limits (kMaxKeyLen, kMaxValueLen, kMaxFileSize).
+ R6  No crash detection.  -> dirty flag; unclean shutdown triggers verify(true).
+ R7  Reserved identifiers (leading underscore at namespace scope), duplicate and
+     unused includes, dead code (dbfile_write/read/get_place).
+
+New behaviour covered by tests (not part of the original)
+---------------------------------------------------------
+ - Database::verify(repair): block chain, free list, every slot, counters,
+   orphan reclamation after an interrupted put/delete.
+ - trim_on_close: free tail returned to the filesystem.
+ - Mutation while enumerating returns Status::Busy.
+ - Windows: exclusive share mode, remap on growth, FlushViewOfFile.
+
+Test evidence
+-------------
+ - 200,000 randomized put/get/del operations compared against
+   std::unordered_map (binary keys and values, values up to 20 KB), periodic
+   verify(false), reopen, clear, churn/fragmentation bound, 5 MiB value,
+   corruption and foreign-file rejection, orphan recovery, unclean-shutdown copy.
+   Run under -fsanitize=address,undefined with -Wall -Wextra -Wpedantic
+   -Wconversion -Wshadow: clean.
+ - The same suite cross-compiled with mingw-w64 and executed under Wine
+   (Win32 backend; the unclean-shutdown copy case is skipped there because a
+   share-mode-0 file cannot be copied while open).
+ - Not run on real Windows hardware or with MSVC.
+
+Known limits (documented in the header)
+---------------------------------------
+ - No write-ahead log: a crash keeps data but cannot undo a half-finished
+   operation (verify() detects and repairs what it can).
+ - Database is not thread safe; Depot serializes access with a mutex.
+ - An I/O error on a mapped view (disk removed) surfaces as an OS exception,
+   as with any memory-mapped file.
+ - The table never shrinks except through clear().
+
+diff --git a/include/kamoodb.h b/include/kamoodb.h
+index 8956252..515640a 100644
+--- a/include/kamoodb.h
++++ b/include/kamoodb.h
+@@ -1,1148 +1,1697 @@
+-#ifndef KAMOODB_HEADER
+-#define KAMOODB_HEADER
+-
+-#include <stdio.h>
+-#include <stdint.h>
+-#include <stdlib.h>
+-#include <string.h>
+-#include <limits.h>
+-#include <time.h>
+-#include <sys/mman.h>
+-#include <sys/stat.h>
+-#include <sys/socket.h>
+-#include <sys/stat.h>
+-#include <arpa/inet.h>
+-#include <netinet/in.h>
+-#include <assert.h>
+-#include <errno.h>
+-#include <fcntl.h>
+-#include <unistd.h>
+-
+-
+-static int file_exists(const char* path) {
+-	struct stat buffer;
+-	return stat(path, &buffer) == 0;
+-}
+-
+-static ssize_t file_size(const char* path) {
+-	struct stat  sb;
+-	if (stat(path, &sb) == 0) {
+-		return sb.st_size;
+-	}
+-	return -1;
+-}
+-
+-static void create_init_file(const char* path, size_t size) {
+-	int fd = open(path, O_RDWR | O_CREAT, (mode_t)0600);
+-	lseek(fd, size-1, SEEK_SET);
+-	write(fd, "", 1);
+-	lseek(fd, 0, SEEK_SET);
+-	close(fd);
+-}
+-
+-static size_t get_page_size(void) {
+-	return sysconf(_SC_PAGE_SIZE);
+-}
+-
+-#define DJB2_HASH_BASE 5381
+-
+-size_t hash_djb2(const char *str) {
+-    size_t hash = DJB2_HASH_BASE;
+-    int c;
+-
+-    while ((c = *str++))
+-        hash = ((hash << 5) + hash) + c;
+-
+-    return hash;
+-}
+-
+-int hash_djb2_n(const char *str, size_t n, size_t* hash) {
+-	int c;
+-	while(n-- && (c = *str++))
+-		*hash = ((*hash << 5) + *hash) + c;
+-	return c == 0;
+-}
+-
+-static char* str_dupl(const char* src) {
+-	size_t src_size = strlen(src) + 1;
+-	char* newstr = malloc(src_size);
+-	memcpy(newstr, src, src_size);
+-	return newstr;
+-}
+-
+-struct page_vec {
+-	size_t len;
+-	size_t cap;
+-	int32_t* pages;
+-};
+-
+-static const size_t PAGE_VEC_DEF_CAPAC = 50;
+-
+-void page_vec_init(struct page_vec* pvec) {
+-	pvec->len = 0;
+-	pvec->cap = PAGE_VEC_DEF_CAPAC;
+-	pvec->pages = calloc(1, sizeof(int32_t) * pvec->cap);
+-}
+-
+-void page_vec_push(struct page_vec* pvec, int32_t page_n) {
+-	if (pvec->len == pvec->cap) {
+-		pvec->cap *= 2;
+-		pvec->pages = realloc(pvec->pages, sizeof(int32_t) * pvec->cap);
+-	}
+-	pvec->pages[pvec->len++] = page_n;
+-}
+-
+-void page_vec_clear(struct page_vec* pvec) {
+-	memset(pvec->pages, 0, sizeof(int32_t) * pvec->len);
+-	pvec->len = 0;
+-}
+-
+-void page_vec_deinit(struct page_vec* pvec) {
+-	pvec->len = 0;
+-	pvec->cap = PAGE_VEC_DEF_CAPAC;
+-	free(pvec->pages);
+-	pvec->pages = NULL;
+-}
+-
+-void page_vec_move(struct page_vec* dst, struct page_vec* src) {
+-	dst->pages = src->pages;
+-	dst->len = src->len;
+-	dst->cap = src->cap;
+-}
+-
+-enum dbstore_type {
+-	DBSTORE_MEM_MAP
+-	//DBSTORE_FILE, todo, in future
+-	//DBSTORE_IN_MEM todo, in future
+-};
+-
+-struct dbfile {
+-	size_t page_size;
+-	char* filepath;
+-	size_t file_size;
+-	size_t page_count;
+-	size_t page_cap;
+-	char** pages;
+-	int fd;
+-};
+-
+-struct dbcfg {
+-	size_t page_size;
+-	enum dbstore_type ftype;
+-};
+-
+-int dbcfg_validate(const struct dbcfg* cfg) {
+-	if (cfg == NULL) {
+-		return 1;
+-	}
+-	if (cfg->ftype == DBSTORE_MEM_MAP) {
+-		// If using mmap, the offsets must be a multiple of the os page size
+-		if (cfg->page_size > 0 && cfg->page_size % get_page_size() != 0) {
+-			return 0;
+-		}
+-	}
+-	return 1;
+-}
+-
+-int dbfile_open(struct dbfile* dbf, const char* path, struct dbcfg* cfg) {
+-	if(!dbcfg_validate(cfg)) {
+-		return 0;
+-	}
+-	dbf->page_size = cfg != NULL ? cfg->page_size : get_page_size();
+-	if (!file_exists(path)) {
+-		create_init_file(path, dbf->page_size * 1); //todo
+-	}
+-	ssize_t dbsize = file_size(path);
+-	int fd = open(path, O_RDWR | O_CREAT, (mode_t)0600);
+-	if (fd == -1) {
+-		return 0;
+-	}
+-	dbf->filepath = str_dupl(path);
+-	dbf->page_cap = 10;
+-	dbf->file_size = dbsize;
+-	dbf->page_count = dbf->file_size / dbf->page_size;
+-	dbf->page_cap += dbf->page_count;
+-	dbf->fd = fd;
+-	dbf->pages = calloc(1, sizeof(char*) * dbf->page_cap);
+-	for (size_t i = 0; i < dbf->page_count; ++i){
+-		char* pagemap = mmap(0, dbf->page_size, PROT_READ | PROT_WRITE, MAP_SHARED, dbf->fd, i * dbf->page_size);
+-		dbf->pages[i] = pagemap;
+-	}
+-	return 1;
+-}
+-
+-size_t dbfile_grow(struct dbfile* dbf , size_t n_pages) {
+-	if ((dbf->page_count + n_pages) > dbf->page_cap) {
+-		size_t oldcap = dbf->page_cap;
+-		dbf->page_cap += n_pages * 5;
+-		// cannot do realloc because memory MUST be zero'd
+-		char** temp = calloc(1, sizeof(char*) * dbf->page_cap);
+-		memcpy(temp, dbf->pages, sizeof(char*) * oldcap);
+-		dbf->pages = temp;
+-	}
+-	size_t size_increase = n_pages * dbf->page_size;
+-	dbf->file_size += size_increase;
+-	lseek(dbf->fd, dbf->file_size-1, SEEK_SET);
+-	write(dbf->fd, "", 1);
+-	lseek(dbf->fd, 0, SEEK_SET);
+-	size_t prev_page_count = dbf->page_count;
+-	dbf->page_count += n_pages;
+-	return prev_page_count;
+-	// wait for pages to need to be mapped into memory lazily
+-}
+-
+-// todo, allow non linear get of page
+-char* dbfile_get_page(struct dbfile* dbf, size_t n) {
+-	if (n >= dbf->page_count) {
+-		dbfile_grow(dbf, (n - dbf->page_count) + 1);
+-	}
+-	if (dbf->pages[n] == NULL) {
+-		char* pagemap = mmap(0, dbf->page_size, PROT_READ | PROT_WRITE, MAP_SHARED, dbf->fd, n * dbf->page_size);
+-		dbf->pages[n] = pagemap;
+-	}
+-	return dbf->pages[n];
+-}
+-
+-void dbfile_sync_page(struct dbfile* dbf, char* page) {
+-	msync(page, dbf->page_size, MS_SYNC);
+-}
+-
+-int dbfile_get_place(struct dbfile* dbf, size_t offset, size_t* result) {
+-	if (offset >= dbf->file_size) {
+-		return 0;
+-	}
+-	result[0] = offset / dbf->page_size;
+-	result[1] = offset % dbf->page_size;
+-	return 1;
+-}
+-
+-int dbfile_write(struct dbfile* dbf, size_t offset, const char* data, size_t size) {
+-	size_t place[2] = {0};
+-	if (!dbfile_get_place(dbf, offset, place)) {
+-		return 0;
+-	}
+-	size_t cur_page = place[0];
+-	size_t cur_off = place[1];
+-	while (size) {
+-		char* page = dbfile_get_page(dbf, cur_page);
+-		size_t to_write = dbf->page_size - cur_off;
+-		memcpy(page + cur_off, data,  to_write > size ? size : to_write );
+-		size = to_write  > size ? 0 : size - to_write;
+-		data += to_write;
+-		cur_off = 0;
+-		// to do page syncing
+-		dbfile_sync_page(dbf, page);
+-		++cur_page;
+-	}
+-	return 1;
+-}
+-
+-int dbfile_write_po(struct dbfile* dbf, size_t page, size_t offset, const char* data, size_t size) {
+-	size_t cur_page = page;
+-	size_t cur_off = offset;
+-	while (size) {
+-		char* page = dbfile_get_page(dbf, cur_page);
+-		size_t to_write = dbf->page_size - cur_off;
+-		memcpy(page + cur_off, data,  to_write > size ? size : to_write );
+-		size = to_write  > size ? 0 : size - to_write;
+-		data += to_write;
+-		cur_off = 0;
+-		// to do page syncing
+-		++cur_page;
+-	}
+-	return 1;
+-}
+-
+-int dbfile_read_po(struct dbfile* dbf, size_t page, size_t offset, char* data, size_t size) {
+-	size_t cur_page = page;
+-	size_t cur_off = offset;
+-	while (size) {
+-		char* page = dbfile_get_page(dbf, cur_page);
+-		size_t to_read = dbf->page_size - cur_off;
+-		memcpy(data, page + cur_off, to_read > size ? size : to_read );
+-		size = to_read  > size ? 0 : size - to_read;
+-		data += to_read;
+-		cur_off = 0;
+-		++cur_page;
+-	}
+-	return 1;
+-}
+-
+-size_t dbfile_hash_null(struct dbfile* dbf, size_t page, size_t offset) {
+-	size_t cur_page = page;
+-	size_t cur_off = offset;
+-	size_t hashbase = DJB2_HASH_BASE;
+-	int found_null = 0;
+-	while (!found_null) {
+-		char* page = dbfile_get_page(dbf, cur_page);
+-		size_t to_read = dbf->page_size - cur_off;
+-		found_null = hash_djb2_n(page + cur_off, to_read, &hashbase);
+-		cur_off = 0;
+-		++cur_page;
+-	}
+-	return hashbase;
+-}
+-
+-int dbfile_read(struct dbfile* dbf, size_t offset, char* data, size_t size) {
+-	size_t place[2] = {0};
+-	if (!dbfile_get_place(dbf, offset, place)) {
+-		return 0;
+-	}
+-	size_t cur_page = place[0];
+-	size_t cur_off = place[1];
+-	while (size) {
+-		char* page = dbfile_get_page(dbf, cur_page);
+-		size_t to_read = dbf->page_size - cur_off;
+-		memcpy(data, page + cur_off, to_read > size ? size : to_read );
+-		size = to_read  > size ? 0 : size - to_read;
+-		data += to_read;
+-		cur_off = 0;
+-		++cur_page;
+-	}
+-	return 1;
+-}
+-
+-int dbfile_cmp_null(struct dbfile* dbf, size_t page, size_t offset, const char* data, size_t size) {
+-	size_t cur_page = page;
+-	size_t cur_off = offset;
+-	//printf("cur_page %zu cur off %zu\n", cur_page, cur_off);
+-	while (size) {
+-		char* page = dbfile_get_page(dbf, cur_page);
+-		size_t to_read = dbf->page_size - cur_off;
+-		//printf("to read %zu\n", to_read);
+-		if (strncmp(data, page + cur_off, to_read > size ? size : to_read ) != 0) {
+-			return 0;
+-		}
+-		size = to_read  > size ? 0 : size - to_read;
+-		data += to_read;
+-		cur_off = 0;
+-		++cur_page;
+-	}
+-	return 1;
+-}
+-
+-
+-void dbfile_close(struct dbfile* dbf) {
+-	for (size_t i = 0; i < dbf->page_count; ++i){
+-		if(munmap(dbf->pages[i], dbf->page_size) == -1) {
+-			fprintf(stderr, "Failed to unmap page %zu\n", i);
+-		}
+-	}
+-	close(dbf->fd);
+-	dbf->fd = -1;
+-}
+-
+-void dbfile_path_free(struct dbfile* dbf) {
+-	if (dbf->filepath != NULL) {
+-		free(dbf->filepath);
+-		dbf->filepath = NULL;
+-	}
+-}
+-
+-void dbfile_remove(struct dbfile* dbf) {
+-	if (dbf->filepath != NULL) {
+-		remove(dbf->filepath);
+-	}
+-}
+-
+-// storage pointer form
+-// [page number][offset in page][size]
+-// number = 4 bytes
+-// offset in page 4 bytes
+-// size = 4 bytes
+-
+-// hash storage pointer form
+-// [page number][offset in page][size]
+-// number = 4 bytes
+-// offset in page 4 bytes
+-// size = 4 bytes
+-//
+-// hash blocks
+-// * dependent on page size
+-// [next page][hashslot]
+-// hashslot = storage pointer
+-//
+-// storage blocks (optional , can just be free blocks)
+-// [-header-][-list-]
+-// [next page][len][page number...][page number....]
+-//
+-// free blocks
+-// [-header-][-list-]
+-// [next page][len][total free space][storageslot...]
+-// storageslot = storage pointer
+-//
+-// db header
+-// magic string, 4 bytes
+-// [hashblocks root] = 4 bytes
+-// [storageblocks root] = 4 bytes (optional)
+-// [freeblocks root] = 4 bytes
+-// hash block count (for hash modulo)
+-
+-static const char MAGIC_SEQ[] = {'k', 'h', 'o', 'm'};
+-static const size_t STORAGE_PTR_SIZE = sizeof(int32_t) * 3;
+-static const size_t HASHSTORAGE_PTR_SIZE = sizeof(int32_t) * 3;
+-static const size_t HASHSTORAGE_PTR_SIZE_INT = HASHSTORAGE_PTR_SIZE / sizeof(int32_t);
+-static const size_t LEN_BLOCK_HEADER_SIZE = sizeof(int32_t) * 2;
+-static const size_t HASH_BLOCK_HEADER_SIZE = sizeof(int32_t);
+-static const size_t DB_HEADER_PAGE_SIZE_OFF = sizeof(MAGIC_SEQ) + (sizeof(int32_t) * 2);
+-static const size_t DB_HEADER_HASH_LEN_OFF = sizeof(MAGIC_SEQ) + (sizeof(int32_t) * 3);
+-static const size_t DB_HEADER_ITEM_COUNT_OFF = sizeof(MAGIC_SEQ) + (sizeof(int32_t) * 4);
+-static const size_t DB_HEADER_FACT_LIM_OFF = sizeof(MAGIC_SEQ) + (sizeof(int32_t) * 4) + sizeof(int64_t);
+-
+-
+-size_t items_per_block(size_t page_size) {
+-	size_t slot_port = page_size - LEN_BLOCK_HEADER_SIZE;
+-	return (slot_port - (slot_port % STORAGE_PTR_SIZE)) / STORAGE_PTR_SIZE;
+-}
+-
+-size_t hashes_per_block(size_t page_size) {
+-	size_t slot_port = page_size - HASH_BLOCK_HEADER_SIZE;
+-	return (slot_port - (slot_port % HASHSTORAGE_PTR_SIZE)) / HASHSTORAGE_PTR_SIZE;
+-}
+-
+-struct database {
+-	struct dbfile dbf;
+-	struct page_vec hash_pages;
+-};
+-
+-int _has_magic_seq(const char* page) {
+-	return page[0] == MAGIC_SEQ[0] &&
+-	       page[1] == MAGIC_SEQ[1] &&
+-	       page[2] == MAGIC_SEQ[2] &&
+-	       page[3] == MAGIC_SEQ[3];
+-}
+-
+-void _erase_region(char* ptr, size_t off, size_t size, size_t end) {
+-	char* temp = malloc(end - (off + size));
+-	memcpy(temp, ptr + off + size, end - (off + size));
+-	memcpy(ptr + off, temp, end - (off + size));
+-	free(temp);
+-}
+-
+-void _write_storage_ptr(char* ptr, int32_t page, int32_t off, int32_t size) {
+-	int32_t* writer = (int32_t*)ptr;
+-	writer[0] = page;
+-	writer[1] = off;
+-	writer[2] = size;
+-}
+-
+-void _read_storage_ptr(const char* ptr, int32_t* page, int32_t* off, int32_t* size) {
+-	int32_t* writer = (int32_t*)ptr;
+-	*page = writer[0];
+-	*off = writer[1];
+-	*size = writer[2];
+-}
+-
+-void _write_storage_ptr_w(char* ptr, int32_t* input) {
+-	int32_t* writer = (int32_t*)ptr;
+-	writer[0] = input[0];
+-	writer[1] = input[1];
+-	writer[2] = input[2];
+-}
+-
+-void _write_storage_ptr_hash(int32_t* writer, const int32_t* input) {
+-	writer[0] = input[0];
+-	writer[1] = input[1];
+-	writer[2] = input[2];
+-}
+-
+-void _read_storage_ptr_w(const char* ptr, int32_t* output) {
+-	int32_t* writer = (int32_t*)ptr;
+-	output[0] = writer[0];
+-	output[1] = writer[1];
+-	output[2] = writer[2];
+-}
+-
+-void _read_storage_ptr_po(const char* ptr, int32_t size, int32_t* output) {
+-	int32_t* writer = (int32_t*)ptr;
+-	output[0] = writer[0];
+-	output[1] = writer[1];
+-	output[2] = size;
+-}
+-
+-void _shift_storage_ptr(char* ptr, int32_t amount, size_t page_size) {
+-	int32_t* writer = (int32_t*)ptr;
+-	writer[0] += (amount / page_size);
+-	writer[1] += amount;
+-	writer[2] -= amount;
+-}
+-
+-int _has_size_storage_ptr(const char* ptr, int32_t size) {
+-	int32_t* reader = (int32_t*)ptr;
+-	return reader[2] >= size;
+-}
+-
+-int _is_empty_ins_storage_ptr(const int32_t* reader) {
+-	return reader[0] == 0;
+-}
+-
+-int _is_del_storage_ptr(const int32_t* reader) {
+-	return reader[0] == -1;
+-}
+-
+-void _mark_del_storage_ptr(int32_t* reader) {
+-	reader[0] = -1;
+-}
+-
+-int _is_size_zero_storage_ptr(const char* ptr) {
+-	int32_t* reader = (int32_t*)ptr;
+-	return reader[2] == 0;
+-}
+-
+-int32_t database_len_get(const char* block) {
+-	const int32_t* ptr = (const int32_t*)block;
+-	return ptr[1];
+-}
+-
+-void database_len_dec(char* block) {
+-	int32_t* ptr = (int32_t*)block;
+-	ptr[1] -= 1;
+-}
+-
+-void database_len_init(char* block) {
+-	int32_t* ptr = (int32_t*)block;
+-	ptr[0] = -1;
+-	ptr[1] = 0;
+-}
+-
+-void database_hash_init(char* block) {
+-	int32_t* ptr = (int32_t*)block;
+-	ptr[0] = -1;
+-}
+-
+-int32_t database_get_hashroot(struct database* db) {
+-	char* header = dbfile_get_page(&db->dbf, 0);
+-	return *(int32_t*)(header + sizeof(MAGIC_SEQ));
+-}
+-
+-void database_set_hashroot(struct database* db, int32_t new_root) {
+-	char* header = dbfile_get_page(&db->dbf, 0);
+-	*(int32_t*)(header + sizeof(MAGIC_SEQ)) = new_root;
+-}
+-
+-int32_t database_get_spaceroot(struct database* db) {
+-	char* header = dbfile_get_page(&db->dbf, 0);
+-	return *(int32_t*)(header + sizeof(MAGIC_SEQ) + sizeof(int32_t));
+-}
+-
+-size_t database_get_hash_len(struct database* db) {
+-	char* header = dbfile_get_page(&db->dbf, 0);
+-	int32_t hash_block_len = *(int32_t*)(header + DB_HEADER_HASH_LEN_OFF);
+-	return hash_block_len * hashes_per_block(db->dbf.page_size);
+-}
+-
+-int32_t database_get_hash_count(struct database* db) {
+-	char* header = dbfile_get_page(&db->dbf, 0);
+-	int32_t hash_block_len = *(int32_t*)(header + DB_HEADER_HASH_LEN_OFF);
+-	return hash_block_len;
+-}
+-
+-int32_t database_get_page_size(struct database* db) {
+-	char* header = dbfile_get_page(&db->dbf, 0);
+-	int32_t page_size = *(int32_t*)(header + DB_HEADER_PAGE_SIZE_OFF);
+-	return page_size;
+-}
+-
+-int database_get_factor_lim(struct database* db, double* result) {
+-	char* header = dbfile_get_page(&db->dbf, 0);
+-	int32_t fact_lim = *(int32_t*)(header + DB_HEADER_FACT_LIM_OFF);
+-	if (fact_lim > 0) {
+-		*result = 1.0 / (double)fact_lim;
+-		return 1;
+-	}
+-	return 0;
+-}
+-
+-int32_t database_set_factor_lim(struct database* db, int32_t amount) {
+-	char* header = dbfile_get_page(&db->dbf, 0);
+-	int32_t* fact_lim = (int32_t*)(header + DB_HEADER_FACT_LIM_OFF);
+-	*fact_lim = amount;
+-	return amount;
+-}
+-
+-int64_t database_get_item_count(struct database* db) {
+-	char* header = dbfile_get_page(&db->dbf, 0);
+-	int64_t item_len = *(int64_t*)(header + DB_HEADER_ITEM_COUNT_OFF);
+-	return item_len;
+-}
+-
+-int64_t database_inc_item_count(struct database* db, int64_t amount) {
+-	char* header = dbfile_get_page(&db->dbf, 0);
+-	int64_t* item_len = (int64_t*)(header + DB_HEADER_ITEM_COUNT_OFF);
+-	*item_len += amount;
+-	return *item_len;
+-}
+-
+-int64_t database_dec_item_count(struct database* db, int64_t amount) {
+-	char* header = dbfile_get_page(&db->dbf, 0);
+-	int64_t* item_len = (int64_t*)(header + DB_HEADER_ITEM_COUNT_OFF);
+-	*item_len -= amount;
+-	return *item_len;
+-}
+-
+-double database_get_load_factor(struct database* db) {
+-	return (double)database_get_item_count(db) / (double)database_get_hash_len(db);
+-}
+-
+-void database_set_hash_count(struct database* db, int32_t new_count) {
+-	char* header = dbfile_get_page(&db->dbf, 0);
+-	*(int32_t*)(header + DB_HEADER_HASH_LEN_OFF) = new_count;
+-}
+-
+-size_t database_get_hash_block_count(struct database* db) {
+-	int32_t hash_iter = database_get_hashroot(db);
+-	size_t total = 0;
+-	while (hash_iter != -1) {
+-		char* hash_page = dbfile_get_page(&db->dbf, hash_iter);
+-		int32_t* header = (int32_t*)hash_page;
+-		hash_iter = header[0];
+-		++total;
+-	}
+-	return total;
+-}
+-
+-int32_t database_get_hash_block(struct database* db, size_t n) {
+-	return db->hash_pages.pages[n];
+-}
+-
+-size_t database_get_space_block_count(struct database* db) {
+-	int32_t space_iter = database_get_spaceroot(db);
+-	size_t total = 0;
+-	while (space_iter != -1) {
+-		char* space_page = dbfile_get_page(&db->dbf, space_iter);
+-		int32_t* header = (int32_t*)space_page;
+-		space_iter = header[0];
+-		++total;
+-	}
+-	return total;
+-}
+-
+-void database_inc_hash_len(struct database* db) {
+-	char* header = dbfile_get_page(&db->dbf, 0);
+-	int32_t* hash_block_len = (int32_t*)(header + DB_HEADER_HASH_LEN_OFF);
+-	*hash_block_len += 1;
+-}
+-
+-void database_recomp_hash_len(struct database* db) {
+-	size_t new_hash_block_count = database_get_hash_block_count(db);
+-	char* header = dbfile_get_page(&db->dbf, 0);
+-	int32_t* hash_block_len = (int32_t*)(header + DB_HEADER_HASH_LEN_OFF);
+-	*hash_block_len = new_hash_block_count;
+-}
+-
+-int32_t database_find_space_ptr(char* block, int32_t min_size, size_t page_size, int32_t* result) {
+-	char* read_location = block + LEN_BLOCK_HEADER_SIZE;
+-	int32_t len = ((int32_t*)block)[1]; // todo safe function for this
+-	for (int32_t i = 0; i < len; ++i)
+-	{
+-		if (_has_size_storage_ptr(read_location, min_size)) {
+-			_read_storage_ptr_po(read_location, min_size, result);
+-			_shift_storage_ptr(read_location, min_size, page_size);
+-			if (_is_size_zero_storage_ptr(read_location)) {
+-				_erase_region(block, read_location - block, STORAGE_PTR_SIZE, page_size);
+-				database_len_dec(block);
+-			}
+-			return i;
+-		}
+-		read_location += STORAGE_PTR_SIZE;
+-	}
+-	return -1;
+-}
+-
+-int32_t database_find_space_block(struct database* db) {
+-	int32_t space_iter = database_get_spaceroot(db);
+-	while (space_iter != -1) {
+-		char* space_page = dbfile_get_page(&db->dbf, space_iter);
+-		int32_t* header = (int32_t*)space_page;
+-		if(header[1] < items_per_block(db->dbf.page_size)) {
+-			return space_iter;
+-		}
+-		space_iter = header[0];
+-	}
+-	return -1;
+-}
+-
+-int32_t database_find_space_storage(struct database* db, int32_t min_size, int32_t* result) {
+-	int32_t space_iter = database_get_spaceroot(db);
+-	while (space_iter != -1) {
+-		char* space_page = dbfile_get_page(&db->dbf, space_iter);
+-		int32_t* header = (int32_t*)space_page;
+-		if (database_find_space_ptr(space_page, min_size, db->dbf.page_size, result) != -1) {
+-			return 0;
+-		}
+-		space_iter = header[0];
+-	}
+-	return -1;
+-}
+-
+-// access into a len block
+-int32_t* _len_block_read(char* block, int32_t n, int32_t* result) {
+-	int32_t* header = (int32_t*)block;
+-	if (n >= header[1]) {
+-		return NULL;
+-	}
+-	char* read_location = block + LEN_BLOCK_HEADER_SIZE + (n * STORAGE_PTR_SIZE);
+-	_read_storage_ptr_w(read_location, result);
+-	return (int32_t*)read_location;
+-}
+-
+-int32_t* _hash_block_at(char* block, int32_t n) {
+-	char* read_location = block + HASH_BLOCK_HEADER_SIZE + (n * HASHSTORAGE_PTR_SIZE);
+-	return (int32_t*)read_location;
+-}
+-
+-int32_t* _hash_block_begin(char* block) {
+-	return (int32_t*)(block + HASH_BLOCK_HEADER_SIZE);
+-}
+-
+-int32_t* _hash_block_end(char* block, size_t page_size) {
+-	return (int32_t*)(block + HASH_BLOCK_HEADER_SIZE + (hashes_per_block(page_size) * HASHSTORAGE_PTR_SIZE));
+-}
+-
+-void database_place_ptr_in_len_block(char* block, int32_t page, int32_t off, int32_t size) {
+-	int32_t* header = (int32_t*)block;
+-	char* write_location = block + LEN_BLOCK_HEADER_SIZE + (header[1] * STORAGE_PTR_SIZE);
+-	_write_storage_ptr(write_location, page, off, size);
+-	header[1] += 1;
+-}
+-
+-int32_t database_add_space_block(struct database* db) {
+-	int32_t new_block = dbfile_grow(&db->dbf, 1);
+-	database_len_init(dbfile_get_page(&db->dbf, new_block));
+-	int32_t space_iter = database_get_spaceroot(db);
+-	char* space_page = dbfile_get_page(&db->dbf, space_iter);
+-	int32_t* reader = (int32_t*)space_page;
+-	while (reader[0] != -1) {
+-		space_iter = reader[0];
+-		space_page = dbfile_get_page(&db->dbf, space_iter);
+-		reader = (int32_t*)space_page;
+-	}
+-	reader[0] = new_block;
+-	return new_block;
+-}
+-
+-int32_t database_add_hash_block(struct database* db, size_t n_blocks) {
+-	int32_t hash_iter = database_get_hashroot(db);
+-	char* hash_page = dbfile_get_page(&db->dbf, hash_iter);
+-	int32_t* reader = (int32_t*)hash_page;
+-	while (reader[0] != -1) {
+-		hash_iter = reader[0];
+-		hash_page = dbfile_get_page(&db->dbf, hash_iter);
+-		reader = (int32_t*)hash_page;
+-	}
+-	// now at end of list, begin adding
+-	while(n_blocks--) {
+-		int32_t new_block = dbfile_grow(&db->dbf, 1);
+-		database_hash_init(dbfile_get_page(&db->dbf, new_block));
+-		reader[0] = new_block;
+-		hash_iter = reader[0];
+-		hash_page = dbfile_get_page(&db->dbf, hash_iter);
+-		reader = (int32_t*)hash_page;
+-	}
+-	return 1;
+-}
+-// makes a linked list of new hash blocks
+-int32_t database_make_hash_blocks(struct database* db, size_t n_blocks) {
+-	int32_t hash_block_first = dbfile_grow(&db->dbf, 1);
+-	database_hash_init(dbfile_get_page(&db->dbf, hash_block_first));
+-	int32_t hash_iter = hash_block_first;
+-	char* hash_page = dbfile_get_page(&db->dbf, hash_iter);
+-	int32_t* reader = (int32_t*)hash_page;
+-	// now at end of list, begin adding
+-	while(--n_blocks) {
+-		int32_t new_block = dbfile_grow(&db->dbf, 1);
+-		char * got = dbfile_get_page(&db->dbf, new_block);
+-		database_hash_init(got);
+-		reader[0] = new_block;
+-		hash_iter = reader[0];
+-		hash_page = dbfile_get_page(&db->dbf, hash_iter);
+-		reader = (int32_t*)hash_page;
+-	}
+-	return hash_block_first;
+-}
+-
+-// The number of blocks to increase by must be at least 1
+-int32_t database_add_storage_blocks(struct database* db, int32_t size) {
+-	int32_t block_count = (size / db->dbf.page_size) + 1;
+-	int32_t new_block = dbfile_grow(&db->dbf, block_count);
+-
+-	int32_t toadd_to = database_find_space_block(db);
+-	char* adding_space = dbfile_get_page(&db->dbf, toadd_to);
+-	database_place_ptr_in_len_block(adding_space, new_block, 0, block_count * db->dbf.page_size);
+-	return new_block;
+-}
+-
+-int database_allocate_storage(struct database* db, int32_t size, int32_t* result) {
+-	int did_inc = 0;
+-	while (database_find_space_storage(db, size, result) == -1) {
+-		did_inc = 1;
+-		database_add_storage_blocks(db, size);
+-	}
+-	return did_inc;
+-}
+-
+-int database_deallocate_storage(struct database* db, const int32_t* result) {
+-	if (result[0] <= 0) {
+-		return 0;
+-	}
+-
+-	int32_t toadd_to = -1;
+-	toadd_to = database_find_space_block(db);
+-	if (toadd_to == -1) {
+-		toadd_to = database_add_space_block(db);
+-	}
+-	char* adding_space = dbfile_get_page(&db->dbf, toadd_to);
+-	database_place_ptr_in_len_block(adding_space, result[0], result[1], result[2]);
+-	return 1;
+-}
+-
+-int database_compare_key(struct database* db, const char* key, size_t key_size, const int32_t* store_ptr) {
+-	return dbfile_cmp_null(&db->dbf, store_ptr[0], store_ptr[1], key, key_size);
+-}
+-
+-int32_t* database_hash_and_probe(struct database* db, const char* key, size_t key_size,
+-	                            int32_t sblock, int32_t* slot, int put) {
+-	char* page = dbfile_get_page(&db->dbf, sblock);
+-	int32_t* place = _hash_block_at(page, slot == NULL ? 0 : *slot);
+-	if (_is_empty_ins_storage_ptr(place)) {
+-		return place;
+-	} else if(_is_del_storage_ptr(place)) {
+-		if (put) {
+-			return place;
+-		}
+-	} else if (database_compare_key(db, key, key_size, place)) {
+-		return place;
+-	}
+-	int32_t* iter = place;
+-	int32_t* begin = _hash_block_begin(page);
+-	int32_t* end = _hash_block_end(page, db->dbf.page_size);
+-	while (iter != end) {
+-		if (_is_empty_ins_storage_ptr(iter)) {
+-			return iter;
+-		} else if(_is_del_storage_ptr(iter)) {
+-			if (put) {
+-				return iter;
+-			}
+-		} else if (database_compare_key(db, key, key_size, iter)) {
+-			return iter;
+-		}
+-		iter += HASHSTORAGE_PTR_SIZE_INT;
+-	}
+-	iter = begin;
+-	while (iter != place) {
+-		if (_is_empty_ins_storage_ptr(iter)) {
+-			return iter;
+-		} else if(_is_del_storage_ptr(iter)) {
+-			if (put) {
+-				return iter;
+-			}
+-		} else if (database_compare_key(db, key, key_size, iter)) {
+-			return iter;
+-		}
+-		iter += HASHSTORAGE_PTR_SIZE_INT;
+-	}
+-	return NULL;
+-}
+-/**
+- * This function just compares if its empty or not because we know there cannot be a duplicate
+- * */
+-int32_t* database_rehash_and_probe(struct database* db, int32_t sblock, int32_t* slot) {
+-	char* page = dbfile_get_page(&db->dbf, sblock);
+-	int32_t* place = _hash_block_at(page, slot == NULL ? 0 : *slot);
+-	if (_is_empty_ins_storage_ptr(place)) {
+-		return place;
+-	}
+-	int32_t* iter = place;
+-	int32_t* begin = _hash_block_begin(page);
+-	int32_t* end = _hash_block_end(page, db->dbf.page_size);
+-	while (iter != end) {
+-		if (_is_empty_ins_storage_ptr(iter)) {
+-			return iter;
+-		}
+-		iter += HASHSTORAGE_PTR_SIZE_INT;
+-	}
+-	iter = begin;
+-	while (iter != place) {
+-		if (_is_empty_ins_storage_ptr(iter)) {
+-			return iter;
+-		}
+-		iter += HASHSTORAGE_PTR_SIZE_INT;
+-	}
+-	return NULL;
+-}
+-
+-int32_t database_hashlist_get_n(struct database* db, int32_t hash_list, size_t n) {
+-	while (n--) {
+-		char* page = dbfile_get_page(&db->dbf, hash_list);
+-		int32_t* reader = (int32_t*)page;
+-		hash_list = reader[0];
+-	}
+-	return hash_list;
+-}
+-
+-
+-int database_rehash_into(struct database* db, const int32_t* store_ptr, struct page_vec* pvec, size_t hash_size) {
+-	if (store_ptr[0] < 1) {
+-		return 0;
+-	}
+-	size_t rehash = dbfile_hash_null(&db->dbf, store_ptr[0], store_ptr[1]);
+-	size_t hash_slot = rehash % hash_size;
+-	size_t hash_each_block = hashes_per_block(db->dbf.page_size);
+-	int32_t hash_place = hash_slot % hash_each_block;
+-	//int32_t into_block = database_hashlist_get_n(db, hash_list, hash_slot / hash_each_block);
+-	int32_t into_block = pvec->pages[hash_slot / hash_each_block];
+-	int32_t* cur_spot = database_rehash_and_probe(db, into_block, &hash_place);
+-	if (cur_spot != NULL) {
+-		_write_storage_ptr_hash(cur_spot, store_ptr);
+-		return 1;
+-	}
+-	// iterate over other blocks
+-	for (size_t i = 0; i < pvec->len; ++i)
+-	{
+-		int32_t* list_spot = database_rehash_and_probe(db, i, NULL);
+-		if (list_spot != NULL) {
+-			_write_storage_ptr_hash(list_spot, store_ptr);
+-			return 1;
+-		}
+-	}
+-	return 0;
+-}
+-
+-char* database_adv_to_val(struct database* db, const int32_t* store_ptr, size_t key_size) {
+-	int32_t adv_ptr[3];
+-	if (!store_ptr[0])
+-		return NULL;
+-	adv_ptr[0] = store_ptr[0] + (key_size / db->dbf.page_size);
+-	adv_ptr[1] = store_ptr[1] + (key_size % db->dbf.page_size);
+-	adv_ptr[2] = store_ptr[2] - key_size;
+-	char* strbuf = malloc(adv_ptr[2]);
+-	dbfile_read_po(&db->dbf, adv_ptr[0], adv_ptr[1], strbuf, adv_ptr[2]);
+-	return strbuf;
+-}
+-
+-void database_populate_hash_pages(struct database* db, int32_t hash_list, struct page_vec* pv) {
+-	page_vec_clear(pv);
+-	int32_t iter = hash_list;
+-	while (iter != -1) {
+-		page_vec_push(pv, iter);
+-		char* page = dbfile_get_page(&db->dbf, iter);
+-		iter = ((int32_t*)page)[0];
+-	}
+-}
+-
+-int database_expand(struct database* db, size_t n_blocks) {
+-	//printf("Expanding Start %ld\n", time(NULL));
+-	struct page_vec tmpvec;
+-	page_vec_init(&tmpvec);
+-	size_t cur_block_count = database_get_hash_block_count(db);
+-	size_t next_count = (cur_block_count + n_blocks);
+-	size_t next_len = next_count * hashes_per_block(db->dbf.page_size);
+-	int32_t new_hash_lists = database_make_hash_blocks(db, next_count);
+-	database_populate_hash_pages(db, new_hash_lists, &tmpvec);
+-	int32_t old_hash_root = database_get_hashroot(db);
+-	int32_t hashiter = old_hash_root;
+-	while (hashiter != -1) {
+-		char* page = dbfile_get_page(&db->dbf, hashiter);
+-		int32_t* begin = _hash_block_begin(page);
+-		int32_t* end = _hash_block_end(page, db->dbf.page_size);
+-		int32_t* iter = begin;
+-		// to do
+-		while (iter != end) {
+-			database_rehash_into(db, iter, &tmpvec, next_len);
+-			iter += HASHSTORAGE_PTR_SIZE_INT;
+-		}
+-		hashiter = ((int32_t*)(page))[0];
+-	}
+-	// reset the hash list,
+-	database_set_hashroot(db, new_hash_lists);
+-
+-	// turn previous hash list into free blocks
+-	int32_t old_hash_iter = old_hash_root;
+-	while (old_hash_iter != -1) {
+-		int32_t to_free = old_hash_iter;
+-		char* page = dbfile_get_page(&db->dbf, old_hash_iter);
+-		old_hash_iter = ((int32_t*)(page))[0];
+-		int32_t freed_storage[3] = {to_free, 0, db->dbf.page_size};
+-		database_deallocate_storage(db, freed_storage);
+-	}
+-	// now recompute the length
+-	database_recomp_hash_len(db);
+-	page_vec_clear(&db->hash_pages);
+-	page_vec_move(&db->hash_pages, &tmpvec);
+-	//database_populate_hash_pages(db, new_hash_lists, &db->hash_pages);
+-	//printf("Expanding End %ld\n", time(NULL));
+-	return 1;
+-}
+-
+-void database_check_and_maybe_expand(struct database* db) {
+-	double fact = 0.0;
+-	if (database_get_factor_lim(db, &fact)) {
+-		if (database_get_load_factor(db) > fact) {
+-			database_expand(db, database_get_hash_block_count(db));
+-		}
+-	}
+-}
+-
+-int database_put(struct database* db, const char* key, const char* val) {
+-	int32_t storage_place[3];
+-	database_check_and_maybe_expand(db);
+-	size_t key_hash = hash_djb2(key);
+-	size_t key_size = strlen(key) + 1;
+-	size_t val_size = strlen(val) + 1;
+-	size_t total_size = key_size + val_size;
+-	char* buff = calloc(1, total_size);
+-	memcpy(buff, key, key_size);
+-	memcpy(buff + key_size, val, val_size);
+-	database_allocate_storage(db, total_size, storage_place);
+-
+-	dbfile_write_po(&db->dbf, storage_place[0], storage_place[1], buff, total_size);
+-	free(buff);
+-
+-	size_t hash_size = database_get_hash_len(db);
+-	size_t hash_slot = key_hash % hash_size;
+-	size_t hash_each_block = hashes_per_block(db->dbf.page_size);
+-	int32_t hash_place = hash_slot % hash_each_block;
+-	int32_t into_block = database_get_hash_block(db, hash_slot / hash_each_block);
+-	int32_t* found = database_hash_and_probe(db, key, key_size, into_block, &hash_place, 1);
+-	if(found != NULL) {
+-		database_deallocate_storage(db, found);
+-		_write_storage_ptr_hash(found, storage_place);
+-		database_inc_item_count(db, 1);
+-		return 1;
+-	}
+-	int32_t block_iter = database_get_hashroot(db);
+-	while (block_iter != -1) {
+-		found = database_hash_and_probe(db, key, key_size, into_block, NULL, 1);
+-		if(found != NULL) {
+-			database_deallocate_storage(db, found);
+-			_write_storage_ptr_hash(found, storage_place);
+-			database_inc_item_count(db, 1);
+-			return 1;
+-		}
+-		char* hash_page = dbfile_get_page(&db->dbf, block_iter);
+-		int32_t* header = (int32_t*)hash_page;
+-		block_iter = header[0];
+-	}
+-	return 0;
+-}
+-
+-char* database_get(struct database* db, const char* key) {
+-	size_t key_hash = hash_djb2(key);
+-	size_t key_size = strlen(key) + 1;
+-	size_t hash_size = database_get_hash_len(db);
+-	size_t hash_slot = key_hash % hash_size;
+-	size_t hash_each_block = hashes_per_block(db->dbf.page_size);
+-	int32_t hash_place = hash_slot % hash_each_block;
+-	int32_t into_block = database_get_hash_block(db, hash_slot / hash_each_block);
+-
+-	int32_t* found = database_hash_and_probe(db, key, key_size, into_block, &hash_place, 0);
+-	if(found != NULL) {
+-		return database_adv_to_val(db, found, key_size);
+-	}
+-	int32_t block_iter = database_get_hashroot(db);
+-	while (block_iter != -1) {
+-		found = database_hash_and_probe(db, key, key_size, into_block, NULL, 0);
+-		if(found != NULL) {
+-			return database_adv_to_val(db, found, key_size);
+-		}
+-		char* hash_page = dbfile_get_page(&db->dbf, block_iter);
+-		int32_t* header = (int32_t*)hash_page;
+-		block_iter = header[0];
+-	}
+-	return NULL;
+-}
+-
+-int database_del(struct database* db, const char* key) {
+-	size_t key_hash = hash_djb2(key);
+-	size_t key_size = strlen(key) + 1;
+-	size_t hash_size = database_get_hash_len(db);
+-	size_t hash_slot = key_hash % hash_size;
+-	size_t hash_each_block = hashes_per_block(db->dbf.page_size);
+-	int32_t hash_place = hash_slot % hash_each_block;
+-	int32_t into_block = database_get_hash_block(db, hash_slot / hash_each_block);
+-
+-	int32_t* found = database_hash_and_probe(db, key, key_size, into_block, &hash_place, 0);
+-	if(found != NULL) {
+-		database_deallocate_storage(db, found);
+-		_mark_del_storage_ptr(found);
+-		database_dec_item_count(db, 1);
+-		return 1;
+-	}
+-	int32_t block_iter = database_get_hashroot(db);
+-	while (block_iter != -1) {
+-		found = database_hash_and_probe(db, key, key_size, into_block, NULL, 0);
+-		if(found != NULL) {
+-			database_deallocate_storage(db, found);
+-			_mark_del_storage_ptr(found);
+-			database_dec_item_count(db, 1);
+-			return 1;
+-		}
+-		char* hash_page = dbfile_get_page(&db->dbf, block_iter);
+-		int32_t* header = (int32_t*)hash_page;
+-		block_iter = header[0];
+-	}
+-	return 0;
+-}
+-
+-void database_init(struct database* db) {
+-	int32_t roots[2];
+-	int32_t hash_len = 1;
+-	int64_t item_count = 0;
+-	int32_t factor_limit = 2;
+-	struct dbfile* dbf = &db->dbf;
+-	char* header = dbfile_get_page(dbf, 0);
+-	header[0] = MAGIC_SEQ[0];
+-	header[1] = MAGIC_SEQ[1];
+-	header[2] = MAGIC_SEQ[2];
+-	header[3] = MAGIC_SEQ[3];
+-	header += sizeof(MAGIC_SEQ);
+-	int32_t hash_root = dbfile_grow(dbf, 1);
+-	int32_t space_root = dbfile_grow(dbf, 1);
+-	roots[0] = hash_root; // beginning of hash list
+-	roots[1] = space_root; // beginning of space heap
+-	memcpy(header, roots, sizeof(roots));
+-	header += sizeof(roots);
+-	int32_t page_size = dbf->page_size;
+-	memcpy(header, &page_size, sizeof(page_size));
+-	header += sizeof(page_size);
+-	memcpy(header, &hash_len, sizeof(hash_len));
+-	header += sizeof(hash_len);
+-	memcpy(header, &item_count, sizeof(item_count)); // used for load factor
+-	header += sizeof(item_count);
+-	memcpy(header, &factor_limit, sizeof(factor_limit)); // used to tell when to expand
+-	// init roots
+-	char* hash_page = dbfile_get_page(dbf, hash_root);
+-	char* space_page = dbfile_get_page(dbf, space_root);
+-	database_hash_init(hash_page);
+-	database_len_init(space_page);
+-
+-	database_add_storage_blocks(db, page_size); // todo beginning allocation strategy
+-}
+-
+-int database_open(struct database* db, const char* pathfile, struct dbcfg* cfg) {
+-	if (!dbfile_open(&db->dbf, pathfile, cfg))
+-		return 0;
+-	char* header = dbfile_get_page(&db->dbf, 0);
+-	if (!_has_magic_seq(header)) {
+-		database_init(db);
+-	}
+-	db->dbf.page_size = database_get_page_size(db);
+-	page_vec_init(&db->hash_pages);
+-	database_populate_hash_pages(db, database_get_hashroot(db), &db->hash_pages);
+-	return 1;
+-}
+-
+-void database_close(struct database* db) {
+-	dbfile_close(&db->dbf);
+-	dbfile_path_free(&db->dbf);
+-	page_vec_deinit(&db->hash_pages);
+-}
+-
+-void database_close_and_remove(struct database* db) {
+-	dbfile_close(&db->dbf);
+-	dbfile_remove(&db->dbf);
+-	dbfile_path_free(&db->dbf);
+-	page_vec_deinit(&db->hash_pages);
+-}
+-
+-#endif // KAMOODB_HEADER
+\ No newline at end of file
++/**
++ * @file kamoodb.h
++ * @brief KamooDB - embeddable, single-file, memory-mapped key-value store.
++ * @license GPL v2.0 License
++ *
++ * C++20, header-only, structs only. Backends: Win32 file mapping (primary)
++ * and POSIX mmap (used for testing on other platforms).
++ *
++ * @details
++ * - Keys and values are arbitrary byte strings (length-prefixed, NUL safe).
++ * - The whole file is mapped as one contiguous view; every reference inside
++ *   the file is a byte offset, so the view can be remapped when the file grows.
++ * - Open-addressing hash table (linear probing, tombstones, power-of-two
++ *   capacity) whose slots point to records stored in a first-fit heap with
++ *   an address-ordered, coalescing free list.
++ * - Records keep an insertion sequence number, so enumeration order can be
++ *   restored by the caller.
++ * - The file is opened exclusively (Win32 share mode 0 / POSIX flock).
++ * - A dirty flag marks unclean shutdowns; the next open runs verify() and
++ *   reclaims orphaned blocks.
++ *
++ * @warning There is no write-ahead log. A process crash keeps the data (the OS
++ *          owns the mapped pages) but cannot undo a half-finished operation;
++ *          verify() detects structural damage and reports Status::Corrupt.
++ * @warning A Database object is NOT thread safe. Serialize access externally.
++ * @warning Views passed to put() must not point into the mapped file.
++ *
++ * @example
++ * @code{.cpp}
++ * kamoodb::Database db;
++ * if ( db.open( "data.kdb" ) == kamoodb::Status::Ok ) {
++ *     db.put( "key", "value" );
++ *     auto v = db.get( "key" );   // std::optional<std::string>
++ *     db.del( "key" );
++ * }
++ * @endcode
++ *
++ * ---------------------------------------------------------------------------
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation; version 2 of the License.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License along
++ * with this program; if not, write to the Free Software Foundation, Inc.,
++ * 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
++ *
++ * ---------------------------------------------------------------------------
++ *
++ * Third-party notice (preserved as required by the MIT License):
++ *
++ * This file is derived from KamooDB (include/kamoodb.h), https://github.com/jweinst1/KamooDB
++ *
++ * MIT License
++ *
++ * Copyright (c) 2024 Josh Weinstein
++ *
++ * Permission is hereby granted, free of charge, to any person obtaining a copy
++ * of this software and associated documentation files (the "Software"), to deal
++ * in the Software without restriction, including without limitation the rights
++ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++ * copies of the Software, and to permit persons to whom the Software is
++ * furnished to do so, subject to the following conditions:
++ *
++ * The above copyright notice and this permission notice shall be included in all
++ * copies or substantial portions of the Software.
++ *
++ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++ * SOFTWARE.
++ */
++
++#pragma once
++
++#include <algorithm>
++#include <bit>
++#include <cstddef>
++#include <cstdint>
++#include <cstring>
++#include <filesystem>
++#include <limits>
++#include <optional>
++#include <string>
++#include <string_view>
++#include <type_traits>
++#include <vector>
++
++#if defined( _WIN32 )
++	#ifndef WIN32_LEAN_AND_MEAN
++		#define WIN32_LEAN_AND_MEAN
++	#endif
++	#ifndef NOMINMAX
++		#define NOMINMAX
++	#endif
++	#include <windows.h>
++#else
++	#include <cerrno>
++	#include <fcntl.h>
++	#include <sys/file.h>
++	#include <sys/mman.h>
++	#include <sys/stat.h>
++	#include <unistd.h>
++#endif
++
++namespace kamoodb {
++
++static_assert( std::endian::native == std::endian::little, "KamooDB file format is little-endian only" );
++
++
++
++/* ========================================================================== */
++/*  Status, options, constants                                                */
++/* ========================================================================== */
++
++/**
++ * @brief Result codes returned by every fallible operation.
++ */
++enum struct Status : int {
++	Ok = 0,     ///< Success.
++	NotFound,   ///< Key (or file) does not exist.
++	InvalidArg, ///< Empty key, key/value too large, etc.
++	IoError,    ///< Operating system I/O failure.
++	NoSpace,    ///< Disk full or address space exhausted.
++	BadFormat,  ///< File is not a KamooDB v2 file (wrong magic/version).
++	Corrupt,    ///< Structural damage detected inside the file.
++	Locked,     ///< File is open in another handle/process.
++	Busy,       ///< Mutation attempted while iterating.
++	NotOpen     ///< Database is not open.
++};
++
++/**
++ * @brief Human readable name of a Status.
++ * @param s Status code.
++ * @return Static string, never null.
++ */
++[[nodiscard]] inline const char *to_string( Status s ) noexcept {
++	switch ( s ) {
++		case Status::Ok:         return "Ok";
++		case Status::NotFound:   return "NotFound";
++		case Status::InvalidArg: return "InvalidArg";
++		case Status::IoError:    return "IoError";
++		case Status::NoSpace:    return "NoSpace";
++		case Status::BadFormat:  return "BadFormat";
++		case Status::Corrupt:    return "Corrupt";
++		case Status::Locked:     return "Locked";
++		case Status::Busy:       return "Busy";
++		case Status::NotOpen:    return "NotOpen";
++	}
++	return "Unknown";
++}
++
++/**
++ * @brief Open options.
++ *
++ * Replaces the original `dbcfg` (page size / store type). Pages no longer
++ * exist: the file is a single mapped view, so the Windows 64 KiB mapping
++ * granularity no longer constrains the format.
++ */
++struct Options {
++	/// Initial size of a newly created file (rounded up to 4 KiB, minimum 4 KiB).
++	std::uint64_t initial_size = 64 * 1024;
++	/// Create the file when it does not exist.
++	bool create = true;
++	/// Refuse to share the file with other handles/processes.
++	bool exclusive = true;
++	/// Flush the view after every mutating call (slow, survives power loss).
++	bool sync_on_write = false;
++	/// Run a full verification on every open (otherwise only after an unclean shutdown).
++	bool verify = false;
++	/// Give unused tail space back to the filesystem on close.
++	bool trim_on_close = true;
++};
++
++/**
++ * @brief Read-only view of one stored key/value pair.
++ *
++ * Views are only valid inside the enumeration callback.
++ */
++struct Entry {
++	std::string_view key;   ///< Key bytes.
++	std::string_view value; ///< Value bytes.
++	std::uint64_t    seq;   ///< Insertion sequence (kept when a value is updated).
++};
++
++/**
++ * @brief Snapshot of internal counters (see Database::stats()).
++ */
++struct Stats {
++	std::uint64_t count;          ///< Live items.
++	std::uint64_t tombstones;     ///< Deleted slots still occupying the table.
++	std::uint64_t table_capacity; ///< Number of hash slots.
++	std::uint64_t file_size;      ///< Mapped file size in bytes.
++	std::uint64_t free_bytes;     ///< Bytes inside free heap blocks.
++};
++
++inline constexpr char          kMagic[8]     = { 'K', 'A', 'M', 'O', 'O', 'D', 'B', '2' };
++inline constexpr std::uint32_t kVersion      = 2;
++inline constexpr std::uint64_t kHeaderSize   = 128;
++inline constexpr std::uint64_t kAlign        = 16;
++inline constexpr std::uint64_t kBlockHeader  = 16; ///< {u64 block size, u64 tag-or-next}
++inline constexpr std::uint64_t kMinBlock     = 16;
++inline constexpr std::uint64_t kRecHeader    = 16; ///< {u32 key len, u32 value len, u64 seq}
++inline constexpr std::uint64_t kSlotSize     = 16; ///< {u64 record offset, u32 hash, u32 reserved}
++inline constexpr std::uint64_t kAllocTag     = ~std::uint64_t{ 0 };
++inline constexpr std::uint64_t kSlotEmpty    = 0;
++inline constexpr std::uint64_t kSlotTomb     = 1;
++inline constexpr std::uint64_t kMinTableCap  = 16;
++inline constexpr std::uint64_t kMaxTableCap  = std::uint64_t{ 1 } << 30;
++inline constexpr std::size_t   kMaxKeyLen    = std::size_t{ 1 } << 16;
++inline constexpr std::size_t   kMaxValueLen  = std::size_t{ 1 } << 30;
++inline constexpr std::uint64_t kGrowStep     = 64 * 1024;
++inline constexpr std::uint64_t kMaxGrow      = 64ull * 1024 * 1024;
++inline constexpr std::uint64_t kMaxFileSize  = sizeof( void * ) >= 8 ? ( 1ull << 40 ) : ( 1ull << 30 );
++inline constexpr std::uint32_t kFlagDirty    = 1;
++
++/**
++ * @brief Byte offsets of the header fields (all little-endian, 8-byte aligned).
++ *
++ * The original layout placed an int64 at offset 20 (unaligned); every field
++ * here sits on its natural alignment.
++ */
++struct Hdr {
++	static constexpr std::uint64_t magic       = 0;  ///< char[8]
++	static constexpr std::uint64_t version     = 8;  ///< u32
++	static constexpr std::uint64_t header_size = 12; ///< u32
++	static constexpr std::uint64_t count       = 16; ///< u64 live items
++	static constexpr std::uint64_t tombs       = 24; ///< u64 tombstones
++	static constexpr std::uint64_t table_off   = 32; ///< u64 payload offset of the slot array
++	static constexpr std::uint64_t table_cap   = 40; ///< u64 slot count (power of two)
++	static constexpr std::uint64_t free_head   = 48; ///< u64 first free block (0 = none)
++	static constexpr std::uint64_t next_seq    = 56; ///< u64 next insertion sequence
++	static constexpr std::uint64_t flags       = 64; ///< u32
++};
++
++/**
++ * @brief Round @p v up to a multiple of power-of-two @p a.
++ */
++[[nodiscard]] constexpr std::uint64_t align_up( std::uint64_t v, std::uint64_t a ) noexcept {
++	return ( v + a - 1 ) & ~( a - 1 );
++}
++
++/**
++ * @brief 32-bit hash of a byte string (FNV-1a 64 folded + murmur3 finalizer).
++ *
++ * Original: hash_djb2 / hash_djb2_n.
++ * Fix: bytes are hashed as unsigned (the original mixed a signed `char`, so
++ * the hash differed between platforms) and the hash is stable on disk.
++ *
++ * @param s Bytes to hash.
++ * @return Hash value.
++ */
++[[nodiscard]] inline std::uint32_t hash_bytes( std::string_view s ) noexcept {
++	std::uint64_t h = 0xcbf29ce484222325ull;
++	for ( unsigned char c : s ) {
++		h ^= c;
++		h *= 0x100000001b3ull;
++	}
++	auto x = static_cast<std::uint32_t>( h ^ ( h >> 32 ) );
++	x ^= x >> 16;
++	x *= 0x85ebca6bu;
++	x ^= x >> 13;
++	x *= 0xc2b2ae35u;
++	x ^= x >> 16;
++	return x;
++}
++
++
++
++/* ========================================================================== */
++/*  MappedFile: one contiguous read/write view of a file                      */
++/* ========================================================================== */
++
++/**
++ * @brief Whole-file memory mapping with bounds-checked accessors.
++ *
++ * Replaces the original `dbfile` (per-page mmap). Every access goes through
++ * load/store/ptr/view, which validate the range and raise `fault` instead of
++ * touching memory outside the view.
++ */
++struct MappedFile {
++	std::filesystem::path path;      ///< Path given to open().
++	unsigned char        *base = nullptr; ///< First byte of the view (null when not mapped).
++	std::uint64_t         size = 0;       ///< Size of the view in bytes.
++	std::uint64_t         file_len = 0;   ///< Current length of the file on disk.
++	mutable bool          fault = false;  ///< Set when an out-of-range access was detected.
++
++#if defined( _WIN32 )
++	HANDLE file_handle = INVALID_HANDLE_VALUE; ///< CreateFileW handle.
++	HANDLE map_handle  = nullptr;              ///< CreateFileMappingW handle.
++#else
++	int fd = -1; ///< POSIX descriptor.
++#endif
++
++	MappedFile() = default;
++	MappedFile( const MappedFile & ) = delete;
++	MappedFile &operator=( const MappedFile & ) = delete;
++	~MappedFile() { close(); }
++
++	/** @return true when a view is mapped. */
++	[[nodiscard]] bool is_open() const noexcept { return base != nullptr; }
++
++	/**
++	 * @brief Overflow-safe range check against the view size.
++	 */
++	[[nodiscard]] bool in_range( std::uint64_t off, std::uint64_t len ) const noexcept {
++		return len <= size && off <= size - len;
++	}
++
++	/**
++	 * @brief Pointer to @p len bytes at @p off, or nullptr (and fault) if out of range.
++	 */
++	[[nodiscard]] unsigned char *ptr( std::uint64_t off, std::uint64_t len ) const noexcept {
++		if ( !in_range( off, len ) ) {
++			fault = true;
++			return nullptr;
++		}
++		return base + off;
++	}
++
++	/**
++	 * @brief Read a trivially copyable value (unaligned-safe).
++	 * @return The value, or a zero value (and fault) when out of range.
++	 */
++	template <class T>
++	[[nodiscard]] T load( std::uint64_t off ) const noexcept {
++		static_assert( std::is_trivially_copyable_v<T> );
++		T v{};
++		if ( !in_range( off, sizeof( T ) ) ) {
++			fault = true;
++			return v;
++		}
++		std::memcpy( &v, base + off, sizeof( T ) );
++		return v;
++	}
++
++	/**
++	 * @brief Write a trivially copyable value (unaligned-safe, ignored and faulted when out of range).
++	 */
++	template <class T>
++	void store( std::uint64_t off, T v ) noexcept {
++		static_assert( std::is_trivially_copyable_v<T> );
++		if ( !in_range( off, sizeof( T ) ) ) {
++			fault = true;
++			return;
++		}
++		std::memcpy( base + off, &v, sizeof( T ) );
++	}
++
++	/**
++	 * @brief Bounds-checked string_view into the mapping (empty + fault on error).
++	 */
++	[[nodiscard]] std::string_view view( std::uint64_t off, std::uint64_t len ) const noexcept {
++		const unsigned char *p = ptr( off, len );
++		if ( p == nullptr )
++			return {};
++		return { reinterpret_cast<const char *>( p ), static_cast<std::size_t>( len ) };
++	}
++
++	/**
++	 * @brief Open (and optionally create) a file and map it completely.
++	 *
++	 * Original: dbfile_open / create_init_file.
++	 * Fix: every system call is checked; a zero-length file is extended before
++	 * mapping; the file is locked exclusively when requested.
++	 *
++	 * @param p       File path.
++	 * @param o       Options.
++	 * @param created Set to true when a new, empty file was created.
++	 * @return Status::Ok, NotFound, Locked, IoError or NoSpace.
++	 */
++	Status open( const std::filesystem::path &p, const Options &o, bool &created ) {
++		close();
++		path    = p;
++		fault   = false;
++		created = false;
++
++#if defined( _WIN32 )
++		const DWORD share = o.exclusive ? 0 : ( FILE_SHARE_READ | FILE_SHARE_WRITE );
++		file_handle = CreateFileW( p.c_str(), GENERIC_READ | GENERIC_WRITE, share, nullptr,
++			o.create ? OPEN_ALWAYS : OPEN_EXISTING,
++			FILE_ATTRIBUTE_NORMAL | FILE_FLAG_RANDOM_ACCESS, nullptr );
++
++		if ( file_handle == INVALID_HANDLE_VALUE ) {
++			const DWORD e = GetLastError();
++			if ( e == ERROR_SHARING_VIOLATION || e == ERROR_LOCK_VIOLATION )
++				return Status::Locked;
++			if ( e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND )
++				return Status::NotFound;
++			return Status::IoError;
++		}
++
++		LARGE_INTEGER li{};
++		if ( !GetFileSizeEx( file_handle, &li ) ) {
++			close();
++			return Status::IoError;
++		}
++		file_len = static_cast<std::uint64_t>( li.QuadPart );
++#else
++		fd = ::open( p.c_str(), O_RDWR | ( o.create ? O_CREAT : 0 ) | O_CLOEXEC, 0600 );
++		if ( fd < 0 )
++			return errno == ENOENT ? Status::NotFound : Status::IoError;
++
++		if ( o.exclusive && ::flock( fd, LOCK_EX | LOCK_NB ) != 0 ) {
++			const int e = errno;
++			close();
++			return e == EWOULDBLOCK ? Status::Locked : Status::IoError;
++		}
++
++		struct stat st{};
++		if ( ::fstat( fd, &st ) != 0 ) {
++			close();
++			return Status::IoError;
++		}
++		file_len = static_cast<std::uint64_t>( st.st_size );
++#endif
++
++		if ( file_len == 0 ) {
++			created = true;
++			const std::uint64_t target = align_up( ( std::max )( o.initial_size, std::uint64_t{ 4096 } ), 4096 );
++			if ( target > kMaxFileSize || !set_len( target ) ) {
++				close();
++				return Status::NoSpace;
++			}
++		}
++
++		if ( file_len > kMaxFileSize ) {
++			close();
++			return Status::NoSpace;
++		}
++
++		const Status s = map_view( file_len );
++		if ( s != Status::Ok )
++			close();
++		return s;
++	}
++
++	/**
++	 * @brief Grow or shrink the file and remap the view.
++	 *
++	 * Every pointer obtained before this call is invalid afterwards.
++	 * On failure the previous size is restored when possible; if even that
++	 * fails the file is left unmapped (is_open() == false).
++	 *
++	 * Original: dbfile_grow.
++	 * Fix: checks every call, no leaked page table, file length and mapping
++	 * stay consistent.
++	 */
++	Status resize( std::uint64_t new_size ) {
++		if ( !is_open() )
++			return Status::NotOpen;
++		if ( new_size > kMaxFileSize )
++			return Status::NoSpace;
++
++		const std::uint64_t old = size;
++		unmap_view();
++
++		if ( !set_len( new_size ) ) {
++			if ( map_view( old ) != Status::Ok )
++				return Status::IoError;
++			return Status::NoSpace;
++		}
++
++		const Status s = map_view( new_size );
++		if ( s != Status::Ok ) {
++			( void )set_len( old );
++			( void )map_view( old );
++			return s;
++		}
++		return Status::Ok;
++	}
++
++	/**
++	 * @brief Push dirty pages to the file.
++	 * @param durable Also ask the OS to flush its file buffers to disk.
++	 *
++	 * Original: dbfile_sync_page (called page by page, only from one writer).
++	 */
++	Status flush( bool durable ) noexcept {
++		if ( !is_open() )
++			return Status::NotOpen;
++#if defined( _WIN32 )
++		if ( !FlushViewOfFile( base, 0 ) )
++			return Status::IoError;
++		if ( durable && !FlushFileBuffers( file_handle ) )
++			return Status::IoError;
++#else
++		( void )durable;
++		if ( ::msync( base, static_cast<std::size_t>( size ), MS_SYNC ) != 0 )
++			return Status::IoError;
++#endif
++		return Status::Ok;
++	}
++
++	/**
++	 * @brief Flush, unmap and close the file.
++	 * @param truncate_to When non-zero and smaller than the file, the file is cut to this length.
++	 *
++	 * Original: dbfile_close (unmapped never-mapped pages, never flushed or freed memory).
++	 */
++	void close( std::uint64_t truncate_to = 0 ) noexcept {
++		if ( base != nullptr )
++			( void )flush( true );
++		unmap_view();
++
++#if defined( _WIN32 )
++		if ( file_handle != INVALID_HANDLE_VALUE ) {
++			if ( truncate_to != 0 && truncate_to < file_len )
++				( void )set_len( truncate_to );
++			CloseHandle( file_handle );
++			file_handle = INVALID_HANDLE_VALUE;
++		}
++#else
++		if ( fd >= 0 ) {
++			if ( truncate_to != 0 && truncate_to < file_len )
++				( void )set_len( truncate_to );
++			::close( fd );
++			fd = -1;
++		}
++#endif
++		file_len = 0;
++	}
++
++	/* Platform primitives below are implementation details of this struct
++	 * (public only because the project uses plain structs). Do not call them
++	 * from outside. */
++
++	/**
++	 * @brief Set the length of the file on disk (reserves space when growing).
++	 */
++	bool set_len( std::uint64_t len ) noexcept {
++#if defined( _WIN32 )
++		LARGE_INTEGER li{};
++		li.QuadPart = static_cast<LONGLONG>( len );
++		if ( !SetFilePointerEx( file_handle, li, nullptr, FILE_BEGIN ) )
++			return false;
++		if ( !SetEndOfFile( file_handle ) )
++			return false;
++#else
++		if ( len > file_len ) {
++			// Reserve blocks now: a sparse file would raise SIGBUS later when the disk is full.
++			const int r = ::posix_fallocate( fd, 0, static_cast<off_t>( len ) );
++			if ( r != 0 && r != EOPNOTSUPP && r != EINVAL )
++				return false;
++			if ( r != 0 && ::ftruncate( fd, static_cast<off_t>( len ) ) != 0 )
++				return false;
++		}
++		else if ( ::ftruncate( fd, static_cast<off_t>( len ) ) != 0 )
++			return false;
++#endif
++		file_len = len;
++		return true;
++	}
++
++	/**
++	 * @brief Create the mapping object and the view for the first @p len bytes.
++	 */
++	Status map_view( std::uint64_t len ) noexcept {
++		if ( len == 0 || len > static_cast<std::uint64_t>( ( std::numeric_limits<std::size_t>::max )() ) )
++			return Status::NoSpace;
++#if defined( _WIN32 )
++		map_handle = CreateFileMappingW( file_handle, nullptr, PAGE_READWRITE,
++			static_cast<DWORD>( len >> 32 ), static_cast<DWORD>( len & 0xFFFFFFFFull ), nullptr );
++		if ( map_handle == nullptr )
++			return Status::NoSpace;
++
++		void *v = MapViewOfFile( map_handle, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, static_cast<SIZE_T>( len ) );
++		if ( v == nullptr ) {
++			CloseHandle( map_handle );
++			map_handle = nullptr;
++			return Status::NoSpace;
++		}
++#else
++		void *v = ::mmap( nullptr, static_cast<std::size_t>( len ), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0 );
++		if ( v == MAP_FAILED )
++			return Status::NoSpace;
++#endif
++		base = static_cast<unsigned char *>( v );
++		size = len;
++		return Status::Ok;
++	}
++
++	/**
++	 * @brief Drop the view (size becomes 0 so stale accessors fail their range check).
++	 */
++	void unmap_view() noexcept {
++#if defined( _WIN32 )
++		if ( base != nullptr )
++			UnmapViewOfFile( base );
++		if ( map_handle != nullptr ) {
++			CloseHandle( map_handle );
++			map_handle = nullptr;
++		}
++#else
++		if ( base != nullptr )
++			::munmap( base, static_cast<std::size_t>( size ) );
++#endif
++		base = nullptr;
++		size = 0;
++	}
++};
++
++
++
++/* ========================================================================== */
++/*  Database                                                                  */
++/* ========================================================================== */
++
++/**
++ * @brief Result of Database::verify().
++ */
++struct VerifyReport {
++	Status        status     = Status::Ok; ///< Ok, Corrupt or NotOpen.
++	std::uint64_t blocks     = 0;          ///< Heap blocks walked.
++	std::uint64_t free_blocks = 0;         ///< Free heap blocks.
++	std::uint64_t live       = 0;          ///< Live items found in the table.
++	std::uint64_t tombstones = 0;          ///< Tombstones found in the table.
++	std::uint64_t orphans    = 0;          ///< Allocated blocks referenced by nothing.
++	std::uint64_t reclaimed  = 0;          ///< Orphans returned to the free list (repair only).
++	bool          repaired   = false;      ///< Counters, free list or orphans were fixed.
++};
++
++/**
++ * @brief The key-value database.
++ *
++ * File layout (all integers little-endian, every block 16-byte aligned):
++ * @code
++ * [ header 128 B ][ block ][ block ] ... [ block ]      (blocks tile the file)
++ *
++ * block   = { u64 size (incl. 16 B header), u64 tag } + payload
++ *           tag == kAllocTag  -> allocated
++ *           otherwise         -> free, tag is the offset of the next free block
++ * record  = block with payload { u32 key_len, u32 value_len, u64 seq, key, value }
++ * table   = block with payload of table_cap slots { u64 record block offset, u32 hash, u32 0 }
++ *           record offset 0 = empty, 1 = tombstone
++ * @endcode
++ *
++ * Original: struct database. The hash blocks / space blocks / page_vec
++ * machinery was replaced because it could not be repaired in place (see the
++ * accompanying patch for the full list of fixed defects).
++ */
++struct Database {
++	MappedFile            file;           ///< The mapped file.
++	Options               opts{};         ///< Options given to open().
++	mutable std::uint32_t iterating = 0;  ///< Non-zero while for_each() runs.
++
++	static constexpr std::uint64_t npos = ~std::uint64_t{ 0 }; ///< "No slot" marker.
++
++	/**
++	 * @brief Result of a table probe.
++	 */
++	struct Probe {
++		bool          found = false; ///< Key exists.
++		std::uint64_t idx   = npos;  ///< Slot index of the key when found.
++		std::uint64_t ins   = npos;  ///< First reusable slot (tombstone or empty) seen.
++	};
++
++	/**
++	 * @brief RAII marker that blocks mutation while enumerating.
++	 */
++	struct IterGuard {
++		const Database &db;
++		explicit IterGuard( const Database &d ) noexcept : db( d ) { ++db.iterating; }
++		~IterGuard() { --db.iterating; }
++		IterGuard( const IterGuard & ) = delete;
++		IterGuard &operator=( const IterGuard & ) = delete;
++	};
++
++	Database() = default;
++	Database( const Database & ) = delete;
++	Database &operator=( const Database & ) = delete;
++	~Database() { close(); }
++
++
++
++	/* ---------------------------------------------------------------------- */
++	/*  Internal helpers                                                      */
++	/* ---------------------------------------------------------------------- */
++
++	/** @brief Read a u64 at @p off. */
++	[[nodiscard]] std::uint64_t rd64( std::uint64_t off ) const noexcept { return file.load<std::uint64_t>( off ); }
++
++	/** @brief Write a u64 at @p off. */
++	void wr64( std::uint64_t off, std::uint64_t v ) noexcept { file.store<std::uint64_t>( off, v ); }
++
++	/**
++	 * @brief Translate a pending range fault into Status::Corrupt.
++	 */
++	[[nodiscard]] Status check( Status s ) const noexcept {
++		if ( file.fault ) {
++			file.fault = false;
++			return Status::Corrupt;
++		}
++		return s;
++	}
++
++	/**
++	 * @brief Like check(), and flushes when sync_on_write is set and the call mutated data.
++	 */
++	[[nodiscard]] Status done( Status s, bool mutated ) noexcept {
++		s = check( s );
++		if ( s == Status::Ok && mutated && opts.sync_on_write )
++			return file.flush( true );
++		return s;
++	}
++
++	/** @brief Point the free list (or the header) at @p next, coming from @p prev. */
++	void link_free( std::uint64_t prev, std::uint64_t next ) noexcept {
++		if ( prev == 0 )
++			wr64( Hdr::free_head, next );
++		else
++			wr64( prev + 8, next );
++	}
++
++	/**
++	 * @brief Insert a block into the address-ordered free list, merging with neighbours.
++	 *
++	 * Original: database_deallocate_storage (appended to an unordered list and
++	 * never merged, so the file fragmented forever).
++	 */
++	void free_insert( std::uint64_t off, std::uint64_t sz ) noexcept {
++		std::uint64_t prev  = 0;
++		std::uint64_t cur   = rd64( Hdr::free_head );
++		std::uint64_t guard = file.size / kAlign + 2;
++
++		while ( cur != 0 && cur < off ) {
++			if ( guard-- == 0 || !file.in_range( cur, kBlockHeader ) ) {
++				file.fault = true;
++				return;
++			}
++			prev = cur;
++			cur  = rd64( cur + 8 );
++		}
++
++		// Overlap with a neighbour means a double free or a damaged list.
++		if ( cur != 0 && ( cur == off || off + sz > cur ) ) {
++			file.fault = true;
++			return;
++		}
++		if ( prev != 0 && prev + rd64( prev ) > off ) {
++			file.fault = true;
++			return;
++		}
++
++		std::uint64_t next = cur;
++		if ( cur != 0 && off + sz == cur ) {
++			sz += rd64( cur );
++			next = rd64( cur + 8 );
++		}
++
++		if ( prev != 0 && prev + rd64( prev ) == off ) {
++			wr64( prev, rd64( prev ) + sz );
++			wr64( prev + 8, next );
++		}
++		else {
++			wr64( off, sz );
++			wr64( off + 8, next );
++			link_free( prev, off );
++		}
++	}
++
++	/**
++	 * @brief Return an allocated block to the heap.
++	 * @param off Block offset (as returned by alloc()).
++	 */
++	void free_block( std::uint64_t off ) noexcept {
++		if ( !file.in_range( off, kBlockHeader ) || rd64( off + 8 ) != kAllocTag ) {
++			file.fault = true;
++			return;
++		}
++		const std::uint64_t sz = rd64( off );
++		if ( sz < kMinBlock || ( sz % kAlign ) != 0 || !file.in_range( off, sz ) ) {
++			file.fault = true;
++			return;
++		}
++		free_insert( off, sz );
++	}
++
++	/**
++	 * @brief Extend the file so that at least @p need contiguous bytes become free.
++	 *
++	 * Original: dbfile_grow (leaked the page table, ignored write() errors and
++	 * grew by single pages).
++	 */
++	Status grow_heap( std::uint64_t need ) noexcept {
++		const std::uint64_t old = file.size;
++		std::uint64_t step = ( std::max )( { need, ( std::min )( old, kMaxGrow ), kGrowStep } );
++		step = align_up( step, 4096 );
++
++		if ( step > kMaxFileSize || old > kMaxFileSize - step )
++			return Status::NoSpace;
++
++		const Status s = file.resize( old + step );
++		if ( s != Status::Ok )
++			return s;
++
++		free_insert( old, step );
++		return Status::Ok;
++	}
++
++	/**
++	 * @brief First-fit allocation of a block with @p payload usable bytes.
++	 *
++	 * Original: database_allocate_storage / database_find_space_*. Fixes: offsets
++	 * are 64-bit byte offsets (no page/offset overflow in _shift_storage_ptr),
++	 * the loop terminates when the disk is full, and the remainder of a split
++	 * block stays on the list.
++	 *
++	 * @param payload Bytes needed after the 16-byte block header.
++	 * @param st      Set to the failure reason when 0 is returned.
++	 * @return Block offset, or 0 on failure.
++	 */
++	std::uint64_t alloc( std::uint64_t payload, Status &st ) noexcept {
++		st = Status::Ok;
++		if ( payload > kMaxFileSize ) {
++			st = Status::NoSpace;
++			return 0;
++		}
++		const std::uint64_t total = align_up( payload + kBlockHeader, kAlign );
++
++		for ( int attempt = 0; attempt < 2; ++attempt ) {
++			std::uint64_t prev  = 0;
++			std::uint64_t cur   = rd64( Hdr::free_head );
++			std::uint64_t guard = file.size / kAlign + 2;
++
++			while ( cur != 0 ) {
++				if ( guard-- == 0 || !file.in_range( cur, kBlockHeader ) ) {
++					st = Status::Corrupt;
++					return 0;
++				}
++				const std::uint64_t bsz  = rd64( cur );
++				const std::uint64_t next = rd64( cur + 8 );
++
++				if ( bsz < kMinBlock || ( bsz % kAlign ) != 0 || !file.in_range( cur, bsz ) ) {
++					st = Status::Corrupt;
++					return 0;
++				}
++
++				if ( bsz >= total ) {
++					const std::uint64_t rest = bsz - total;
++
++					if ( rest >= kMinBlock ) {
++						const std::uint64_t tail = cur + total;
++						wr64( tail, rest );
++						wr64( tail + 8, next );
++						link_free( prev, tail );
++						wr64( cur, total );
++					}
++					else
++						link_free( prev, next );
++
++					wr64( cur + 8, kAllocTag );
++					return file.fault ? 0 : cur;
++				}
++
++				prev = cur;
++				cur  = next;
++			}
++
++			st = grow_heap( total );
++			if ( st != Status::Ok )
++				return 0;
++		}
++
++		st = Status::NoSpace;
++		return 0;
++	}
++
++	/**
++	 * @brief Decode and validate a record block.
++	 *
++	 * Original: database_adv_to_val / database_compare_key (compared keys with
++	 * strncmp across page boundaries and trusted every stored size).
++	 *
++	 * @return false (and sets file.fault) when the block is not a valid record.
++	 */
++	bool read_rec( std::uint64_t rec, Entry &e ) const noexcept {
++		if ( rec < kHeaderSize || !file.in_range( rec, kBlockHeader + kRecHeader ) ) {
++			file.fault = true;
++			return false;
++		}
++		const std::uint64_t bsz = rd64( rec );
++		if ( rd64( rec + 8 ) != kAllocTag || bsz < kBlockHeader + kRecHeader || !file.in_range( rec, bsz ) ) {
++			file.fault = true;
++			return false;
++		}
++		const auto kl = file.load<std::uint32_t>( rec + 16 );
++		const auto vl = file.load<std::uint32_t>( rec + 20 );
++		if ( kRecHeader + std::uint64_t{ kl } + vl > bsz - kBlockHeader ) {
++			file.fault = true;
++			return false;
++		}
++		e.seq   = file.load<std::uint64_t>( rec + 24 );
++		e.key   = file.view( rec + 32, kl );
++		e.value = file.view( rec + 32 + kl, vl );
++		return !file.fault;
++	}
++
++	/**
++	 * @brief Allocate and fill a record block.
++	 * @return Block offset or 0 (reason in @p st).
++	 */
++	std::uint64_t make_record( std::string_view key, std::string_view value, std::uint64_t seq, Status &st ) noexcept {
++		const std::uint64_t payload = kRecHeader + key.size() + value.size();
++		const std::uint64_t rec     = alloc( payload, st );
++		if ( rec == 0 )
++			return 0;
++
++		unsigned char *p = file.ptr( rec + kBlockHeader, payload );
++		if ( p == nullptr ) {
++			st = Status::Corrupt;
++			return 0;
++		}
++		const auto kl = static_cast<std::uint32_t>( key.size() );
++		const auto vl = static_cast<std::uint32_t>( value.size() );
++		std::memcpy( p, &kl, 4 );
++		std::memcpy( p + 4, &vl, 4 );
++		std::memcpy( p + 8, &seq, 8 );
++		if ( !key.empty() )
++			std::memcpy( p + 16, key.data(), key.size() );
++		if ( !value.empty() )
++			std::memcpy( p + 16 + key.size(), value.data(), value.size() );
++		return rec;
++	}
++
++	/**
++	 * @brief Linear-probe the table for @p key.
++	 *
++	 * Original: database_hash_and_probe. Fixes: a tombstone never hides an
++	 * existing key (the whole chain is walked before a slot is reused), the
++	 * probe covers the full table instead of a single hash block, and a
++	 * missing key can never be reported as a deletable slot.
++	 */
++	[[nodiscard]] Probe find_slot( std::string_view key, std::uint32_t h ) const noexcept {
++		Probe p;
++		const std::uint64_t cap = rd64( Hdr::table_cap );
++		const std::uint64_t tbl = rd64( Hdr::table_off );
++
++		if ( cap < kMinTableCap || ( cap & ( cap - 1 ) ) != 0 || cap > kMaxTableCap || !file.in_range( tbl, cap * kSlotSize ) ) {
++			file.fault = true;
++			return p;
++		}
++
++		std::uint64_t idx = h & ( cap - 1 );
++		for ( std::uint64_t i = 0; i < cap; ++i, idx = ( idx + 1 ) & ( cap - 1 ) ) {
++			const std::uint64_t sl  = tbl + idx * kSlotSize;
++			const std::uint64_t rec = rd64( sl );
++
++			if ( rec == kSlotEmpty ) {
++				if ( p.ins == npos )
++					p.ins = idx;
++				return p;
++			}
++			if ( rec == kSlotTomb ) {
++				if ( p.ins == npos )
++					p.ins = idx;
++				continue;
++			}
++			if ( file.load<std::uint32_t>( sl + 8 ) != h )
++				continue;
++
++			Entry e{};
++			if ( !read_rec( rec, e ) )
++				return p;
++			if ( e.key == key ) {
++				p.found = true;
++				p.idx   = idx;
++				return p;
++			}
++		}
++		return p;
++	}
++
++	/**
++	 * @brief Zero every slot of the table.
++	 */
++	void zero_table() noexcept {
++		const std::uint64_t cap = rd64( Hdr::table_cap );
++		unsigned char *p = file.ptr( rd64( Hdr::table_off ), cap * kSlotSize );
++		if ( p != nullptr )
++			std::memset( p, 0, static_cast<std::size_t>( cap * kSlotSize ) );
++	}
++
++	/**
++	 * @brief Rebuild the table with @p ncap slots, dropping every tombstone.
++	 *
++	 * Original: database_expand. Fixes: uses stored hashes (no key re-read), the
++	 * result of every re-insertion is checked, and the old table is returned to
++	 * the heap only after the header points to the new one.
++	 */
++	Status rehash( std::uint64_t ncap ) noexcept {
++		Status st = Status::Ok;
++		const std::uint64_t blk = alloc( ncap * kSlotSize, st );
++		if ( blk == 0 )
++			return st;
++
++		const std::uint64_t ntbl = blk + kBlockHeader;
++		unsigned char *np = file.ptr( ntbl, ncap * kSlotSize );
++		if ( np == nullptr )
++			return Status::Corrupt;
++		std::memset( np, 0, static_cast<std::size_t>( ncap * kSlotSize ) );
++
++		const std::uint64_t otbl = rd64( Hdr::table_off );
++		const std::uint64_t ocap = rd64( Hdr::table_cap );
++		if ( !file.in_range( otbl, ocap * kSlotSize ) )
++			return Status::Corrupt;
++
++		for ( std::uint64_t i = 0; i < ocap; ++i ) {
++			const std::uint64_t sl  = otbl + i * kSlotSize;
++			const std::uint64_t rec = rd64( sl );
++			if ( rec < 2 )
++				continue;
++
++			const auto hh = file.load<std::uint32_t>( sl + 8 );
++			std::uint64_t idx = hh & ( ncap - 1 );
++			while ( rd64( ntbl + idx * kSlotSize ) != 0 )
++				idx = ( idx + 1 ) & ( ncap - 1 );
++
++			wr64( ntbl + idx * kSlotSize, rec );
++			file.store<std::uint32_t>( ntbl + idx * kSlotSize + 8, hh );
++		}
++
++		wr64( Hdr::table_off, ntbl );
++		wr64( Hdr::table_cap, ncap );
++		wr64( Hdr::tombs, 0 );
++		free_block( otbl - kBlockHeader );
++		return Status::Ok;
++	}
++
++	/**
++	 * @brief Make sure one more insertion keeps the load factor <= 0.75.
++	 */
++	Status ensure_capacity() noexcept {
++		const std::uint64_t cap   = rd64( Hdr::table_cap );
++		const std::uint64_t count = rd64( Hdr::count );
++		const std::uint64_t tombs = rd64( Hdr::tombs );
++
++		if ( ( count + tombs + 1 ) * 4 <= cap * 3 )
++			return Status::Ok;
++
++		std::uint64_t ncap = cap;
++		while ( ( count + 1 ) * 2 > ncap ) {
++			if ( ncap >= kMaxTableCap )
++				return Status::NoSpace;
++			ncap <<= 1;
++		}
++		return rehash( ncap );
++	}
++
++	/**
++	 * @brief Relink every free block in address order, merging neighbours.
++	 */
++	void rebuild_free_list( const std::vector<std::uint64_t> &frees ) noexcept {
++		std::uint64_t head = 0;
++		std::uint64_t prev = 0;
++		for ( std::uint64_t off : frees ) {
++			const std::uint64_t sz = rd64( off );
++			if ( prev != 0 && prev + rd64( prev ) == off ) {
++				wr64( prev, rd64( prev ) + sz );
++				continue;
++			}
++			wr64( off + 8, 0 );
++			if ( prev != 0 )
++				wr64( prev + 8, off );
++			else
++				head = off;
++			prev = off;
++		}
++		wr64( Hdr::free_head, head );
++	}
++
++	/**
++	 * @brief Give the free tail of the file back to the filesystem.
++	 * @return New file size, or 0 when nothing can be trimmed.
++	 */
++	std::uint64_t trim_tail() noexcept {
++		std::uint64_t cur = rd64( Hdr::free_head );
++		if ( cur == 0 )
++			return 0;
++
++		std::uint64_t before = 0;
++		std::uint64_t guard  = file.size / kAlign + 2;
++		while ( true ) {
++			if ( guard-- == 0 || !file.in_range( cur, kBlockHeader ) )
++				return 0;
++			const std::uint64_t nxt = rd64( cur + 8 );
++			if ( nxt == 0 )
++				break;
++			before = cur;
++			cur    = nxt;
++		}
++
++		const std::uint64_t sz = rd64( cur );
++		if ( !file.in_range( cur, sz ) || cur + sz != file.size )
++			return 0;
++
++		const std::uint64_t nsz = ( std::max )( align_up( cur, 4096 ), std::uint64_t{ 4096 } );
++		if ( nsz >= file.size )
++			return 0;
++
++		const std::uint64_t rem = nsz - cur;
++		if ( rem == 0 )
++			link_free( before, 0 );
++		else
++			wr64( cur, rem );
++
++		return nsz;
++	}
++
++	/**
++	 * @brief Write a fresh, empty database into a newly created file.
++	 */
++	Status format() noexcept {
++		unsigned char *h = file.ptr( 0, kHeaderSize );
++		if ( h == nullptr )
++			return Status::Corrupt;
++
++		std::memset( h, 0, static_cast<std::size_t>( kHeaderSize ) );
++		std::memcpy( h + Hdr::magic, kMagic, sizeof( kMagic ) );
++		file.store<std::uint32_t>( Hdr::version, kVersion );
++		file.store<std::uint32_t>( Hdr::header_size, static_cast<std::uint32_t>( kHeaderSize ) );
++		wr64( Hdr::next_seq, 1 );
++
++		// The whole heap starts as one free block.
++		wr64( kHeaderSize, file.size - kHeaderSize );
++		wr64( kHeaderSize + 8, 0 );
++		wr64( Hdr::free_head, kHeaderSize );
++
++		// Initial table.
++		Status st = Status::Ok;
++		const std::uint64_t blk = alloc( kMinTableCap * kSlotSize, st );
++		if ( blk == 0 )
++			return st;
++
++		wr64( Hdr::table_off, blk + kBlockHeader );
++		wr64( Hdr::table_cap, kMinTableCap );
++		zero_table();
++
++		return check( Status::Ok );
++	}
++
++	/**
++	 * @brief Cheap structural validation of an existing header.
++	 *
++	 * Original: _has_magic_seq only compared 4 bytes and silently re-initialised
++	 * (destroying) any file that did not match.
++	 */
++	[[nodiscard]] Status validate_header() const noexcept {
++		if ( file.size < kHeaderSize + kMinBlock )
++			return Status::BadFormat;
++		if ( std::memcmp( file.base + Hdr::magic, kMagic, sizeof( kMagic ) ) != 0 )
++			return Status::BadFormat;
++		if ( file.load<std::uint32_t>( Hdr::version ) != kVersion
++			|| file.load<std::uint32_t>( Hdr::header_size ) != kHeaderSize )
++			return Status::BadFormat;
++		if ( ( file.size % kAlign ) != 0 )
++			return Status::Corrupt;
++
++		const std::uint64_t cap  = rd64( Hdr::table_cap );
++		const std::uint64_t tbl  = rd64( Hdr::table_off );
++		const std::uint64_t head = rd64( Hdr::free_head );
++
++		if ( cap < kMinTableCap || cap > kMaxTableCap || ( cap & ( cap - 1 ) ) != 0 )
++			return Status::Corrupt;
++		if ( tbl < kHeaderSize + kBlockHeader || !file.in_range( tbl, cap * kSlotSize ) )
++			return Status::Corrupt;
++		if ( head != 0 && ( head < kHeaderSize || head >= file.size || ( head % kAlign ) != 0 ) )
++			return Status::Corrupt;
++
++		return check( Status::Ok );
++	}
++
++
++
++	/* ---------------------------------------------------------------------- */
++	/*  Public API                                                            */
++	/* ---------------------------------------------------------------------- */
++
++	/** @return true when the database is open. */
++	[[nodiscard]] bool is_open() const noexcept { return file.is_open(); }
++
++	/** @return Path given to open(). */
++	[[nodiscard]] const std::filesystem::path &path() const noexcept { return file.path; }
++
++	/**
++	 * @brief Open (and create when allowed) a database file.
++	 *
++	 * Original: database_open / dbfile_open / database_init. Fixes: files that
++	 * are not KamooDB files are rejected instead of being overwritten, the
++	 * header page size can no longer disagree with the mapping, and an unclean
++	 * shutdown triggers verify(true).
++	 *
++	 * @param p File path (parent directory must exist).
++	 * @param o Options.
++	 * @return Ok, NotFound, Locked, BadFormat, Corrupt, IoError or NoSpace.
++	 */
++	Status open( const std::filesystem::path &p, const Options &o = Options{} ) {
++		close();
++		opts = o;
++
++		bool created = false;
++		Status s = file.open( p, o, created );
++		if ( s != Status::Ok )
++			return s;
++
++		s = created ? format() : validate_header();
++		if ( s != Status::Ok ) {
++			file.close();
++			return s;
++		}
++
++		if ( !created ) {
++			const bool dirty = ( file.load<std::uint32_t>( Hdr::flags ) & kFlagDirty ) != 0;
++			if ( dirty || o.verify ) {
++				const VerifyReport r = verify( true );
++				if ( r.status != Status::Ok ) {
++					file.close();
++					return r.status;
++				}
++			}
++		}
++
++		file.store<std::uint32_t>( Hdr::flags, file.load<std::uint32_t>( Hdr::flags ) | kFlagDirty );
++		s = done( Status::Ok, false );
++		if ( s == Status::Ok )
++			s = file.flush( true );
++		if ( s != Status::Ok )
++			file.close();
++		return s;
++	}
++
++	/**
++	 * @brief Clear the dirty flag, optionally trim the file, flush and close.
++	 *
++	 * Original: database_close (leaked the page array, unmapped pages that were
++	 * never mapped, never flushed).
++	 */
++	Status close() noexcept {
++		if ( file.is_open() ) {
++			std::uint64_t trunc = 0;
++			if ( !file.fault ) {
++				if ( opts.trim_on_close )
++					trunc = trim_tail();
++				file.store<std::uint32_t>( Hdr::flags, file.load<std::uint32_t>( Hdr::flags ) & ~kFlagDirty );
++			}
++			file.close( trunc );
++		}
++		file.fault = false;
++		iterating  = 0;
++		return Status::Ok;
++	}
++
++	/**
++	 * @brief Close and delete the file.
++	 *
++	 * Original: database_close_and_remove.
++	 */
++	Status remove_file() {
++		const std::filesystem::path p = file.path;
++		close();
++		std::error_code ec;
++		std::filesystem::remove( p, ec );
++		return ec ? Status::IoError : Status::Ok;
++	}
++
++	/**
++	 * @brief Flush the mapped view to disk.
++	 */
++	Status flush() noexcept { return file.flush( true ); }
++
++	/**
++	 * @brief Insert or replace a value.
++	 *
++	 * Original: database_put. Fixes: the item counter only grows on a real
++	 * insertion, an existing key is always found before a tombstone is reused,
++	 * a full block no longer leaks the storage just written, and keys and
++	 * values are length-prefixed (NUL safe).
++	 *
++	 * @param key   Non-empty key, at most kMaxKeyLen bytes.
++	 * @param value Value, at most kMaxValueLen bytes (may be empty).
++	 * @return Ok, InvalidArg, Busy, NoSpace, Corrupt or NotOpen.
++	 *
++	 * @warning key/value must not point into the mapped file.
++	 */
++	Status put( std::string_view key, std::string_view value ) {
++		if ( !file.is_open() )
++			return Status::NotOpen;
++		if ( iterating != 0 )
++			return Status::Busy;
++		if ( key.empty() || key.size() > kMaxKeyLen || value.size() > kMaxValueLen )
++			return Status::InvalidArg;
++
++		Status s = ensure_capacity();
++		if ( s != Status::Ok )
++			return done( s, true );
++
++		const std::uint32_t h = hash_bytes( key );
++		const Probe p = find_slot( key, h );
++		if ( file.fault )
++			return done( Status::Ok, false );
++		if ( !p.found && p.ins == npos ) {
++			file.fault = true;
++			return done( Status::Ok, false );
++		}
++
++		const std::uint64_t tbl = rd64( Hdr::table_off );
++		std::uint64_t seq = 0;
++		std::uint64_t old = 0;
++
++		if ( p.found ) {
++			old = rd64( tbl + p.idx * kSlotSize );
++			Entry e{};
++			if ( !read_rec( old, e ) )
++				return done( Status::Ok, false );
++			seq = e.seq;
++		}
++		else
++			seq = rd64( Hdr::next_seq );
++
++		const std::uint64_t rec = make_record( key, value, seq, s );
++		if ( rec == 0 )
++			return done( s, true );
++
++		if ( p.found ) {
++			wr64( tbl + p.idx * kSlotSize, rec );
++			free_block( old );
++		}
++		else {
++			const std::uint64_t sl = tbl + p.ins * kSlotSize;
++			const bool was_tomb = rd64( sl ) == kSlotTomb;
++			wr64( sl, rec );
++			file.store<std::uint32_t>( sl + 8, h );
++			wr64( Hdr::count, rd64( Hdr::count ) + 1 );
++			if ( was_tomb )
++				wr64( Hdr::tombs, rd64( Hdr::tombs ) - 1 );
++			wr64( Hdr::next_seq, seq + 1 );
++		}
++		return done( Status::Ok, true );
++	}
++
++	/**
++	 * @brief Read a value into @p out.
++	 *
++	 * Original: database_get (returned a malloc'ed pointer, searched only the
++	 * first hash block).
++	 *
++	 * @return Ok, NotFound, Corrupt or NotOpen.
++	 */
++	Status read( std::string_view key, std::string &out ) const {
++		if ( !file.is_open() )
++			return Status::NotOpen;
++		if ( key.empty() || key.size() > kMaxKeyLen )
++			return Status::NotFound;
++
++		const Probe p = find_slot( key, hash_bytes( key ) );
++		if ( !p.found )
++			return check( Status::NotFound );
++
++		Entry e{};
++		if ( !read_rec( rd64( rd64( Hdr::table_off ) + p.idx * kSlotSize ), e ) )
++			return check( Status::Ok );
++
++		out.assign( e.value.data(), e.value.size() );
++		return check( Status::Ok );
++	}
++
++	/**
++	 * @brief Read a value, std::nullopt when missing or on error.
++	 */
++	[[nodiscard]] std::optional<std::string> get( std::string_view key ) const {
++		std::string out;
++		if ( read( key, out ) != Status::Ok )
++			return std::nullopt;
++		return out;
++	}
++
++	/**
++	 * @brief Check whether a key exists.
++	 */
++	[[nodiscard]] bool has( std::string_view key ) const {
++		if ( !file.is_open() || key.empty() || key.size() > kMaxKeyLen )
++			return false;
++		const Probe p = find_slot( key, hash_bytes( key ) );
++		return check( Status::Ok ) == Status::Ok && p.found;
++	}
++
++	/**
++	 * @brief Delete a key.
++	 *
++	 * Original: database_del. Fixes: deleting a missing key no longer marks an
++	 * empty slot as deleted and no longer decrements the item counter.
++	 *
++	 * @return Ok, NotFound, InvalidArg, Busy, Corrupt or NotOpen.
++	 */
++	Status del( std::string_view key ) {
++		if ( !file.is_open() )
++			return Status::NotOpen;
++		if ( iterating != 0 )
++			return Status::Busy;
++		if ( key.empty() || key.size() > kMaxKeyLen )
++			return Status::InvalidArg;
++
++		const Probe p = find_slot( key, hash_bytes( key ) );
++		if ( file.fault )
++			return done( Status::Ok, false );
++		if ( !p.found )
++			return Status::NotFound;
++
++		const std::uint64_t sl  = rd64( Hdr::table_off ) + p.idx * kSlotSize;
++		const std::uint64_t rec = rd64( sl );
++
++		wr64( sl, kSlotTomb );
++		file.store<std::uint32_t>( sl + 8, 0 );
++		free_block( rec );
++
++		const std::uint64_t count = rd64( Hdr::count );
++		wr64( Hdr::count, count > 0 ? count - 1 : 0 );
++		wr64( Hdr::tombs, rd64( Hdr::tombs ) + 1 );
++
++		if ( count <= 1 ) {
++			zero_table();
++			wr64( Hdr::tombs, 0 );
++		}
++		return done( Status::Ok, true );
++	}
++
++	/**
++	 * @brief Delete every item.
++	 */
++	Status clear() {
++		if ( !file.is_open() )
++			return Status::NotOpen;
++		if ( iterating != 0 )
++			return Status::Busy;
++
++		const std::uint64_t cap = rd64( Hdr::table_cap );
++		const std::uint64_t tbl = rd64( Hdr::table_off );
++		if ( !file.in_range( tbl, cap * kSlotSize ) ) {
++			file.fault = true;
++			return done( Status::Ok, false );
++		}
++		for ( std::uint64_t i = 0; i < cap; ++i ) {
++			const std::uint64_t rec = rd64( tbl + i * kSlotSize );
++			if ( rec >= 2 )
++				free_block( rec );
++		}
++		zero_table();
++		wr64( Hdr::count, 0 );
++		wr64( Hdr::tombs, 0 );
++
++		// Shrink the table back to its minimum so the file can be trimmed on close.
++		Status s = Status::Ok;
++		if ( cap > kMinTableCap )
++			s = rehash( kMinTableCap );
++		return done( s, true );
++	}
++
++	/**
++	 * @brief Visit every item (table order, NOT insertion order; use Entry::seq to sort).
++	 *
++	 * The callback may return bool (false stops the walk) or void. Mutating the
++	 * database from inside the callback returns Status::Busy. Entry views are
++	 * only valid inside the callback.
++	 *
++	 * @return Ok, Corrupt or NotOpen.
++	 */
++	template <class F>
++	Status for_each( F &&fn ) const {
++		if ( !file.is_open() )
++			return Status::NotOpen;
++
++		const IterGuard guard( *this );
++		const std::uint64_t cap = rd64( Hdr::table_cap );
++		const std::uint64_t tbl = rd64( Hdr::table_off );
++		if ( !file.in_range( tbl, cap * kSlotSize ) ) {
++			file.fault = true;
++			return check( Status::Ok );
++		}
++
++		for ( std::uint64_t i = 0; i < cap; ++i ) {
++			const std::uint64_t rec = rd64( tbl + i * kSlotSize );
++			if ( rec < 2 )
++				continue;
++
++			Entry e{};
++			if ( !read_rec( rec, e ) )
++				break;
++
++			if constexpr ( std::is_convertible_v<std::invoke_result_t<F &, const Entry &>, bool> ) {
++				if ( !fn( e ) )
++					break;
++			}
++			else
++				fn( e );
++		}
++		return check( Status::Ok );
++	}
++
++	/** @return Number of live items (0 when closed). */
++	[[nodiscard]] std::uint64_t count() const noexcept {
++		return file.is_open() ? rd64( Hdr::count ) : 0;
++	}
++
++	/**
++	 * @brief Snapshot of internal counters.
++	 */
++	[[nodiscard]] Stats stats() const noexcept {
++		Stats s{};
++		if ( !file.is_open() )
++			return s;
++
++		s.count          = rd64( Hdr::count );
++		s.tombstones     = rd64( Hdr::tombs );
++		s.table_capacity = rd64( Hdr::table_cap );
++		s.file_size      = file.size;
++
++		std::uint64_t cur   = rd64( Hdr::free_head );
++		std::uint64_t guard = file.size / kAlign + 2;
++		while ( cur != 0 && guard-- != 0 && file.in_range( cur, kBlockHeader ) ) {
++			s.free_bytes += rd64( cur );
++			cur = rd64( cur + 8 );
++		}
++		file.fault = false;
++		return s;
++	}
++
++	/**
++	 * @brief Walk the whole file and validate it.
++	 *
++	 * Checks the block chain, the free list, every slot (record bounds, stored
++	 * hash, probe reachability), the counters and orphaned blocks.
++	 * With @p repair, counters are recomputed, the free list is rebuilt from the
++	 * block chain and orphaned blocks (left by an interrupted put/del) are freed.
++	 * A broken block chain or table is never repairable: Status::Corrupt.
++	 *
++	 * @param repair Fix what can be fixed.
++	 */
++	VerifyReport verify( bool repair ) {
++		VerifyReport r;
++		if ( !file.is_open() ) {
++			r.status = Status::NotOpen;
++			return r;
++		}
++		file.fault = false;
++
++		const auto corrupt = [&]() -> VerifyReport {
++			r.status   = Status::Corrupt;
++			file.fault = false;
++			return r;
++		};
++
++		// 1. Walk the block chain.
++		std::vector<std::uint64_t> allocs;
++		std::vector<std::uint64_t> frees;
++
++		std::uint64_t off = kHeaderSize;
++		while ( off < file.size ) {
++			if ( !file.in_range( off, kBlockHeader ) )
++				return corrupt();
++			const std::uint64_t bsz = rd64( off );
++			if ( bsz < kMinBlock || ( bsz % kAlign ) != 0 || bsz > file.size - off )
++				return corrupt();
++			( rd64( off + 8 ) == kAllocTag ? allocs : frees ).push_back( off );
++			off += bsz;
++		}
++		if ( off != file.size )
++			return corrupt();
++
++		r.blocks      = allocs.size() + frees.size();
++		r.free_blocks = frees.size();
++
++		// 2. Free list must list exactly the free blocks, in address order.
++		{
++			bool match = true;
++			std::uint64_t cur = rd64( Hdr::free_head );
++			std::size_t   i   = 0;
++			while ( cur != 0 ) {
++				if ( i >= frees.size() || frees[i] != cur ) {
++					match = false;
++					break;
++				}
++				cur = rd64( cur + 8 );
++				++i;
++			}
++			if ( match && i != frees.size() )
++				match = false;
++
++			if ( !match ) {
++				if ( !repair )
++					return corrupt();
++				rebuild_free_list( frees );
++				r.repaired = true;
++			}
++		}
++
++		// 3. Table.
++		const std::uint64_t cap  = rd64( Hdr::table_cap );
++		const std::uint64_t tbl  = rd64( Hdr::table_off );
++		if ( cap < kMinTableCap || cap > kMaxTableCap || ( cap & ( cap - 1 ) ) != 0 || tbl < kHeaderSize + kBlockHeader )
++			return corrupt();
++
++		const auto find_alloc = [&]( std::uint64_t o ) -> std::size_t {
++			const auto it = std::lower_bound( allocs.begin(), allocs.end(), o );
++			if ( it == allocs.end() || *it != o )
++				return static_cast<std::size_t>( -1 );
++			return static_cast<std::size_t>( it - allocs.begin() );
++		};
++
++		const std::uint64_t tblk = tbl - kBlockHeader;
++		const std::size_t   ti   = find_alloc( tblk );
++		if ( ti == static_cast<std::size_t>( -1 ) || rd64( tblk ) < cap * kSlotSize + kBlockHeader )
++			return corrupt();
++
++		std::vector<char> used( allocs.size(), 0 );
++		used[ti] = 1;
++
++		std::uint64_t live = 0, tombs = 0, max_seq = 0;
++		for ( std::uint64_t idx = 0; idx < cap; ++idx ) {
++			const std::uint64_t sl  = tbl + idx * kSlotSize;
++			const std::uint64_t rec = rd64( sl );
++			if ( rec == kSlotEmpty )
++				continue;
++			if ( rec == kSlotTomb ) {
++				++tombs;
++				continue;
++			}
++
++			const std::size_t ri = find_alloc( rec );
++			if ( ri == static_cast<std::size_t>( -1 ) || used[ri] )
++				return corrupt();
++			used[ri] = 1;
++
++			Entry e{};
++			if ( !read_rec( rec, e ) || e.key.empty() )
++				return corrupt();
++
++			const std::uint32_t h = hash_bytes( e.key );
++			if ( h != file.load<std::uint32_t>( sl + 8 ) )
++				return corrupt();
++
++			const Probe pr = find_slot( e.key, h );
++			if ( !pr.found || pr.idx != idx )
++				return corrupt();
++
++			max_seq = ( std::max )( max_seq, e.seq );
++			++live;
++		}
++		if ( file.fault )
++			return corrupt();
++
++		// 4. Counters.
++		if ( live != rd64( Hdr::count ) || tombs != rd64( Hdr::tombs ) ) {
++			if ( !repair )
++				return corrupt();
++			wr64( Hdr::count, live );
++			wr64( Hdr::tombs, tombs );
++			r.repaired = true;
++		}
++		if ( max_seq >= rd64( Hdr::next_seq ) ) {
++			if ( !repair )
++				return corrupt();
++			wr64( Hdr::next_seq, max_seq + 1 );
++			r.repaired = true;
++		}
++
++		// 5. Orphans.
++		for ( std::size_t i = 0; i < allocs.size(); ++i )
++			if ( !used[i] )
++				++r.orphans;
++
++		if ( repair && r.orphans != 0 ) {
++			for ( std::size_t i = 0; i < allocs.size(); ++i ) {
++				if ( !used[i] ) {
++					free_block( allocs[i] );
++					++r.reclaimed;
++				}
++			}
++			r.repaired = true;
++		}
++
++		r.live       = live;
++		r.tombstones = tombs;
++		if ( file.fault )
++			return corrupt();
++		return r;
++	}
++};
++
++} // namespace kamoodb

@@ -10,12 +10,16 @@
  * The labels keep the state: a submission without the label of a scan, or
  * changed after it, is pending. What cannot be scanned now stays pending.
  *
- * The flagged files are listed in `virus-check.json`. The owner of the
- * repository releases them by removing the label `virus-suspect`.
+ * The flagged files are listed in `virus-check.json`, each with the address of
+ * its report on VirusTotal. The owner of the repository releases them by
+ * removing the label `virus-suspect`.
  *
  * Each item may have copies in `files/<id>/`: the scanned resource and, in
  * `preview/`, its images. For links to GitHub, the license and the owner of the
  * repository are read again on every run.
+ *
+ * In an item, `sourceURL` is the address sent by the submitter, `link` the page
+ * of its project on GitHub and `size` the bytes of the copy of the resource.
  *
  * Environment:
  * - `GITHUB_REPOSITORY`: `owner/name`
@@ -32,7 +36,7 @@
  */
 
 import { execFile } from 'node:child_process';
-import { access, appendFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, appendFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import { join } from 'node:path';
 
@@ -52,7 +56,7 @@ const SKIPPED = 'not-scanned';
 const SCAN_LABELS = [SCANNED, SUSPECT, SKIPPED];
 // Ends the notice of the bot with the sha256 of the files that may be released.
 const FILES_MARK = /<!-- catalog:files ([0-9a-f,]+) -->\s*$/;
-// So a run ends before the next one is scheduled.
+// So a run ends in time; the rest waits for the next one.
 const MAX_SCANS_PER_RUN = 10;
 const BRANCH = 'catalog';
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -414,7 +418,9 @@ function addProblem(id, problem) {
  * @returns {Promise<boolean>} Whether there is no need to scan it again.
  */
 async function reuse(item, previous) {
-	if (previous?.scan?.version !== SCAN_VERSION || previous.link !== item.link || previous.updatedAt !== item.updatedAt)
+	// A catalog published before `sourceURL` has that address in `link`.
+	if (previous?.scan?.version !== SCAN_VERSION || (previous.sourceURL ?? previous.link) !== item.sourceURL
+		|| previous.updatedAt !== item.updatedAt)
 		return false;
 
 	const prefix = copyAddress(item.id, '');
@@ -701,7 +707,7 @@ async function readRepository(item, url, previous) {
 		warn(`issue #${item.id}: repository not read (${error.message})`);
 
 		// A temporary failure keeps what was published before.
-		if (previous?.link === item.link) {
+		if ((previous?.sourceURL ?? previous?.link) === item.sourceURL) {
 			item.repositoryOwner = previous.repositoryOwner ?? null;
 			item.license = previous.license;
 		}
@@ -782,6 +788,7 @@ function toItem(issue) {
 	const dependencies = [...form.dependencies.matchAll(/^- \[[xX]\] (.+)$/gm)]
 		.map((match) => match[1].trim())
 		.filter((dependency) => !dependency.startsWith('None'));
+	const project = repositoryOf(url);
 
 	const item = {
 		id: issue.number,
@@ -794,10 +801,12 @@ function toItem(issue) {
 		license: form.license,
 		dependencies,
 		rainmeterVersion: RAINMETER_VERSIONS[form.rainmeter] ?? null,
-		link: url.href,
+		link: project && `https://github.com/${project}`,
+		sourceURL: url.href,
 		source: sourceOf(url),
 		directDownload: false,
 		download: null,
+		size: null,
 		submittedBy: issue.author?.login ?? 'ghost',
 		issue: issue.url,
 		createdAt: issue.createdAt,
@@ -983,6 +992,14 @@ for (const entry of pending.slice(0, MAX_SCANS_PER_RUN)) {
 	}
 }
 
+// Read from the copy, so items scanned before have a size too.
+for (const item of items) {
+	if (item.download) {
+		const name = decodeURIComponent(item.download.slice(copyAddress(item.id, '').length));
+		item.size = (await stat(join(catalogDir, 'files', String(item.id), name))).size;
+	}
+}
+
 items.sort((a, b) => a.id - b.id);
 
 // Copies of items that left the catalog.
@@ -1008,7 +1025,9 @@ console.log(`${items.length} item(s) in the catalog`);
 const files = [...flagged]
 	.filter(([id]) => submissions.has(id))
 	.sort(([a], [b]) => a - b)
-	.flatMap(([, entries]) => entries);
+	.flatMap(([, entries]) => entries)
+	// Added here, so the entries of earlier runs have it too.
+	.map((entry) => ({ ...entry, report: `https://www.virustotal.com/gui/file/${entry.sha256}` }));
 const sameFiles = previousCheck.updatedAt && JSON.stringify(previousCheck.files) === JSON.stringify(files);
 const check = {
 	schemaVersion: SCHEMA_VERSION,

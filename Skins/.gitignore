@@ -1,6 +1,4 @@
-*.code-workspace
 private.md
-Shotcut/*.yml
 
 @Resources/*
 !@Resources/js/
@@ -14,7 +12,6 @@ Shortcut/skin.yml
 Wallpaper/downloadfile/*
 
 Weather/images/inspiration
-Weather/*.ps1
 
 /Bundle
 
@@ -29,7 +26,5 @@ Calendar/original-1e4674b911a57b9e8b16d66066315ef7.webp
 Calendar/original-c386523ebcff05b0783c2f116dba19d2.webp
 Calendar/calendar.json
 
-AudioWave
-Downloader
-/Feedi/test.xml
-/Finance-Market/FormatPrice.lua
+
+/Investing/FormatPrice.lua

@@ -2,7 +2,7 @@
 --
 -- Each row has one image, its `vibrant()` colors below it and its `extract()`
 -- colors at the side. The last row has the accent color of Windows. Hovering a
--- meter shows the name and value of its color.
+-- meter shows the name of its color and its value in each format of `cor`.
 --
 -- @script Paleta
 -- @author F4Jonatas
@@ -24,6 +24,9 @@ local EMPTY = '255,255,255,18'
 local tips = {}
 local active, owner
 
+-- `parents[ meterName ]` is the meter under it, `hovered` the ones under the mouse.
+local parents, hovered = {}, {}
+
 
 
 glass( rain.hwnd, { effect = 'transparent', corners = 'round' })
@@ -40,27 +43,43 @@ end
 
 
 
+--- Shows the tooltip of a meter.
+-- @local
+local function show( name )
+	dismiss()
+
+	local tip = tips[ name ]
+	active = tooltip( tip.text, {
+		title           = tip.title,
+		borderColor     = tip.border,
+		borderWidth     = 2,
+		backgroundColor = 0x000000B0,
+		backdrop        = 'acrylic',
+		backdropCorner  = 'round',
+		dark            = true,
+		fadeDuration    = 150
+	})
+	owner = name
+end
+
+
+
 --- Mouse event of the meters.
 -- @local
 local function hover( self, event )
+	local name = self.name
+	hovered[ name ] = event.type == 'over'
+
 	if event.type == 'over' then
+		show( name )
+
+	elseif owner == name then
 		dismiss()
 
-		local tip = tips[ self.name ]
-		active = tooltip( tip.text, {
-			title           = tip.title,
-			borderColor     = tip.border,
-			borderWidth     = 2,
-			backgroundColor = 0x000000B0,
-			backdrop        = 'acrylic',
-			backdropCorner  = 'round',
-			dark            = true,
-			fadeDuration    = 150
-		})
-		owner = self.name
-
-	elseif owner == self.name then
-		dismiss()
+		-- The meter under it may get no new `over`, as the mouse never left it.
+		if hovered[ parents[ name ]] then
+			show( parents[ name ])
+		end
 	end
 end
 
@@ -84,6 +103,47 @@ end
 
 
 
+--- Describes a meter that has no color to show.
+-- @string name Meter name.
+-- @string title Title of the tooltip.
+-- @string message Why there is no color.
+-- @local
+local function blank( name, title, message )
+	describe( name, title, message ):option( 'solidColor', EMPTY )
+end
+
+
+
+--- Rounds to a number of decimals given as `10 ^ decimals`, never to `-0`.
+-- @local
+local function round( value, scale )
+	return math.floor( value * scale + 0.5 ) / scale
+end
+
+
+
+--- A color in each format of `cor`, as a Markdown table.
+-- @local
+local function formats( r, g, b )
+	local h, s, l = cor.rgb2hsl( r, g, b )
+	local hue, saturation, value = cor.rgb2hsv( r, g, b )
+	local L, a, b2 = cor.rgb2lab( r, g, b )
+	local okL, okA, okB = cor.rgb2oklab( r, g, b )
+
+	return table.concat({
+		'|:--|:--|',
+		'| HEX | '.. cor.rgb2hex( r, g, b ):upper() ..' |',
+		'| RGB | '.. cor.rgb2str( r, g, b ) ..' |',
+		string.format( '| HSL | %.0f°, %.0f%%, %.0f%% |', h * 360, s * 100, l * 100 ),
+		string.format( '| HSV | %.0f°, %.0f%%, %.0f%% |', hue, saturation * 100, value * 100 ),
+		string.format( '| Lab | %d, %d, %d |', round( L, 1 ), round( a, 1 ), round( b2, 1 )),
+		string.format( '| Oklab | %.3f, %.3f, %.3f |', round( okL, 1000 ), round( okA, 1000 ), round( okB, 1000 )),
+		string.format( '| RGBA | 0x%08X |', cor.rgb2int( r, g, b ))
+	}, '\n' )
+end
+
+
+
 --- Paints a meter with a color and describes it.
 -- @string name Meter name.
 -- @string title Color name.
@@ -92,12 +152,12 @@ end
 -- @local
 local function paint( name, title, color, note )
 	if not color then
-		describe( name, title, 'No color of the image fits this role' ):option( 'solidColor', EMPTY )
+		blank( name, title, 'No color of the image fits this role' )
 		return
 	end
 
 	local r, g, b = color[1], color[2], color[3]
-	local text = string.format( '%s\nRGB %d, %d, %d', cor.rgb2hex( r, g, b ):upper(), r, g, b )
+	local text = formats( r, g, b )
 	if note then
 		text = text ..'\n'.. note
 	end
@@ -113,23 +173,31 @@ end
 local function row( index, width )
 	local prefix = 'r'.. index ..'-'
 	local file = meter( 'r'.. index ..'-image' ):image()
+	local title = tooltip.escape( file:match( '[^\\/]+$' ) or file )
 	local image, err = paleta.load( file, width )
 
 	if not image then
-		describe( prefix ..'image', file, tostring( err ))
+		blank( prefix ..'image', title, tooltip.escape( tostring( err )))
 		return
 	end
 
 	image:vibrant()
 	local theme = image:extract()
 
-	describe( prefix ..'image', file, string.format( 'Read at %dx%d\nLuminance %.3f',
+	describe( prefix ..'image', title, string.format( 'Read at %dx%d\nLuminance %.3f',
 		image.data.width, image.data.height, theme.Luminance ))
 
 	for _, role in ipairs( ROLES ) do
 		local swatch = image.swatches[ role ]
-		paint( prefix .. role:lower(), role, swatch and { swatch:rgb() },
-			swatch and 'Population '.. swatch.population )
+		local note
+
+		-- A color derived from another role has no pixels of its own.
+		if swatch then
+			note = swatch.population > 0 and 'Population '.. swatch.population
+				or 'Derived color, not in the image'
+		end
+
+		paint( prefix .. role:lower(), role, swatch and { swatch:rgb() }, note )
 	end
 
 	for i = 1, 2 do
@@ -139,6 +207,7 @@ local function row( index, width )
 
 		for j = 1, 2 do
 			local foreground = theme[ 'Foreground'.. j ]
+			parents[ name ..'-foreground'.. j ] = name
 			paint( name ..'-foreground'.. j, 'Foreground'.. j, foreground,
 				string.format( 'Contrast %.1f:1 on Background%d', cor.contrast( foreground, background ), i ))
 		end
@@ -163,7 +232,7 @@ local function accent()
 	local colors, err = paleta.system()
 
 	if not colors then
-		describe( 'sys-accent', 'Accent', err )
+		blank( 'sys-accent', 'Accent', tooltip.escape( err ))
 		return
 	end
 
@@ -189,8 +258,8 @@ function rain:init()
 
 	accent()
 
-	rain:bang( '!updateMeter', '*' )
-	rain:bang( '!redraw' )
+	rain:bang( 'updateMeter', '*' )
+	rain:bang( 'redraw' )
 end
 
 

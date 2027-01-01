@@ -9,7 +9,9 @@
  *
  * @details
  * - All strings exposed to Lua are UTF-8
- * - Colors are 0xRRGGBBAA
+ * - Colors are 0xRRGGBBAA numbers or Rainmeter strings
+ * - The text and the title read a small Markdown (see tooltip_markdown.hpp)
+ * - `interactive` tooltips stay under the pointer and have clickable links
  * - Text uses the system font fallback and color glyphs (emoji)
  * - Every tooltip owns its own window and a content-sized bitmap
  * - `fadeDuration` animates show / hide (and `destroy( fadeDuration )`)
@@ -47,6 +49,19 @@ namespace Gdiplus {
 namespace tooltip {
 
 	/**
+	 * @struct FileStamp
+	 * @brief Tells whether an image file changed. All zeros when it cannot be read.
+	 */
+	struct FileStamp {
+		ULONGLONG Time = 0;
+		ULONGLONG Size = 0;
+
+		bool operator==( const FileStamp & ) const = default;
+	};
+
+
+
+	/**
 	 * @struct Tooltip
 	 * @brief A single tooltip: options, content, window and cached bitmaps.
 	 *
@@ -82,8 +97,43 @@ namespace tooltip {
 		/// @brief Path that produced @ref Image.
 		std::string ImagePath;
 
-		/// @brief DPI used by the last render.
-		UINT LastDpi = 0;
+		/// @brief State of the file behind @ref Icon.
+		FileStamp IconStamp;
+
+		/// @brief State of the file behind @ref Image.
+		FileStamp ImageStamp;
+
+		/// @brief Work area size that limited the last render.
+		SIZE LastLimit{};
+
+		/// @brief Main Lua state, owner of @ref Anchor.
+		lua_State *State = nullptr;
+
+		/// @brief Registry reference that keeps the userdata alive during `destroy( fade )`.
+		int Anchor = -2; // LUA_NOREF
+
+		/// @brief Rainmeter measure API handle, for the zoom of the skin.
+		void *Rm = nullptr;
+
+		/// @brief Tail drawn by the last render.
+		Placement ArrowSide = Placement::Cursor;
+		int ArrowPos = -1;
+
+		/// @brief Zoom and DPI scale of the last render.
+		double LastScale = 0.0;
+
+		/// @brief Cursor position the tooltip was last placed from.
+		POINT Spot{};
+
+		/// @brief True once the log said why the tail is not drawn.
+		bool ArrowWarned = false;
+
+		/// @name True once the log said what `interactive` does not go with
+		/// @{
+		bool FollowWarned = false;
+		bool ClickThroughWarned = false;
+		bool LinkWarned = false;
+		/// @}
 
 		/// @brief True while this tooltip holds a Runtime reference.
 		bool Acquired = false;
@@ -151,9 +201,9 @@ namespace tooltip {
 		/**
 		 * @brief Destroys the tooltip after an optional fade-out.
 		 *
-		 * The resources are released when the fade ends (or when the Lua object is
-		 * garbage collected, whichever comes first). Showing or updating the tooltip
-		 * during the fade cancels the destruction.
+		 * The resources are released when the fade ends, even if the script dropped
+		 * the object. Showing or updating the tooltip during the fade cancels the
+		 * destruction; hiding it does not.
 		 *
 		 * @param fadeMs Fade-out time. 0 is the same as destroy().
 		 */
@@ -161,6 +211,16 @@ namespace tooltip {
 
 		/// @brief Window callback: the window destroyed itself at the end of a fade-out.
 		static void onGone( void *context ) noexcept;
+
+		/// @brief Window callback: positions the tooltip at the current cursor.
+		static void onPlace( void *context ) noexcept;
+
+		/**
+		 * @brief Window callback: a link was clicked.
+		 *
+		 * Calls `onlink` of the script, or opens http and https addresses.
+		 */
+		static void onLink( void *context, const std::wstring &url ) noexcept;
 
 		/// @brief Returns and clears the pending warning.
 		std::string takeWarning() noexcept;
@@ -173,8 +233,23 @@ namespace tooltip {
 		 */
 		bool refresh( const Dirty &dirty ) noexcept;
 
-		/// @brief Reloads icon/image bitmaps when their paths changed.
-		void loadImages();
+		/**
+		 * @brief Reloads icon/image bitmaps when their paths or files changed.
+		 *
+		 * @return true when a bitmap was reloaded.
+		 */
+		bool loadImages();
+
+		/**
+		 * @brief Holds a reference to the userdata, so `__gc` cannot cut a destroy fade.
+		 *
+		 * @param L     Lua state running the call.
+		 * @param index Stack index of the userdata.
+		 */
+		void anchor( lua_State *L, int index );
+
+		/// @brief Drops the reference taken by anchor() (idempotent).
+		void unanchor() noexcept;
 
 		/**
 		 * @brief Applies the backdrop options to the window when they changed.

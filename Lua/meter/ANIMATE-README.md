@@ -33,6 +33,7 @@ All times are in **milliseconds**.
 - `from → to` or keyframes by percent
 - Multiple easing functions (via tween module)
 - Optional start delay (`:delay()`)
+- Text typed letter by letter, with an optional scramble
 - Functions for each frame, for the end and for points of the animation
 - `play`, `pause`, `reverse`, `restart`, `finish` and `cancel`
 - Nothing starts without `:play()`
@@ -76,7 +77,7 @@ Create an animation. It does nothing until [**`:play()`**](#large_orange_diamond
 
 ```lua
 -- @param (table) meter - Target meter instance
--- @param (number) duration - Milliseconds
+-- @param (number) [duration] - Milliseconds. Left out only with :scramble()
 -- @param (string|function) [easing="linear"] - Name in tween.easing, or function(time, begin, change, duration)
 -- @return (table) Animation instance
 local a = animate(meter, duration, easing)
@@ -146,6 +147,49 @@ a:keyframes({
 >
 > animate(counter, 500):from({ value = 0 }):to({ value = 100 }):play()
 > ```
+
+<br>
+<br>
+
+
+## :book: Text
+
+The `text` property types a String meter letter by letter (_typewriter_). Only the `Text` option changes, so a `Prefix` stays in place.
+
+```lua
+animate(label, 2000)
+  :from({ text = '' })
+  :to({ text = 'Celebrate the last and the first day of the year.' })
+  :play()
+```
+
+- `from` must be empty, and there is no `text` in a keyframe in the middle.
+- Accented letters are kept whole.
+- `reverse()` erases, as a backspace.
+- An easing that goes past the end, such as `outBack`, stops at the text.
+- A `!Redraw` is sent only when the letters change.
+
+> [!NOTE]
+> Rainmeter reads `#` and `[` in the text as variables and sections. To keep a space at the end of a `Prefix`, write it in quotes: `Prefix="Quote of the day: "`.
+
+<br>
+
+### :large_orange_diamond: Method `a:scramble()`
+
+Each letter shows random characters before it settles (_text scramble_, or _decode_ effect). The duration comes from the two numbers, so it is left out of `animate()`.
+
+```lua
+-- @param (number) letters - Letters scrambling at a time
+-- @param (number) ms - Time each letter scrambles before it settles
+-- @return (table) Animation instance
+animate(label)
+  :from({ text = '' })
+  :to({ text = 'Skin Bundle' })
+  :scramble(2, 150) -- 900 ms: 150 * (11 + 2 - 1) / 2
+  :play()
+```
+
+The random characters change every 50 ms. Spaces are not scrambled. A monospaced font keeps the width from changing.
 
 <br>
 <br>

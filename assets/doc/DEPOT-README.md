@@ -3,7 +3,7 @@
 
   # Depot Module for RainJIT
 
-  ### A lightweight, intelligent data persistence system for Rainmeter skins using native Windows INI files
+  ### Key-value storage shared by the skins of a config
 
   <br>
 
@@ -12,29 +12,55 @@
 
 
 ## Overview
-The Depot module is a sophisticated data persistence system for **RainJIT** that transcends simple INI file manipulation. Built on a modern C++ foundation with RAII design principles, it provides Lua scripts with seamless access to Windows-native configuration storage through an intelligent abstraction layer.<br>
-The module doesn't load entire files into memory – it maintains only the instance handle for continuous data manipulation.
 
-> 🚀 Future Plans:
-> - Password-protected encryption for enhanced security
-> - Data handling without physical files
+The depot stores strings, numbers and booleans in a single binary file, `#@#.depot`, shared by every skin of the config. Nothing is readable in the file, and a **master password** can be added.
+
+The database is [KamooDB](https://github.com/jweinst1/KamooDB), rewritten for Windows.
 
 <br>
-<br>
 
 
-## :green_book: Features
+## :closed_lock_with_key: Password
 
-- **Intelligent type conversion** – Strings automatically convert to appropriate Lua types (numbers, booleans, strings)
-- **Thread-safe operations** – Safe for concurrent access
-- **Automatic garbage collection** – Seamless integration with Lua's memory management
-- **Automatic directory creation** – Creates parent directories if they don't exist
-- **Zero file loading** – No memory overhead from reading entire files
-- **UTF-8/UTF-16 handling** – Automatic conversion between Lua strings and Windows API
+A file has **no password** by default: no window opens and every skin reads and writes right away. The names and values are only encoded, which hides them from a text editor but **is not protection**: whoever knows the code of the plugin can decode them.
 
----
+`depot:password()` opens a window that creates the password. The file is then written again with every value encrypted (AES-256). The names stay only encoded.
 
-<br>
+```ini
+[MeterPassword]
+Meter=String
+Text=Protect the depot
+LeftMouseUpAction=[!CommandMeasure mScript "dp:password()"]
+```
+
+```lua
+local depot = require( 'depot' )
+dp = depot() -- global, so !CommandMeasure can reach it
+```
+
+With a password:
+
+- The first skin that calls `depot()` opens the password window.
+- The password is asked **once**, and the file stays unlocked until Rainmeter closes.
+- A skin that waits for the password runs neither `rain:init()` nor `rain:update()`, and ignores `!CommandMeasure`.
+- A wrong password can be typed again. After **Cancel**, refresh the skin to open the window again.
+- While the file is unlocked, any skin can read it.
+
+> [!WARNING]
+> There is no way to recover a forgotten password. The stored values are lost.
+
+> [!IMPORTANT]
+> A skin that must work with a password calls `depot()` at the top of the script and reads the values **inside `rain:init()`**. A value read at the top of the script, before the password, is the default.
+
+```lua
+local depot = require( 'depot' )
+local dp = depot()
+
+function rain:init()
+  local volume = dp:get( 'volume', 50 )
+end
+```
+
 <br>
 
 
@@ -42,50 +68,37 @@ The module doesn't load entire files into memory – it maintains only the insta
 
 ### :large_orange_diamond: Method `depot()`
 
-Creates a new **Depot** instance bound to a specific section and file.
-
 ```lua
--- @usage depot([ section [, filepath]])
--- @param (string) section - INI file section name. Default: "root"
--- @param (string) filepath - Path to INI file. Default: "#@#depot\#CURRENTCONFIG#\main.depot"
+-- @usage depot([ options ])
+-- @param (string) options.config - Root config. Default: "#ROOTCONFIG#"
+-- @param (string) options.skin - Skin folder below the root config. Default: the current one. ".." is the parent folder
+-- @param (string) options.group - Group of names. Default: none
+-- @param (string) options.filepath - Another file. Default: "#@#.depot" of the config
 -- @return (userdata) A Depot instance
 
--- Simplest form (uses defaults)
-local dp = depot()
-
--- Custom section only
-local config = depot("Settings")
-
--- Custom section and file
-local data = depot("UserData", "#@#storage\\data.ini")
-local secure = depot("Secrets", "C:\\MyData\\secrets.ini") -- absolute path
+local own    = depot()
+local theme  = depot{ group = 'theme' }
+local parent = depot{ skin = '..' }                             -- from RainJIT\Radio.net\Controls
+local other  = depot{ config = 'ilistro', skin = 'calendar' }   -- ilistro\@Resources\.depot
+local custom = depot{ filepath = 'D:\\data\\my.depot' }
 ```
+
+Each folder is a skin of its own, nothing is inherited from the parent folder. As in a database, `config`, `skin`, `group` and the variable names ignore the case: they are stored in upper case, and `keys()` and `name()` return them so. The values are kept as written. A file of another config or a custom file has its own password.
 
 <br>
 
 
 ### :large_orange_diamond: Method `depot:set()`
 
-Writes a value to the file.
-
 ```lua
--- @usage depot:set(key, value)
--- @param (string) key - Key name
--- @param (any) value - Any Lua value (automatically converted to string)
--- @return (userdata) The instance itself (for method chaining)
+-- @usage depot:set( name, value )
+-- @param (string) name - Not empty
+-- @param (string|number|boolean|nil) value - nil deletes the name
+-- @return (boolean) true, or false
+-- @return (string) Reason of the failure, such as "locked"
 
--- Basic string storage
-dp:set("username", "JohnDoe")
-
--- Automatic type conversion (all stored as strings)
-dp:set("counter", 42)   -- Stored as "42"
-dp:set("active", true)  -- Stored as "true"
-dp:set("data", {1,2,3}) -- Stored as "table: 0x..."
-
--- Method chaining
-dp:set("first", "value")
-  :set("second", 123)
-  :set("third", false)
+dp:set( 'volume', 42 )
+dp:set( 'volume', nil )
 ```
 
 <br>
@@ -93,253 +106,51 @@ dp:set("first", "value")
 
 ### :large_orange_diamond: Method `depot:get()`
 
-Retrieves a value from the file with automatic type conversion.<br>
-When `raw = true`, the value is returned exactly as stored (as a string), without any conversion.
-
-> [!NOTE]
-> | Stored Value         | Lua Type  | Example        |
-> | :--                  | :--:      | --:            |
-> | `"true"`/`"false"`   | `boolean` | `true`/`false` |
-> | Numeric with decimal | `number`  | `3.14`         |
-> | Numeric integer      | `integer` | `42`           |
-> | Everything else      | `string`  | `"hello"`      |
-
+A value comes back with the type it was written with: `"001"` stays a string.
 
 ```lua
--- @usage depot:get(key [, default])
--- @param (string) key - Key name
--- @param (any) default - Default value if key doesn't exist
--- @param (boolean) raw - Returns the value without conversion.
--- @return (any) The converted value, default if provided, or nil
+-- @usage depot:get( name [, default [, raw]] )
+-- @param (string) name - Variable name
+-- @param (any) default - Returned when the name does not exist or the file is locked
+-- @param (boolean) raw - Return a number or boolean as a string
+-- @return (any) The value, the default, or nil
 
--- Basic retrieval
-local name = dp:get("username")
-
--- With default value
-local port = dp:get("port", 8080)
-
--- Automatic type conversion
-local count   = dp:get("counter")    -- Returns as number
-local enabled = dp:get("active")     -- Returns as boolean
-local label   = dp:get("label")      -- Returns as string
-local value   = dp:get("not_exists") -- Returns as nil
-
--- Raw retrieval (preserves original string)
-dp:set("code", "001")
-print(dp:get("code"))            -- 1 (number)
-print(dp:get("code", nil, true)) -- "001" (string)
+local volume = dp:get( 'volume', 100 )
 ```
 
 <br>
 
 
-### :large_orange_diamond: Method `depot:has()`
+### :large_orange_diamond: Other methods
 
-Checks whether a key exists in the section.
+| Method | Return |
+| :-- | :-- |
+| `depot:has( name )` | `true` if the name exists |
+| `depot:remove( name )` | `true`, or `false` and the reason |
+| `depot:clear()` | Deletes the group of the instance. `true`, or `false` and the reason |
+| `depot:keys()` | Names of the group, in the order they were created |
+| `depot:values()` | Values, in the order of `keys()` |
+| `depot:name()` | `config\skin\group` |
+| `depot:filePath()` | Path of the file |
+| `depot:password()` | Opens the window that creates the password, or asks for it. `true`, or `false` and the reason |
 
-```lua
--- @usage depot:has(key)
--- @param (string) key - Key name
--- @return (boolean) true if the key exists, false otherwise
-
-if dp:has("username") then
-  print("Welcome back, " .. dp:get("username"))
-end
-```
-
-<br>
-
-
-### :large_orange_diamond: Method `depot:remove()`
-
-Deletes a specific key from the section.
-
-```lua
--- @usage depot:remove( key )
--- @param (string) key - Key name
--- @return (nil) Nothing
-
-dp:remove("username")
-```
-
-<br>
-
-
-### :large_orange_diamond: Method `depot:clear()`
-
-Deletes the entire section and all its keys from the file.
-
-> [!WARNING]
-> This operation cannot be undone.
-
-```lua
--- @usage depot:clear()
--- @return (nil) Nothing
-
-dp:clear() -- Removes all keys from the section
-```
-
-<br>
-
-
-### :large_orange_diamond: Method `depot:keys()`
-
-Returns a list of all keys in the current section.
-
-```lua
--- @usage depot:keys()
--- @return (table) A table (array) of key names
-
-local keys = dp:keys()
-for i, key in ipairs(keys) do
-  print(i .. ": " .. key)
-end
-```
-
-<br>
-
-
-### :large_orange_diamond: Method `depot:values()`
-
-Returns a list of all values in the current section (with type conversion).
-
-```lua
--- @usage depot:values()
--- @return (table) A table (array) of values
-
-local values = dp:values()
-for i, value in ipairs(values) do
-  print(i .. ": " .. tostring(value))
-end
-```
-
-<br>
-
-
-### :large_orange_diamond: Method `depot:name()`
-
-Returns the section name this instance is bound to.
-
-```lua
--- @usage depot:name()
--- @return (string) Section name
-
-print("Working with section: " .. dp:name())
-```
-
-<br>
-
-
-### :large_orange_diamond: Method `depot:filePath()`
-
-Returns the full path to the file.
-
-```lua
--- @usage depot:filePath()
--- @return (string) File path as string
-
-print("Data stored in: " .. dp:filePath())
-```
-
-<br>
-
-
-### :large_orange_diamond: Method `depot:delete()`
-
-Permanently deletes the file from disk.
-
-> [!WARNING]
-> This operation cannot be undone. All data will be lost.
-
-```lua
--- @usage depot:delete()
--- @return (boolean) Success
--- @return (number) Error code on failure
-
-local success, err = dp:delete()
-if success then
-  print("File deleted successfully")
-else
-  print("Failed to delete file. Error code: " .. err)
-end
-```
+While the file is locked, `has()` is `false` and `keys()` and `values()` are empty.
 
 ---
 
-<br>
-<br>
-
-
-## :zap: Best Practices
-
-- **Read operations** – O(1) with small overhead for type detection
-- **Write operations** – O(1) but file I/O is relatively slow
-- **Key enumeration** – Scans entire section (use sparingly)
-- **Type detection** – Minimal overhead, caches nothing
-- **Memory usage** – Only the instance handle (a few bytes)
-
-### ✅ DO
-- Use meaningful section and key names
-- Provide default values when reading
-- Remove unused keys with :remove()
-- Leverage automatic type conversion
-- Use method chaining for multiple sets
-
-### ❌ DON'T
-- Store binary data directly (use encoding)
-- Rely on key order (INI files don't guarantee order)
-- Use extremely long keys (>255 characters)
-- Perform thousands of writes in loops (consider caching)
-
----
-
-<br>
 <br>
 
 
 ## :warning: Limitations
 
-
-| Limitation   | Description                                                         | Workaround                      |
-| :--          | :--:                                                                | --:                             |
-| Value length | Maximum 4096 characters per value                                   | Split data across multiple keys |
-| Section size | No practical limit, but performance degrades with thousands of keys | Use multiple files              |
-| Binary data  | INI files are text-based                                            | Use base64 encoding             |
-| Concurrent   | access	Windows INI functions aren't thread-safe for writing         | Implement your own locking      |
+- A password cannot be changed or removed.
+- With a password, a depot first created after `rain:init()` does not hold the skin: the window opens and `get()` returns the default until the password is typed.
+- The file is opened exclusively, another program cannot read it while Rainmeter uses it.
+- There is no write-ahead log and no automatic copy of the file.
+- The INI files of the former version (`#@#depot\...\main.depot`) are not migrated.
 
 ---
 
-<br>
-<br>
-
-
-## Troubleshooting
-
-### File not found
-- Verify directory permissions
-- Check if path contains invalid characters
-- Ensure parent directories exist (Depot creates them automatically)
-
-### Values truncated
-- Data exceeds 4096 character limit
-- Consider compression or splitting across multiple keys
-
-### Encoding issues
-- Ensure all strings are valid UTF-8
-- Special characters must be properly encoded
-
-### Performance problems
-- Too many write operations in loops
-- Consider caching frequently accessed values
-- Batch related writes together
-
-### Type conversion not working
-- Values must exactly match patterns: `"true"`, `"false"`, numbers without extra spaces
-- Leading/trailing whitespace will result in string type
-
----
-
-<br>
 <br>
 
 
@@ -347,18 +158,6 @@ end
 
 Licensed under the **GPL v2.0 License**.
 
----
-
-<br>
-<br>
-
-
 <div align="center">
-  <b>Depot makes data persistence in Rainmeter as easy as working with Lua tables, but with the durability of disk storage.</b>
-  <br>
   For more information, visit the <b><a href="../../README.md">RainJIT documentation</a></b>
 </div>
-
-<br>
-<br>
-

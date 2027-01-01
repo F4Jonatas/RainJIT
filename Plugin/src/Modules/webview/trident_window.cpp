@@ -168,6 +168,30 @@ namespace trident {
 			ApplyRoundedCorners( ctrl->hwndControl, width, height, ctrl->cornerRadius );
 	}
 
+	/**
+	 * @brief Activates the skin and gives the keyboard focus to the browser after a left click.
+	 *
+	 * The popup is WS_EX_NOACTIVATE, so a click alone leaves the keyboard in the previous application.
+	 * This runs after the click was delivered, because activating on the button press breaks the first
+	 * click and drags. Nothing is done when the skin (or a window it owns) is already in the foreground,
+	 * or when the click itself moved the foreground elsewhere (a link opening another program).
+	 *
+	 * @param skin Skin window that owns the popup.
+	 * @param before Foreground window before the button release was delivered to the page.
+	 * @param ieServer Internet Explorer_Server window that receives the focus.
+	 */
+	static void FocusBrowser( HWND skin, HWND before, HWND ieServer ) {
+		if ( !IsWindow( ieServer ) )
+			return;
+
+		const HWND current = GetForegroundWindow();
+		if ( current != before || current == skin || ( current && GetWindow( current, GW_OWNER ) == skin ) )
+			return;
+
+		if ( SetForegroundWindow( skin ) )
+			SetFocus( ieServer );
+	}
+
 	LRESULT CALLBACK ParentSubclassProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, UINT_PTR uIdSubclass, DWORD_PTR dwRefData ) {
 		ParentSubclassData *data = (ParentSubclassData *)dwRefData;
 		if ( !data || !data->ctrl )
@@ -176,10 +200,13 @@ namespace trident {
 		Control *ctrl = data->ctrl;
 
 		if ( uMsg == FocusMessage() ) {
-			// Posted by IEServerSubclassProc when the user left-clicks inside the browser.
-			// Brings the skin window to the top without stealing activation from other apps; the popup
-			// is placed above it in the same step, so the skin never covers the browser.
-			BringSkinToFront( ctrl );
+			// Posted by IEServerSubclassProc for a left click inside the browser. The press (lParam == 0) only
+			// raises the skin, with the popup placed above it in the same step; the release
+			// (lParam == IE server window) also gives them the keyboard.
+			if ( lParam )
+				FocusBrowser( hWnd, reinterpret_cast<HWND>( wParam ), reinterpret_cast<HWND>( lParam ) );
+			else
+				BringSkinToFront( ctrl );
 			return 0; // consumed: Rainmeter's own window procedure never sees it
 		}
 
@@ -236,6 +263,19 @@ namespace trident {
 			HWND hwndParent = data->ctrl->hwndParent;
 			if ( hwndParent && IsWindow( hwndParent ) )
 				PostMessage( hwndParent, FocusMessage(), 0, 0 );
+		}
+
+		// BUG: Delete, Tab and Ctrl+A do nothing in inputs: keys are never offered to
+		// IOleInPlaceActiveObject::TranslateAccelerator, because the message loop belongs to Rainmeter.
+
+		if ( data && data->ctrl && uMsg == WM_LBUTTONUP ) {
+			// The page handles the click first. It may destroy the browser, which frees data.
+			const HWND hwndParent = data->ctrl->hwndParent;
+			const HWND before = GetForegroundWindow();
+			const LRESULT result = DefSubclassProc( hWnd, uMsg, wParam, lParam );
+			if ( hwndParent && IsWindow( hwndParent ) )
+				PostMessage( hwndParent, FocusMessage(), reinterpret_cast<WPARAM>( before ), reinterpret_cast<LPARAM>( hWnd ) );
+			return result;
 		}
 
 		if ( uMsg == WM_NCDESTROY ) {

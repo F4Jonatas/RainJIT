@@ -104,6 +104,16 @@ namespace hotkey {
 		}
 
 
+		/** @brief HINSTANCE of this DLL, not of the host executable. */
+		static HINSTANCE ModuleInstance() {
+			HMODULE module = nullptr;
+			GetModuleHandleExW(
+				GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+				reinterpret_cast<LPCWSTR>( &HotkeyWndProc ), &module );
+			return module;
+		}
+
+
 		// Window class registration
 		static bool EnsureWindowClass( HINSTANCE hInst ) {
 			std::lock_guard<std::mutex> lock( g_wndClassMutex );
@@ -118,10 +128,24 @@ namespace hotkey {
 			return g_wndClassAtom != 0;
 		}
 
+		/**
+		 * @brief Unregisters the window class. All hidden windows must be gone.
+		 *
+		 * A class left behind outlives the DLL and makes the registration fail after
+		 * the DLL is loaded again.
+		 */
+		static void UnregisterWindowClass() {
+			std::lock_guard<std::mutex> lock( g_wndClassMutex );
+			if ( g_wndClassAtom == 0 ) return;
+
+			if ( UnregisterClassW( HOTKEY_WND_CLASS, ModuleInstance() ) )
+				g_wndClassAtom = 0;
+		}
+
 
 		// Hidden window lifecycle
 		HWND CreateHiddenWindow( Context *ctx ) {
-			HINSTANCE hInst = GetModuleHandle( nullptr );
+			HINSTANCE hInst = ModuleInstance();
 			if ( !EnsureWindowClass( hInst ) ) return nullptr;
 			return CreateWindowExW( 0, HOTKEY_WND_CLASS, L"RainJIT_Hotkey",
 				0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, hInst, ctx );
@@ -274,6 +298,7 @@ namespace hotkey {
 			if ( internal::g_contexts.empty() ) {
 				releaseKb    = true;
 				releaseMouse = true;
+				internal::UnregisterWindowClass();
 			}
 		}
 

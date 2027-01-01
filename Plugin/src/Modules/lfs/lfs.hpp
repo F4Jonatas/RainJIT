@@ -40,6 +40,8 @@
 
 #include <Includes/measure.hpp>
 
+#include "lfs_job.hpp"
+#include "lfs_list.hpp"
 #include "lfs_stats.hpp"
 
 namespace lfs {

@@ -377,13 +377,13 @@ Pixels are converted to sRGB before any calculation, with no option to set:
 
 ## Example skin
 
-[**Skins/Paleta**](../../Skins/Paleta) shows four images with the colors of `vibrant()` below each one and the colors of `extract()` at the side. The last row has the colors of `system()`. Hovering a meter shows the name and value of its color with the [**tooltip**](../../assets/doc/TOOLTIP-README.md) module.
+[**Skins/Paleta**](../../Skins/Paleta) shows four images with the colors of `vibrant()` below each one and the colors of `extract()` at the side. The last row has the colors of `system()`. Hovering a meter shows the name of its color and its value in each format of `cor` with the [**tooltip**](../../assets/doc/TOOLTIP-README.md) module.
 
 The variable `VIBRANT_WIDTH` of the skin sets the width read from the images; `0` keeps the original size.
 
 
 <div align="center">
-  <img src="../../assets/images/screenshot/paleta.png" alt="LOGO" height="700">
+  <img src="../../assets/images/screenshot/skin-paleta.png" alt="LOGO" height="700">
 </div>
 
 ---

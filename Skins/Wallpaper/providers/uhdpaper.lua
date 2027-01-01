@@ -5,7 +5,7 @@
 -- Only the preview images are downloaded. The full sizes are protected against
 -- direct download and are meant to be saved from the post page.
 --
--- Settings are kept in the `uhdpaper` section of the depot.
+-- Settings are kept in the `uhdpaper` group of the depot.
 --
 -- @module providers.uhdpaper
 -- @author F4Jonatas
@@ -20,8 +20,7 @@ local menu  = require( 'menu.popupmenu' )
 
 local M = {
 	name  = 'uhdpaper',
-	title = 'UHD Wallpaper',
-	home  = 'https://www.uhdpaper.com'
+	title = 'UHD Wallpaper'
 }
 
 
@@ -35,7 +34,7 @@ local POST_URL  = '^https://www%.uhdpaper%.com/[%w%-%._/]+%.html$'
 local DEFAULT_CEILING = 1000
 
 
-local dp      = depot( M.name )
+local dp      = depot({ group = M.name })
 local ceiling = DEFAULT_CEILING
 
 local settings = {
@@ -50,13 +49,19 @@ math.randomseed( os.time() )
 
 --- Turn a feed entry into a wallpaper.
 -- @param (table) entry - Post of the feed
--- @return (table|nil) `{ url, image, label }`, or `nil` when the post is hidden
---   or has no usable address
+-- @return (table|nil) `{ url, image, label, title, info }`, or `nil` when the
+--   post is hidden or has no usable address
 local function parseEntry( entry )
-	local labels = {}
+	local labels     = {}
+	local categories = {}
 
 	for _, label in ipairs( entry.category or {} ) do
 		labels[ label.term ] = true
+
+		-- the quality and the NSFW mark are not categories
+		if label.term ~= 'NSFW' and not label.term:find( 'K%-Wallpaper$' ) then
+			categories[ #categories + 1 ] = ( label.term:gsub( '%-', ' ' ))
+		end
 	end
 
 	if labels.NSFW and not settings.nsfw then return end
@@ -70,10 +75,19 @@ local function parseEntry( entry )
 
 	for _, link in ipairs( entry.link or {} ) do
 		if link.rel == 'alternate' and link.href:find( POST_URL ) then
+			local quality = labels[ '8K-Wallpaper' ] and '8K' or labels[ '4K-Wallpaper' ] and '4K' or ''
+
+			-- no `full`: the original size is only saved from the post page
 			return {
 				url   = link.href,
 				image = image .. '-preview.jpg?dl',
-				label = labels[ '8K-Wallpaper' ] and '8K' or labels[ '4K-Wallpaper' ] and '4K' or ''
+				label = quality,
+				title = entry.title and entry.title[ '$t' ],
+				info  = {
+					{ 'Quality',    quality },
+					{ 'Categories', table.concat( categories, ', ', 1, math.min( #categories, 6 )) },
+					{ 'Date',       entry.published and entry.published[ '$t' ]:sub( 1, 10 ) or '' }
+				}
 			}
 		end
 	end

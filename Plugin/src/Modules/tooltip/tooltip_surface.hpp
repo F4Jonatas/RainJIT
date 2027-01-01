@@ -5,8 +5,8 @@
  *
  * @details
  * The surface owns a top-down DIB section selected into a memory DC.
- * GDI+ draws directly into its pixel memory (PixelFormat32bppPARGB) and the
- * layered window blits it with UpdateLayeredWindow, so no extra copy occurs.
+ * Direct2D draws into it (premultiplied BGRA) and the layered window blits it
+ * with UpdateLayeredWindow, so no extra copy occurs.
  *
  * The surface is sized to the tooltip content, not to the virtual desktop.
  */
@@ -17,8 +17,21 @@
 
 #include <cstddef>
 #include <cstring>
+#include <string>
+#include <vector>
 
 namespace tooltip {
+
+	/**
+	 * @struct LinkArea
+	 * @brief Where a link was drawn, in pixels of the surface.
+	 */
+	struct LinkArea {
+		RECT Area{};
+		std::wstring Url;
+	};
+
+
 
 	/**
 	 * @struct Surface
@@ -32,6 +45,9 @@ namespace tooltip {
 		void *Bits = nullptr;
 		int Width = 0;
 		int Height = 0;
+
+		/// @brief Links of what is drawn, filled by the renderer.
+		std::vector<LinkArea> Links;
 
 
 
@@ -116,6 +132,7 @@ namespace tooltip {
 			Bits = nullptr;
 			Width = 0;
 			Height = 0;
+			Links.clear();
 		}
 	};
 

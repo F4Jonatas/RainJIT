@@ -90,6 +90,7 @@
     </ClCompile>
     <ClCompile Include="packages\pugixml\src\pugixml.cpp" />
     <ClCompile Include="src\Modules\depot\depot.cpp" />
+    <ClCompile Include="src\Modules\depot\vault.cpp" />
     <ClCompile Include="src\Modules\fetch\core.cpp" />
     <ClCompile Include="src\Modules\fetch\http.cpp" />
     <ClCompile Include="src\Modules\fetch\lua.cpp" />
@@ -102,9 +103,12 @@
     <ClCompile Include="src\Modules\json5\json.cpp" />
     <ClCompile Include="src\Modules\lfs\lfs.cpp" />
     <ClCompile Include="src\Modules\lfs\lfs_icon.cpp" />
+    <ClCompile Include="src\Modules\lfs\lfs_job.cpp" />
+    <ClCompile Include="src\Modules\lfs\lfs_list.cpp" />
     <ClCompile Include="src\Modules\lfs\lfs_stats.cpp" />
     <ClCompile Include="src\Modules\tooltip\tooltip.cpp" />
     <ClCompile Include="src\Modules\tooltip\tooltip_core.cpp" />
+    <ClCompile Include="src\Modules\tooltip\tooltip_markdown.cpp" />
     <ClCompile Include="src\Modules\tooltip\tooltip_options.cpp" />
     <ClCompile Include="src\Modules\tooltip\tooltip_renderer.cpp" />
     <ClCompile Include="src\Modules\tooltip\tooltip_runtime.cpp" />
@@ -113,6 +117,7 @@
     <ClCompile Include="src\Modules\websocket\websocket_core.cpp" />
     <ClCompile Include="src\Modules\websocket\websocket_lua.cpp" />
     <ClCompile Include="src\Modules\websocket\websocket_network.cpp" />
+    <ClCompile Include="src\Modules\websocket\websocket_tls.cpp" />
     <ClCompile Include="src\Modules\webview\trident.cpp" />
     <ClCompile Include="src\Modules\webview\trident_create.cpp" />
     <ClCompile Include="src\Modules\webview\trident_document.cpp" />
@@ -147,9 +152,12 @@
     <ClInclude Include="src\Modules\timer\timer.hpp" />
     <ClInclude Include="src\Modules\lfs\lfs.hpp" />
     <ClInclude Include="src\Modules\lfs\lfs_icon.hpp" />
+    <ClInclude Include="src\Modules\lfs\lfs_job.hpp" />
+    <ClInclude Include="src\Modules\lfs\lfs_list.hpp" />
     <ClInclude Include="src\Modules\lfs\lfs_stats.hpp" />
     <ClInclude Include="src\Modules\tooltip\tooltip.hpp" />
     <ClInclude Include="src\Modules\tooltip\tooltip_gdiplus.hpp" />
+    <ClInclude Include="src\Modules\tooltip\tooltip_markdown.hpp" />
     <ClInclude Include="src\Modules\tooltip\tooltip_options.hpp" />
     <ClInclude Include="src\Modules\tooltip\tooltip_renderer.hpp" />
     <ClInclude Include="src\Modules\tooltip\tooltip_runtime.hpp" />
@@ -158,6 +166,7 @@
     <ClInclude Include="src\Modules\websocket\websocket_core.hpp" />
     <ClInclude Include="src\Modules\websocket\websocket_lua.hpp" />
     <ClInclude Include="src\Modules\websocket\websocket_network.hpp" />
+    <ClInclude Include="src\Modules\websocket\websocket_tls.hpp" />
     <ClInclude Include="src\Modules\websocket\websocket.hpp" />
     <ClInclude Include="src\Modules\webview\comProxy.hpp" />
     <ClInclude Include="src\Modules\webview\luaVariant.hpp" />
@@ -167,6 +176,8 @@
     <ClInclude Include="packages\rainmeter\include\RainmeterAPI.hpp" />
     <ClInclude Include="src\Includes\define.hpp" />
     <ClInclude Include="src\Modules\depot\depot.hpp" />
+    <ClInclude Include="src\Modules\depot\crypto.hpp" />
+    <ClInclude Include="src\Modules\depot\vault.hpp" />
     <ClInclude Include="src\Modules\fetch\core.hpp" />
     <ClInclude Include="src\Modules\fetch\fetch.hpp" />
     <ClInclude Include="src\Modules\fetch\http.hpp" />
@@ -275,7 +286,7 @@
       <PreprocessorDefinitions>WIN32;_DEBUG;_WINDOWS;_USRDLL;PLUGINEMPTY_EXPORTS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)packages\rainmeter\include;$(SolutionDir)src;$(SolutionDir)packages\luajit\include;$(SolutionDir)packages\gumbo\src;$(SolutionDir)packages\pugixml\src;$(SolutionDir)packages;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)packages\rainmeter\include;$(SolutionDir)src;$(SolutionDir)packages\luajit\include;$(SolutionDir)packages\gumbo\src;$(SolutionDir)packages\pugixml\src;$(SolutionDir)packages;$(SolutionDir)packages\kamoodb;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <GenerateDebugInformation>true</GenerateDebugInformation>
@@ -293,7 +304,7 @@
       <Optimization>Disabled</Optimization>
       <PreprocessorDefinitions>WIN32;_DEBUG;_WINDOWS;_USRDLL;PLUGINEMPTY_EXPORTS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
-      <AdditionalIncludeDirectories>$(SolutionDir)packages\rainmeter\include;$(SolutionDir)src;$(SolutionDir)packages\luajit\include;$(SolutionDir)packages\gumbo\src;$(SolutionDir)packages\pugixml\src;$(SolutionDir)packages;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)packages\rainmeter\include;$(SolutionDir)src;$(SolutionDir)packages\luajit\include;$(SolutionDir)packages\gumbo\src;$(SolutionDir)packages\pugixml\src;$(SolutionDir)packages;$(SolutionDir)packages\kamoodb;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalModuleDependencies>
       </AdditionalModuleDependencies>
       <LanguageStandard>stdcpp20</LanguageStandard>
@@ -328,7 +339,7 @@
       <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;_USRDLL;PLUGINEMPTY_EXPORTS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)packages\rainmeter\include;$(SolutionDir)src;$(SolutionDir)packages\luajit\include;$(SolutionDir)packages\gumbo\src;$(SolutionDir)packages\pugixml\src;$(SolutionDir)packages;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)packages\rainmeter\include;$(SolutionDir)src;$(SolutionDir)packages\luajit\include;$(SolutionDir)packages\gumbo\src;$(SolutionDir)packages\pugixml\src;$(SolutionDir)packages;$(SolutionDir)packages\kamoodb;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <GenerateDebugInformation>false</GenerateDebugInformation>
@@ -353,7 +364,7 @@
       <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;_USRDLL;PLUGINEMPTY_EXPORTS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)packages\rainmeter\include;$(SolutionDir)src;$(SolutionDir)packages\luajit\include;$(SolutionDir)packages\gumbo\src;$(SolutionDir)packages\pugixml\src;$(SolutionDir)packages;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)packages\rainmeter\include;$(SolutionDir)src;$(SolutionDir)packages\luajit\include;$(SolutionDir)packages\gumbo\src;$(SolutionDir)packages\pugixml\src;$(SolutionDir)packages;$(SolutionDir)packages\kamoodb;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <GenerateDebugInformation>false</GenerateDebugInformation>

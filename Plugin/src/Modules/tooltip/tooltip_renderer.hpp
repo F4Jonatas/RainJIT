@@ -47,6 +47,18 @@ namespace tooltip {
 
 		/// @brief DPI scale factor (dpi / 96.0).
 		double Scale;
+
+		/// @brief Largest surface width in device pixels (work area). 0 has no limit.
+		int MaxWidth;
+
+		/// @brief Largest surface height in device pixels (work area). 0 has no limit.
+		int MaxHeight;
+
+		/// @brief Side of the box that gets the balloon tail. Cursor draws none.
+		Placement ArrowSide;
+
+		/// @brief Center of the tail along that side, in device pixels. -1 is the middle.
+		int ArrowPos;
 	};
 
 

@@ -8,7 +8,7 @@
  *
  * @license GPL v2.0 License
  * @author F4Jonatas
- * @release 0.1.4
+ * @release 0.1.5
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -311,12 +311,18 @@
 	/**
 	 * Single source of truth for the maximum scrollable pixels.
 	 * Used by refreshOne, drag, wheel, keyboard and arrows — keeps ratio consistent.
+	 *
+	 * The height comes from `inner`, measured from the place it has before being
+	 * moved up. `container.scrollHeight` cannot be used: it shrinks while `inner`
+	 * is moved, which stopped the scrolling halfway.
 	 * @param {Object} data - instance data
 	 * @returns {number}
 	 */
 	function getMaxScroll(data) {
-		var c        = data.container;
-		var max      = c.scrollHeight - c.clientHeight;
+		var c     = data.container,
+			inner = data.inner;
+		var top   = inner.offsetTop - (parseInt(inner.style.top, 10) || 0);
+		var max   = top + inner.offsetHeight + getCSSInt(c, 'paddingBottom') - c.clientHeight;
 		return max > 0 ? max : 0;
 	}
 

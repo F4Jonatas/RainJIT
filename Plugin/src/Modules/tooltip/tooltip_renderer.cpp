@@ -18,6 +18,7 @@
 #include "tooltip_renderer.hpp"
 
 #include "tooltip_gdiplus.hpp"
+#include "tooltip_markdown.hpp"
 #include "tooltip_text.hpp"
 
 #include <utils/strings.hpp>
@@ -26,6 +27,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
+#include <vector>
 
 namespace tooltip {
 
@@ -35,6 +38,9 @@ namespace tooltip {
 
 		constexpr double kPointToPixel = 96.0 / 72.0;
 		constexpr double kBlockGap = 6.0;
+		constexpr double kColumnGap = 16.0;
+		constexpr double kArrowDepth = 7.0;
+		constexpr double kArrowHalf = 8.0;
 		constexpr double kPi = 3.14159265358979323846;
 		constexpr float kUnbounded = 100000.0f;
 		constexpr int kMaxSurface = 16384;
@@ -62,7 +68,126 @@ namespace tooltip {
 			float Width = 0.0f; ///< Width of the widest line (rounded up).
 			float Height = 0.0f; ///< Total height (rounded up).
 			float Left = 0.0f; ///< Offset of the text inside the layout box (alignment).
+			float FirstLine = 0.0f; ///< Height of the first line.
 		};
+
+
+
+		/// @brief The title, without marks when Markdown is read.
+		markdown::Document readTitle( const std::string &source, const Options &options ) {
+			if ( options.Markdown )
+				return markdown::parseInline( utf8_to_wstring( source ), options.TextStyles );
+
+			markdown::Document plain;
+			plain.Text = utf8_to_wstring( source );
+			return plain;
+		}
+
+
+
+		/// @brief The body, a single part of plain text without Markdown.
+		std::vector<markdown::Part> readBody( const std::string &source, const Options &options ) {
+			if ( options.Markdown )
+				return markdown::parse( utf8_to_wstring( source ), options.TextStyles );
+
+			std::vector<markdown::Part> parts( 1 );
+			parts.front().Body.Text = utf8_to_wstring( source );
+			return parts;
+		}
+
+
+
+		/// @brief Applies the fonts of the spans, before the block is measured.
+		void applySpans( IDWriteTextLayout *layout, const markdown::Document &document, float sizePx, float pointPx ) {
+			for ( const markdown::Span &span : document.Spans ) {
+				if ( span.Length == 0 )
+					continue;
+
+				const DWRITE_TEXT_RANGE range{ span.Start, span.Length };
+
+				if ( span.Flags & FontFlags::Bold )
+					layout->SetFontWeight( DWRITE_FONT_WEIGHT_BOLD, range );
+
+				if ( span.Flags & FontFlags::Italic )
+					layout->SetFontStyle( DWRITE_FONT_STYLE_ITALIC, range );
+
+				if ( span.Flags & FontFlags::Underline )
+					layout->SetUnderline( TRUE, range );
+
+				if ( span.Flags & FontFlags::Strikeout )
+					layout->SetStrikethrough( TRUE, range );
+
+				if ( span.Code )
+					layout->SetFontFamilyName( L"Consolas", range );
+
+				if ( span.Points > 0.0 )
+					layout->SetFontSize( static_cast<float>( span.Points ) * pointPx, range );
+				else if ( span.Factor > 0.0 )
+					layout->SetFontSize( sizePx * static_cast<float>( span.Factor ), range );
+			}
+		}
+
+
+
+		/**
+		 * @brief Sets the color of the spans. The brushes belong to @p target, so this
+		 * runs on every draw.
+		 */
+		void applyColors( ID2D1RenderTarget *target, IDWriteTextLayout *layout, const markdown::Document &document ) {
+			for ( const markdown::Span &span : document.Spans ) {
+				if ( !span.Color || span.Length == 0 )
+					continue;
+
+				ComPtr<ID2D1SolidColorBrush> brush;
+
+				if ( SUCCEEDED( target->CreateSolidColorBrush( toColor( *span.Color ), brush.GetAddressOf() ) ) )
+					layout->SetDrawingEffect( brush.Get(), DWRITE_TEXT_RANGE{ span.Start, span.Length } );
+			}
+		}
+
+
+
+		/**
+		 * @brief Adds the rectangles of the links of a block drawn at @p origin.
+		 *
+		 * @param bounds Part of the surface that was drawn, links outside of it are dropped.
+		 */
+		void addLinks( std::vector<LinkArea> &areas, IDWriteTextLayout *layout, const markdown::Document &document, D2D1_POINT_2F origin, const RECT &bounds ) {
+			for ( const markdown::Link &link : document.Links ) {
+				if ( link.Length == 0 )
+					continue;
+
+				// One rectangle for each line the link is on
+				std::vector<DWRITE_HIT_TEST_METRICS> metrics( 8 );
+				UINT32 count = 0;
+
+				HRESULT hr = layout->HitTestTextRange( link.Start, link.Length, origin.x, origin.y, metrics.data(), static_cast<UINT32>( metrics.size() ), &count );
+
+				if ( hr == E_NOT_SUFFICIENT_BUFFER ) {
+					metrics.resize( count );
+					hr = layout->HitTestTextRange( link.Start, link.Length, origin.x, origin.y, metrics.data(), count, &count );
+				}
+
+				if ( FAILED( hr ) )
+					continue;
+
+				// What an ellipsis cut off keeps its position past the layout box
+				const float right = origin.x + layout->GetMaxWidth();
+
+				for ( UINT32 i = 0; i < count; ++i ) {
+					const DWRITE_HIT_TEST_METRICS &m = metrics[i];
+
+					// Cut off entirely by the ellipsis, there is nothing to click
+					if ( m.isTrimmed )
+						continue;
+
+					RECT area{ static_cast<LONG>( std::floor( m.left ) ), static_cast<LONG>( std::floor( m.top ) ), static_cast<LONG>( std::ceil( ( std::min )( m.left + m.width, right ) ) ), static_cast<LONG>( std::ceil( m.top + m.height ) ) };
+
+					if ( IntersectRect( &area, &area, &bounds ) )
+						areas.push_back( { area, link.Url } );
+				}
+			}
+		}
 
 
 
@@ -100,9 +225,11 @@ namespace tooltip {
 		 * @param limit    Maximum block width. kUnbounded means no limit.
 		 * @param wrap     Wrap lines at @p limit. When false the text is one line per
 		 *                 explicit newline and is trimmed with an ellipsis if @p ellipsis.
-		 * @param ellipsis Trim overflowing text with "…" (single line blocks).
+		 * @param ellipsis Trim overflowing text with "…" (lines that do not wrap).
 		 */
-		bool buildBlock( IDWriteFactory *factory, Block &block, const std::wstring &text, const std::wstring &family, float sizePx, std::uint8_t style, float limit, bool wrap, Align align, bool ellipsis ) {
+		bool buildBlock( IDWriteFactory *factory, Block &block, const markdown::Document &document, const std::wstring &family, float sizePx, float pointPx, std::uint8_t style, float limit, bool wrap, Align align, bool ellipsis ) {
+
+			const std::wstring &text = document.Text;
 
 			ComPtr<IDWriteTextFormat> format;
 
@@ -159,6 +286,8 @@ namespace tooltip {
 			if ( style & FontFlags::Strikeout )
 				block.Layout->SetStrikethrough( TRUE, all );
 
+			applySpans( block.Layout.Get(), document, sizePx, pointPx );
+
 			if ( ellipsis ) {
 				ComPtr<IDWriteInlineObject> sign;
 
@@ -188,7 +317,203 @@ namespace tooltip {
 			block.Width = width;
 			block.Height = std::ceil( metrics.height );
 			block.Left = metrics.left;
+			block.FirstLine = block.Height;
 
+			// Only the first line is asked for, the call still reports how many exist
+			DWRITE_LINE_METRICS line{};
+			UINT32 lines = 0;
+
+			block.Layout->GetLineMetrics( &line, 1, &lines );
+
+			if ( lines > 1 ) {
+				std::vector<DWRITE_LINE_METRICS> every( lines );
+
+				if ( SUCCEEDED( block.Layout->GetLineMetrics( every.data(), lines, &lines ) ) )
+					block.FirstLine = every.front().height;
+			}
+
+			return true;
+		}
+
+
+
+		/**
+		 * @struct Piece
+		 * @brief A laid out run of lines or table cell, placed inside the body.
+		 */
+		struct Piece {
+			markdown::Document Doc;
+			Block Text;
+
+			float Span = 0.0f; ///< Width that Options::Alignment places as a whole.
+			float X = 0.0f; ///< Offset inside that width.
+			float Y = 0.0f; ///< Offset from the top of the body.
+		};
+
+
+
+		/**
+		 * @struct Body
+		 * @brief The pieces of the body and their size.
+		 */
+		struct Body {
+			std::vector<Piece> Pieces;
+			float Width = 0.0f;
+			float Height = 0.0f;
+		};
+
+
+
+		/// @brief What every block of the body is built with.
+		struct TextSetup {
+			IDWriteFactory *Factory;
+			const std::wstring &Family;
+			float SizePx;
+			float PointPx;
+			std::uint8_t Style;
+			float Limit; ///< Width of the content.
+			Align Alignment;
+			bool Wrap; ///< Options::Wrap
+		};
+
+
+
+		/// @brief Adds a run of lines below what the body already has.
+		bool addText( Body &body, const TextSetup &setup, markdown::Document document ) {
+			Piece piece;
+			piece.Doc = std::move( document );
+
+			if ( !buildBlock( setup.Factory, piece.Text, piece.Doc, setup.Family, setup.SizePx, setup.PointPx, setup.Style, setup.Limit, setup.Wrap, setup.Alignment, !setup.Wrap ) )
+				return false;
+
+			// The layout box is as wide as the limit, its own offset is taken out
+			piece.Span = piece.Text.Width;
+			piece.X = -piece.Text.Left;
+			piece.Y = body.Height;
+
+			body.Width = ( std::max )( body.Width, piece.Text.Width );
+			body.Height += piece.Text.Height;
+			body.Pieces.push_back( std::move( piece ) );
+			return true;
+		}
+
+
+
+		/**
+		 * @brief Widths of the columns: the ones of their text, or, when the table
+		 * does not fit, the narrow ones keep theirs and the wide ones share the rest.
+		 */
+		std::vector<float> fitColumns( const std::vector<float> &natural, float available ) {
+			std::vector<float> widths( natural );
+			float total = 0.0f;
+
+			for ( const float width : natural )
+				total += width;
+
+			if ( total <= available )
+				return widths;
+
+			std::vector<bool> kept( natural.size(), false );
+			std::size_t open = natural.size();
+			float rest = available;
+			bool changed = true;
+
+			while ( changed && open > 0 ) {
+				const float share = rest / static_cast<float>( open );
+				changed = false;
+
+				for ( std::size_t c = 0; c < natural.size(); ++c ) {
+					if ( !kept[c] && natural[c] <= share ) {
+						kept[c] = true;
+						rest -= natural[c];
+						--open;
+						changed = true;
+					}
+				}
+			}
+
+			for ( std::size_t c = 0; c < natural.size(); ++c ) {
+				if ( !kept[c] )
+					widths[c] = ( std::max )( 1.0f, std::floor( rest / static_cast<float>( open ) ) );
+			}
+
+			return widths;
+		}
+
+
+
+		/// @brief Adds a table below what the body already has.
+		bool addTable( Body &body, const TextSetup &setup, const markdown::Part &table, float gap ) {
+			std::size_t columns = 0;
+
+			for ( const auto &row : table.Rows )
+				columns = ( std::max )( columns, row.size() );
+
+			if ( columns == 0 )
+				return true;
+
+			auto styleOf = [&]( std::size_t row ) -> std::uint8_t {
+				return row == 0 && table.Header ? static_cast<std::uint8_t>( setup.Style | FontFlags::Bold ) : setup.Style;
+			};
+
+			// Width of each column with every cell in one line
+			std::vector<float> natural( columns, 0.0f );
+
+			for ( std::size_t r = 0; r < table.Rows.size(); ++r ) {
+				for ( std::size_t c = 0; c < table.Rows[r].size(); ++c ) {
+					Block block;
+
+					if ( !buildBlock( setup.Factory, block, table.Rows[r][c], setup.Family, setup.SizePx, setup.PointPx, styleOf( r ), kUnbounded, false, Align::Left, false ) )
+						return false;
+
+					natural[c] = ( std::max )( natural[c], block.Width );
+				}
+			}
+
+			const float gaps = gap * static_cast<float>( columns - 1 );
+			const std::vector<float> widths = fitColumns( natural, setup.Limit - gaps );
+
+			float span = gaps;
+
+			for ( const float width : widths )
+				span += width;
+
+			// With more columns than room, the gaps alone go past the limit
+			span = ( std::min )( span, setup.Limit );
+
+			for ( std::size_t r = 0; r < table.Rows.size(); ++r ) {
+				float x = 0.0f;
+				float rowH = 0.0f;
+
+				for ( std::size_t c = 0; c < columns; ++c ) {
+					// A short row still has the height of a line
+					Piece piece;
+
+					if ( c < table.Rows[r].size() )
+						piece.Doc = table.Rows[r][c];
+
+					const Align align = c < table.Columns.size() ? table.Columns[c] : Align::Left;
+
+					if ( !buildBlock( setup.Factory, piece.Text, piece.Doc, setup.Family, setup.SizePx, setup.PointPx, styleOf( r ), widths[c], setup.Wrap, align, !setup.Wrap ) )
+						return false;
+
+					// A cell that does not wrap still takes its column, for the alignment
+					if ( !setup.Wrap )
+						piece.Text.Layout->SetMaxWidth( widths[c] );
+
+					piece.Span = span;
+					piece.X = x;
+					piece.Y = body.Height;
+
+					rowH = ( std::max )( rowH, piece.Text.Height );
+					x += widths[c] + gap;
+					body.Pieces.push_back( std::move( piece ) );
+				}
+
+				body.Height += rowH;
+			}
+
+			body.Width = ( std::max )( body.Width, span );
 			return true;
 		}
 
@@ -309,6 +634,70 @@ namespace tooltip {
 
 
 
+		/**
+		 * @brief Outline of a rounded box with a triangle on one side.
+		 *
+		 * @param box   Rounded rectangle, already inset for the border.
+		 * @param side  Side of the box that gets the triangle.
+		 * @param pos   Center of the triangle along that side, -1 for the middle.
+		 * @param depth Height of the triangle.
+		 * @param half  Half of its base.
+		 */
+		ComPtr<ID2D1PathGeometry> makeBalloon( const D2D1_ROUNDED_RECT &box, Placement side, float pos, float depth, float half ) {
+			ComPtr<ID2D1PathGeometry> result;
+			ID2D1Factory *factory = TextEngine::d2d();
+
+			if ( !factory )
+				return result;
+
+			const D2D1_RECT_F &r = box.rect;
+			const bool across = side == Placement::Top || side == Placement::Bottom;
+
+			// Keep the base clear of the round corners
+			const float from = ( across ? r.left : r.top ) + box.radiusX + half;
+			const float to = ( across ? r.right : r.bottom ) - box.radiusX - half;
+			const float middle = ( across ? r.left + r.right : r.top + r.bottom ) / 2.0f;
+			const float at = pos < 0.0f || to < from ? middle : ( std::clamp )( pos, from, to );
+
+			const float edge = side == Placement::Top ? r.top : side == Placement::Bottom ? r.bottom : side == Placement::Left ? r.left : r.right;
+			const float out = side == Placement::Top || side == Placement::Left ? -1.0f : 1.0f;
+
+			auto point = [&]( float along, float away ) {
+				return across ? D2D1::Point2F( along, away ) : D2D1::Point2F( away, along );
+			};
+
+			ComPtr<ID2D1RoundedRectangleGeometry> body;
+			ComPtr<ID2D1PathGeometry> tail;
+			ComPtr<ID2D1PathGeometry> joined;
+			ComPtr<ID2D1GeometrySink> sink;
+
+			if ( FAILED( factory->CreateRoundedRectangleGeometry( box, body.GetAddressOf() ) ) || FAILED( factory->CreatePathGeometry( tail.GetAddressOf() ) ) || FAILED( tail->Open( sink.GetAddressOf() ) ) )
+				return result;
+
+			// The base goes one pixel into the box, so the union leaves no seam
+			sink->BeginFigure( point( at - half, edge - out ), D2D1_FIGURE_BEGIN_FILLED );
+			sink->AddLine( point( at, edge + out * depth ) );
+			sink->AddLine( point( at + half, edge - out ) );
+			sink->EndFigure( D2D1_FIGURE_END_CLOSED );
+
+			if ( FAILED( sink->Close() ) )
+				return result;
+
+			sink.Reset();
+
+			if ( FAILED( factory->CreatePathGeometry( joined.GetAddressOf() ) ) || FAILED( joined->Open( sink.GetAddressOf() ) ) )
+				return result;
+
+			const HRESULT combined = body->CombineWithGeometry( tail.Get(), D2D1_COMBINE_MODE_UNION, nullptr, sink.Get() );
+
+			if ( SUCCEEDED( sink->Close() ) && SUCCEEDED( combined ) )
+				result = joined;
+
+			return result;
+		}
+
+
+
 		bool renderImpl( Surface &surface, const RenderRequest &rq ) {
 			IDWriteFactory *factory = TextEngine::dwrite();
 
@@ -332,9 +721,18 @@ namespace tooltip {
 			const bool hasIcon = hasTitle && rq.Icon != nullptr;
 			const bool hasImage = rq.Image != nullptr;
 			const bool hasText = !rq.Text.empty();
-			const bool wraps = o.MaxWidth > 0.0;
 
-			const float limit = wraps ? ( std::max )( 1.0f, static_cast<float>( o.MaxWidth * s ) - ml - mr ) : kUnbounded;
+			// The tail takes room next to the box
+			const float depth = rq.ArrowSide == Placement::Cursor ? 0.0f : static_cast<float>( std::round( kArrowDepth * s ) );
+			const float depthX = rq.ArrowSide == Placement::Left || rq.ArrowSide == Placement::Right ? depth : 0.0f;
+			const float depthY = depth - depthX;
+
+			// The tooltip never grows past the work area, with or without maxWidth
+			const float maxW = static_cast<float>( rq.MaxWidth > 0 ? ( std::min )( rq.MaxWidth, kMaxSurface ) : kMaxSurface ) - depthX;
+			const float maxH = static_cast<float>( rq.MaxHeight > 0 ? ( std::min )( rq.MaxHeight, kMaxSurface ) : kMaxSurface ) - depthY;
+			const float outerW = o.MaxWidth > 0.0 ? ( std::min )( static_cast<float>( o.MaxWidth * s ), maxW ) : maxW;
+
+			const float limit = ( std::max )( 1.0f, outerW - ml - mr );
 
 			// Text blocks
 			const std::wstring textFamily = resolveFamily( factory, o.Font );
@@ -345,7 +743,11 @@ namespace tooltip {
 			const float titlePx = static_cast<float>( titleSize * s * kPointToPixel );
 
 			Block title;
-			Block body;
+			Body body;
+
+			// The title has no headings, lists or tables
+			const markdown::Document titleDoc = hasTitle ? readTitle( o.Title, o ) : markdown::Document{};
+			const float pointPx = static_cast<float>( s * kPointToPixel );
 
 			float rowW = 0.0f;
 			float rowH = 0.0f;
@@ -354,8 +756,8 @@ namespace tooltip {
 				const float avail = hasIcon ? ( std::max )( 1.0f, limit - static_cast<float>( iconPx ) - iconGap ) : limit;
 
 				// clang-format off
-		if ( !buildBlock( factory, title, utf8_to_wstring( o.Title ), titleFamily, titlePx,
-		                  o.TitleFontStyle, avail, false, Align::Left, true ) )
+		if ( !buildBlock( factory, title, titleDoc, titleFamily, titlePx, pointPx,
+		                  o.TitleFontStyle, avail, o.Wrap, o.Wrap ? o.Alignment : Align::Left, !o.Wrap ) )
 			return false;
 				// clang-format on
 
@@ -395,16 +797,27 @@ namespace tooltip {
 					w = limit;
 				}
 
+				const float limitH = ( std::max )( 1.0f, maxH - mt - mb );
+
+				if ( h > limitH ) {
+					w *= limitH / h;
+					h = limitH;
+				}
+
 				imageW = ( std::max )( 1, static_cast<int>( std::lround( w ) ) );
 				imageH = ( std::max )( 1, static_cast<int>( std::lround( h ) ) );
 			}
 
 			if ( hasText ) {
-				// clang-format off
-		if ( !buildBlock( factory, body, utf8_to_wstring( rq.Text ), textFamily, textPx,
-		                  o.FontStyle, limit, wraps, o.Alignment, false ) )
-			return false;
-				// clang-format on
+				const TextSetup setup{ factory, textFamily, textPx, pointPx, o.FontStyle, limit, o.Alignment, o.Wrap };
+				const float columnGap = static_cast<float>( kColumnGap * s );
+
+				for ( markdown::Part &part : readBody( rq.Text, o ) ) {
+					const bool ok = part.Rows.empty() ? addText( body, setup, std::move( part.Body ) ) : addTable( body, setup, part, columnGap );
+
+					if ( !ok )
+						return false;
+				}
 			}
 
 			const int blocks = ( hasTitle ? 1 : 0 ) + ( hasImage ? 1 : 0 ) + ( hasText ? 1 : 0 );
@@ -415,11 +828,11 @@ namespace tooltip {
 			if ( blocks > 1 )
 				contentH += blockGap * static_cast<float>( blocks - 1 );
 
-			const int width = ( std::max )( 1, static_cast<int>( std::ceil( contentW + ml + mr ) ) );
-			const int height = ( std::max )( 1, static_cast<int>( std::ceil( contentH + mt + mb ) ) );
+			const float fullH = std::ceil( contentH + mt + mb );
+			const bool clipped = fullH > maxH;
 
-			if ( width > kMaxSurface || height > kMaxSurface )
-				return false;
+			const int width = static_cast<int>( ( std::clamp )( std::ceil( contentW + ml + mr ), 1.0f, maxW ) );
+			const int height = static_cast<int>( ( std::clamp )( fullH, 1.0f, maxH ) );
 
 			// Corner radius.
 			// With a backdrop the system clips the window itself, so the drawn shape must
@@ -440,8 +853,13 @@ namespace tooltip {
 				}
 			}
 
-			// Draw pass
-			if ( !surface.resize( width, height ) )
+			// Draw pass: the box is shifted when the tail is above or to the left of it
+			const int surfaceW = width + static_cast<int>( depthX );
+			const int surfaceH = height + static_cast<int>( depthY );
+			const float boxX = rq.ArrowSide == Placement::Left ? depth : 0.0f;
+			const float boxY = rq.ArrowSide == Placement::Top ? depth : 0.0f;
+
+			if ( !surface.resize( surfaceW, surfaceH ) )
 				return false;
 
 			surface.clear();
@@ -463,11 +881,17 @@ namespace tooltip {
 				if ( !rt )
 					return E_FAIL;
 
-				const RECT bounds{ 0, 0, width, height };
+				const RECT bounds{ 0, 0, surfaceW, surfaceH };
 				HRESULT hr = rt->BindDC( surface.Dc, &bounds );
 
 				if ( FAILED( hr ) )
 					return hr;
+
+				// A second attempt after a lost target must not add the links twice
+				surface.Links.clear();
+
+				// Part of the box that shows content, in surface pixels
+				const RECT shown{ static_cast<LONG>( boxX ), static_cast<LONG>( boxY ), static_cast<LONG>( boxX ) + width, static_cast<LONG>( boxY + ( clipped ? ( std::max )( 0.0f, static_cast<float>( height ) - mb ) : static_cast<float>( height ) ) ) };
 
 				rt->BeginDraw();
 				rt->SetTransform( D2D1::Matrix3x2F::Identity() );
@@ -477,36 +901,58 @@ namespace tooltip {
 
 				// background + border (the border is centered on the same path as the fill)
 				{
-					const D2D1_RECT_F rect = D2D1::RectF( borderW / 2.0f, borderW / 2.0f, static_cast<float>( width ) - borderW / 2.0f, static_cast<float>( height ) - borderW / 2.0f );
+					const D2D1_RECT_F rect = D2D1::RectF( boxX + borderW / 2.0f, boxY + borderW / 2.0f, boxX + static_cast<float>( width ) - borderW / 2.0f, boxY + static_cast<float>( height ) - borderW / 2.0f );
 
 					const float r = ( std::min )( static_cast<float>( radius * s ), ( std::min )( rect.right - rect.left, rect.bottom - rect.top ) / 2.0f );
 
 					const D2D1_ROUNDED_RECT rounded = D2D1::RoundedRect( rect, r, r );
 
-					ComPtr<ID2D1Brush> fill = makeFillBrush( rt, o.Background, static_cast<float>( width ), static_cast<float>( height ) );
+					ComPtr<ID2D1PathGeometry> balloon;
 
-					if ( fill )
-						rt->FillRoundedRectangle( rounded, fill.Get() );
+					if ( depth > 0.0f )
+						balloon = makeBalloon( rounded, rq.ArrowSide, static_cast<float>( rq.ArrowPos ), depth, static_cast<float>( kArrowHalf * s ) );
+
+					ComPtr<ID2D1Brush> fill = makeFillBrush( rt, o.Background, static_cast<float>( surfaceW ), static_cast<float>( surfaceH ) );
+
+					if ( fill ) {
+						if ( balloon )
+							rt->FillGeometry( balloon.Get(), fill.Get() );
+						else
+							rt->FillRoundedRectangle( rounded, fill.Get() );
+					}
 
 					if ( borderW > 0.0f && ( o.BorderColor & 0xFF ) != 0 ) {
 						ComPtr<ID2D1SolidColorBrush> border;
 
-						if ( SUCCEEDED( rt->CreateSolidColorBrush( toColor( o.BorderColor ), border.GetAddressOf() ) ) )
-							rt->DrawRoundedRectangle( rounded, border.Get(), borderW );
+						if ( SUCCEEDED( rt->CreateSolidColorBrush( toColor( o.BorderColor ), border.GetAddressOf() ) ) ) {
+							if ( balloon )
+								rt->DrawGeometry( balloon.Get(), border.Get(), borderW );
+							else
+								rt->DrawRoundedRectangle( rounded, border.Get(), borderW );
+						}
 					}
 				}
 
+				// The content is laid out relative to the box
+				rt->SetTransform( D2D1::Matrix3x2F::Translation( boxX, boxY ) );
+
 				float y = mt;
+
+				// Content that does not fit stops at the bottom margin
+				if ( clipped )
+					rt->PushAxisAlignedClip( D2D1::RectF( 0.0f, 0.0f, static_cast<float>( width ), ( std::max )( 0.0f, static_cast<float>( height ) - mb ) ), D2D1_ANTIALIAS_MODE_ALIASED );
 
 				// title row
 				if ( hasTitle ) {
 					float x = ml + alignX( rowW );
+					const float titleTop = ( rowH - title.Height ) / 2.0f;
 
 					if ( hasIcon ) {
 						ComPtr<ID2D1Bitmap> icon = uploadBitmap( rt, rq.Icon, iconPx, iconPx );
 
 						if ( icon ) {
-							const float top = std::round( y + ( rowH - static_cast<float>( iconPx ) ) / 2.0f );
+							// Beside the first line, without leaving the row
+							const float top = std::round( y + ( std::max )( 0.0f, titleTop + ( title.FirstLine - static_cast<float>( iconPx ) ) / 2.0f ) );
 							const float left = std::round( x );
 
 							// clang-format off
@@ -525,14 +971,11 @@ namespace tooltip {
 					ComPtr<ID2D1SolidColorBrush> brush;
 
 					if ( SUCCEEDED( rt->CreateSolidColorBrush( toColor( o.TitleColor.value_or( o.TextColor ) ), brush.GetAddressOf() ) ) ) {
-						// clang-format off
-				rt->DrawTextLayout(
-					D2D1::Point2F( x - title.Left, y + ( rowH - title.Height ) / 2.0f ),
-					title.Layout.Get(),
-					brush.Get(),
-					kColorFont
-				);
-						// clang-format on
+						const D2D1_POINT_2F at = D2D1::Point2F( x - title.Left, y + titleTop );
+
+						applyColors( rt, title.Layout.Get(), titleDoc );
+						rt->DrawTextLayout( at, title.Layout.Get(), brush.Get(), kColorFont );
+						addLinks( surface.Links, title.Layout.Get(), titleDoc, D2D1::Point2F( at.x + boxX, at.y + boxY ), shown );
 					}
 
 					y += rowH + blockGap;
@@ -564,16 +1007,18 @@ namespace tooltip {
 					ComPtr<ID2D1SolidColorBrush> brush;
 
 					if ( SUCCEEDED( rt->CreateSolidColorBrush( toColor( o.TextColor ), brush.GetAddressOf() ) ) ) {
-						// clang-format off
-				rt->DrawTextLayout(
-					D2D1::Point2F( ml + alignX( body.Width ) - body.Left, y ),
-					body.Layout.Get(),
-					brush.Get(),
-					kColorFont
-				);
-						// clang-format on
+						for ( const Piece &piece : body.Pieces ) {
+							const D2D1_POINT_2F at = D2D1::Point2F( ml + alignX( piece.Span ) + piece.X, y + piece.Y );
+
+							applyColors( rt, piece.Text.Layout.Get(), piece.Doc );
+							rt->DrawTextLayout( at, piece.Text.Layout.Get(), brush.Get(), kColorFont );
+							addLinks( surface.Links, piece.Text.Layout.Get(), piece.Doc, D2D1::Point2F( at.x + boxX, at.y + boxY ), shown );
+						}
 					}
 				}
+
+				if ( clipped )
+					rt->PopAxisAlignedClip();
 
 				return rt->EndDraw();
 			};

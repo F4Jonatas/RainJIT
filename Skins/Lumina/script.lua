@@ -22,165 +22,135 @@
 -- distributed under the MIT License. The original MIT copyright and
 -- permission notice must be kept with this work: see THIRD_PARTY_NOTICES.md.
 --
--- Layout (modules live in the `lumina` folder, next to this file):
+-- Layout (modules live in the `lua` folder, meters and settings in `inc`):
 --
---   script.lua            entry point: skin API for the .ini + lifecycle
---   lumina/state.lua      shared runtime state
---   lumina/http.lua       transport (fetch.async), JSON and failure helpers
---   lumina/weather.lua    weather, forecast, geocoding, daylight arc
---   lumina/currency.lua   forex pairs
---   lumina/feeds.lua      RSS / Atom reader
---   lumina/appearance.lua backdrop and skin size
+--   script.lua          entry point: skin API for the .ini and timers
+--   lua/ui.lua          colors, saved settings and buttons
+--   lua/tips.lua        tooltips
+--   lua/http.lua        transport (fetch.async), JSON and failure helpers
+--   lua/weather.lua     weather, forecast, geocoding, daylight arc
+--   lua/currency.lua    forex pairs
+--   lua/feeds.lua       RSS / Atom reader
+--   lua/appearance.lua  backdrop and zoom
 --
 -- @script script.lua
 
 
-local glass  = require( 'glass'  )
-local depot  = require( 'depot'  )
-local meter  = require( 'meter'  )
+local depot = require( 'depot' )
+local glass = require( 'glass' )
+local timer = require( 'timer' )
+local meter = require( 'meter' )
+local utf8  = require( 'string.utf8' )
 
 require( 'string.utils' )
 
-local S          = require( 'lumina.state' )
-local weather    = require( 'lumina.weather' )
-local currency   = require( 'lumina.currency' )
-local feeds      = require( 'lumina.feeds' )
-local appearance = require( 'lumina.appearance' )
+local ui         = require( 'ui'         )
+local weather    = require( 'weather'    )
+local currency   = require( 'currency'   )
+local feeds      = require( 'feeds'      )
+local appearance = require( 'appearance' )
 
-local dp = depot()
+local dp = depot{ skin = 'Lumina' }
 
-if dp:get( 'glass', true ) then
-	glass( rain.hwnd, { effect = 'acrylic', corners = 'round' })
+-- minutes between two weather requests and two moves of the sun
+local WEATHER_MINUTES = 15
+local SUN_MINUTES     = 2
+
+-- glyphs of Segoe Fluent Icons, by meter
+local GLYPHS = {
+	pin          = 0xE707,
+	iconSize     = 0xE8A3,
+	iconTheme    = 0xE790,
+	iconRefresh  = 0xE72C,
+	iconSettings = 0xE713,
+	iconPrev     = 0xE76B,
+	iconNext     = 0xE76C
+}
+
+
+local function ApplyGlass( enabled )
+	if enabled then
+		glass( rain.hwnd, { effect = 'acrylic', corners = 'round' })
+	else
+		-- without options every effect of the window is removed
+		glass( rain.hwnd )
+	end
 end
 
 
--- SKIN API
+local function Refresh()
+	weather.fetch()
+	currency.fetch()
+	feeds.fetch()
+end
+
+
+
 -- Globals called from the .ini through !CommandMeasure lua "..."
-
--- Weather
-OnLocationInput       = weather.OnLocationInput
-ToggleTempUnit        = weather.ToggleTempUnit
-
--- Currency
-OnPairInput           = currency.OnPairInput
-
--- Feeds
-SelectFeed            = feeds.SelectFeed
-PrevFeed              = feeds.PrevFeed
-NextFeed              = feeds.NextFeed
-OpenArticle           = feeds.OpenArticle
-OpenFeedSite          = feeds.OpenFeedSite
-ToggleRSSRotate       = feeds.ToggleRSSRotate
-OnRotateIntervalInput = feeds.OnRotateIntervalInput
-
--- Appearance
-ApplyBackdrop         = appearance.ApplyBackdrop
-CycleBackdrop         = appearance.CycleBackdrop
-SetSkinSize           = appearance.SetSkinSize
-CycleSkinSize         = appearance.CycleSkinSize
+OnLocationInput       = weather.onLocationInput
+AskLocation           = weather.askLocation
+ToggleTempUnit        = weather.toggleTempUnit
+OnPairInput           = currency.onPairInput
+OnRotateIntervalInput = feeds.onRotateInput
+AskRotate             = feeds.askRotate
+CycleBackdrop         = appearance.cycleBackdrop
+RefreshAll            = Refresh
 
 
+--- Turn the glass effect on or off and save the choice.
+function ToggleGlass()
+	local enabled = not dp:get( 'glass', true )
+	local ok, reason = dp:set( 'glass', enabled )
 
---- Reloads weather, currency and the active feed.
-function RefreshAll()
-	weather.FetchWeather()
-	currency.FetchCurrency()
-	feeds.SelectFeed( S.activeFeed )
+	if not ok then
+		print.warn( '[LuminaDesk] the "glass" option was not saved: ' .. tostring( reason ))
+	end
+
+	ApplyGlass( enabled )
 end
 
 
-
--- =====================================================================
---  LIFECYCLE & REFRESH SCHEDULER
--- =====================================================================
 
 function rain:init()
-	S.activeFeed = math.floor( tonumber( rain:var( 'ActiveFeed' )) or 2 )
-	if S.activeFeed < 1 or S.activeFeed > 7 then
-		S.activeFeed = 2
+	if dp:get( 'glass', true ) then
+		ApplyGlass( true )
 	end
 
-	S.location      = tostring( rain:var( 'Location' ) or 'Kuala Lumpur' )
-	S.tempUnit      = ( tostring( rain:var( 'TempUnit' )):upper() == 'F' ) and 'F' or 'C'
-	S.backdropStyle = rain:var( 'BackdropStyle' ) or 'Glass'
-	S.skinSize      = appearance.NormalizeSkinSize( rain:var( 'SkinSize' ))
-	S.pairRaw       = {}
-
-	local expectedScale = appearance.SIZE_SCALES[ S.skinSize ] or 1.00
-	local currentScale  = tonumber( rain:var( 'Scale' )) or 1.00
-
-	S.scale = currentScale
-	if math.abs( currentScale - expectedScale ) > 0.005 then
-		S.scale = expectedScale
-		rain:var( 'Scale', string.format( '%.2f', expectedScale ), S.settingsFile )
-		rain:bang( 'refresh' )
-		return
+	for name, code in pairs( GLYPHS ) do
+		meter( name ):text( utf8.char( code )):update()
 	end
 
-	S.rssRotateMin = math.max( 0, math.floor( tonumber( rain:var( 'RSSRotateMinutes' )) or 15 ))
-	if S.rssRotateMin > 0 then
-		S.lastNonZeroRotateMin = S.rssRotateMin
-	end
+	appearance.init()
+	weather.init()
+	currency.init()
+	feeds.init()
 
-	S.currRefreshMin = math.max( 1, math.floor( tonumber( rain:var( 'CurrencyRefreshMinutes' )) or 5 ))
-end
-
-
-
---- Called every frame
--- @param (number) au - accumulated updates (resets every ~9 quadrillion seconds)
--- @param (number) dt - delta time in seconds (clamped to 0.0-1.0)
-function rain:update( au, dt )
-	if not S.initialized then
-		S.initialized = true
-		appearance.ApplyBackdrop()
-		appearance.UpdateSizeButton()
-		feeds.UpdateRotateButton()
-		RefreshAll()
-	end
-
-	-- Skin Update=5000 (every 5 seconds -> 12 ticks per minute):
-	--   24 ticks  = 2 minutes             -> refresh Sun Arc position
-	--  180 ticks  = 15 minutes            -> refresh Weather (and current RSS if auto-rotate is off)
-	--   N*12 ticks = CurrencyRefreshMin   -> refresh live Yahoo forex currency rates
-	--   R*12 ticks = RSSRotateMinutes     -> auto-rotate to next RSS feed
-	S.tickCount = S.tickCount + 1
-
-	-- Safety timeout so "Updating..." can never stay stuck if a feed hangs
-	if S.rssLoading then
-		S.rssLoadingTicks = S.rssLoadingTicks + 1
-		if S.rssLoadingTicks >= 5 then -- 25 seconds
-			S.rssLoading = false
-			meter( 'MeterFeedStatus' )
-				:text( string.format( '%d/7 #SymBullet# Timeout', S.activeFeed ))
-				:update()
-			rain:bang( 'redraw' )
+	ui.button( 'btnRefresh', Refresh )
+	ui.button( 'btnSettings',
+		function()
+			rain:bang( '["' .. rain:absPath( '#CURRENTPATH#' ) .. '"]' )
+		end,
+		function()
+			return 'Open the skin folder'
 		end
-	end
+	)
 
-	if S.tickCount % 24 == 0 then
-		weather.UpdateSunArc( nil )
-		rain:bang( 'redraw' )
-	end
+	ui.commit( 'header' )
+	Refresh()
 
-	if S.tickCount % ( S.currRefreshMin * 12 ) == 0 then
-		currency.FetchCurrency()
-	end
+	-- minutes between refreshes do not need a high resolution timer
+	timer.precision = 'system'
+	timer.every( SUN_MINUTES * 60000, weather.updateSunArc ):play()
 
-	if S.tickCount % 180 == 0 then
-		weather.FetchWeather()
-		if S.rssRotateMin == 0 then
-			feeds.SelectFeed( S.activeFeed )
+	timer.every( WEATHER_MINUTES * 60000, function()
+		weather.fetch()
+
+		-- a feed that does not rotate is read again here
+		if not feeds.rotating() then
+			feeds.fetch()
 		end
-	end
+	end ):play()
 
-	if S.rssRotateMin > 0 then
-		S.rssRotateTicks = S.rssRotateTicks + 1
-		if S.rssRotateTicks >= ( S.rssRotateMin * 12 ) then
-			S.rssRotateTicks = 0
-			feeds.RotateNextConfiguredFeed()
-		end
-	end
-
-	return 0
+	local minutes = math.max( 1, math.floor( tonumber( rain:var( 'CurrencyRefreshMinutes' )) or 5 ))
+	timer.every( minutes * 60000, currency.fetch ):play()
 end

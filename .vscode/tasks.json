@@ -225,6 +225,28 @@
 		},
 
 		{
+			"label": "Find RMSKIN",
+			"detail": "Procura no GitHub repositórios com .rmskin nos releases, usando o token de Rmskin-Finder/.env. O LIMIT do mesmo arquivo define quantos repositórios cada execução confere. Pode parar com Ctrl+C e continuar depois.",
+			"view": { "parentLabel": "Rmskin" },
+			"type": "process",
+			"command": "node",
+			"args": [
+				"--env-file=${workspaceFolder}/../Rmskin-Finder/.env",
+				"${workspaceFolder}/../Rmskin-Finder/finder.mjs"
+			],
+			"icon": {
+				"id": "search",
+				"color": "terminal.ansiGreen"
+			},
+			"presentation": {
+				"reveal": "always",
+				"panel": "dedicated",
+				"clear": true
+			},
+			"problemMatcher": []
+		},
+
+		{
 			"label": "Manage Agent Chats",
 			"detail": "Abre as conversas deste projeto, nas pastas do painel do Claude, e envia as marcadas para a Lixeira, depois de você confirmar.",
 			"type": "process",

@@ -17,6 +17,10 @@
 	fontFace        = "Segoe UI"
 	antialias       = 1
 
+; alpha 1 keeps the area invisible and still receives the mouse
+[hover]
+	solidColor = 0,0,0,1
+
 [clipString]
 	clipString = 1
 

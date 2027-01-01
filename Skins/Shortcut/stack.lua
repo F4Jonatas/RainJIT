@@ -1,7 +1,7 @@
 
 --- Folder tile that opens the files of the folder as a stack.
 -- The stack is another skin, in the `Stack` folder. The tile passes it where it
--- is on the screen through the `request` section of its depot.
+-- is on the screen through the `stack-` values of the depot.
 --
 -- @author F4Jonatas
 -- @license GPL v2.0 License
@@ -17,12 +17,10 @@ local stylemenu = require( 'stylemenu' )
 local folder    = require( 'folder' )
 
 
-local settings = depot()
-local dp       = depot( 'stack' )
-local request  = depot( 'request' )
+local dp       = depot()
 local body     = meter( 'body' )
-local useGlass = settings:get( 'glass', true )
-local path     = dp:get( 'path', rain:var( 'SKINSPATH' ))
+local useGlass = dp:get( 'glass', true )
+local path     = dp:get( 'stack-path', rain:var( 'SKINSPATH' ))
 local stack    = rain:var( 'CURRENTCONFIG' ) .. '\\Stack'
 
 -- Whether the stack was open when the button went down
@@ -85,11 +83,11 @@ local function openStack()
 		return
 	end
 
-	request:set( 'x', rect.x )
-	request:set( 'y', rect.y )
-	request:set( 'w', rect.w )
-	request:set( 'h', rect.h )
-	request:set( 'open', true )
+	dp:set( 'stack-x', rect.x )
+	dp:set( 'stack-y', rect.y )
+	dp:set( 'stack-w', rect.w )
+	dp:set( 'stack-h', rect.h )
+	dp:set( 'stack-open', true )
 
 	rain:bang( '!activateConfig', stack, 'skin.ini' )
 end
@@ -104,7 +102,7 @@ local function selectFolder()
 
 	if folder then
 		path = folder
-		dp:set( 'path', path )
+		dp:set( 'stack-path', path )
 		redraw()
 	end
 end
@@ -116,8 +114,8 @@ local function openMenu()
 	closeStack()
 
 	-- Takes effect the next time the stack opens
-	local styles = stylemenu.build( stylemenu.value( dp:get( 'view' )), function( value )
-		dp:set( 'view', value )
+	local styles = stylemenu.build( stylemenu.value( dp:get( 'stack-view' )), function( value )
+		dp:set( 'stack-view', value )
 	end )
 
 	local menu = popupmenu( rain.hwnd )
@@ -184,7 +182,7 @@ end )
 
 --- Read the folder again, after the panel changed it.
 function reload()
-	path = dp:get( 'path' )
+	path = dp:get( 'stack-path' )
 	redraw()
 end
 

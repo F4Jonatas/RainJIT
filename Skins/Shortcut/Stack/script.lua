@@ -48,11 +48,9 @@ local TIP = {
 
 -- The depot of the tile
 local parent   = rain:var( 'CURRENTCONFIG' ):match( '^(.*)\\[^\\]+$' )
-local tileFile = rain:var( '#@#' ) .. 'depot\\' .. parent .. '\\main.depot'
-local request  = depot( 'request', tileFile )
-local dp       = depot( 'stack', tileFile )
-local path     = dp:get( 'path', rain:var( 'SKINSPATH' ))
-local style    = stylemenu.value( dp:get( 'view' ))
+local dp       = depot({ skin = 'Shortcut' })
+local path     = dp:get( 'stack-path', rain:var( 'SKINSPATH' ))
+local style    = stylemenu.value( dp:get( 'stack-view' ))
 
 
 local items     = {}
@@ -368,7 +366,7 @@ local function settle()
 
 	-- Another style or folder: load again and open with it
 	if reopen then
-		request:set( 'open', true )
+		dp:set( 'stack-open', true )
 		rain:bang( '!refresh' )
 	else
 		rain:bang( '!deactivateConfig' )
@@ -505,7 +503,7 @@ end
 --- Menu of the settings button.
 local function openSettings()
 	local styles = stylemenu.build( style, function( value )
-		dp:set( 'view', value )
+		dp:set( 'stack-view', value )
 		reopen = true
 		close()
 	end )
@@ -517,7 +515,7 @@ local function openSettings()
 			local folder = lfs.selectFolder( 'Please select a folder for the Stack Skin.' )
 
 			if folder then
-				dp:set( 'path', folder )
+				dp:set( 'stack-path', folder )
 				rain:bang( '!commandMeasure', 'lua', 'reload()', parent )
 				reopen = true
 				close()
@@ -546,8 +544,8 @@ local function start()
 	rain:bang( '!zPos', 1 )
 	rain:bang( '!fadeDuration', 0 )
 
-	local x, y = request:get( 'x', 0 ), request:get( 'y', 0 )
-	local w, h = request:get( 'w', 0 ), request:get( 'h', 0 )
+	local x, y = dp:get( 'stack-x', 0 ), dp:get( 'stack-y', 0 )
+	local w, h = dp:get( 'stack-w', 0 ), dp:get( 'stack-h', 0 )
 
 	-- On the monitor of the tile first, so the scale is the one of that monitor
 	rain:bang( '!move', x, y )
@@ -690,13 +688,13 @@ end
 
 function rain:init()
 	-- Loaded without the tile, such as when Rainmeter starts
-	if not request:get( 'open', false ) then
+	if not dp:get( 'stack-open', false ) then
 		done = true
 		rain:bang( '!deactivateConfig' )
 		return
 	end
 
-	request:set( 'open', false )
+	dp:set( 'stack-open', false )
 	start()
 end
 

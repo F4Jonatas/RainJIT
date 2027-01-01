@@ -32,7 +32,7 @@ local utf8   = require( 'string.utf8' )
 local meter  = require( 'meter' )
 local glass  = require( 'glass' )
 
-local dp     = depot( 'root', rain:absPath('#@#depot/#CURRENTCONFIG#/../main.depot' ))
+local dp     = depot({ skin = 'Radio.net' })
 local volume = dp:get( 'volume', 100 )
 
 
@@ -152,7 +152,11 @@ local settingsFile = ''
 
 
 if dp:get( 'glass', true ) then
-	glass( rain.hwnd, { effect = 'acrylic', corners = 'round' } )
+	glass( rain.hwnd, {
+		effect  = 'mica_alt',
+		corners = 'round',
+		dark    = glass.isDark()
+	})
 end
 
 

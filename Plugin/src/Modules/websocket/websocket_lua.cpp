@@ -77,7 +77,7 @@ namespace websocket::lua {
 	struct ConnectionUD {
 		std::shared_ptr<core::Connection> conn;
 		std::weak_ptr<core::Context> ctx;
-		int refData = LUA_NOREF; // value kept by setData()
+		bool hasData = false; // setData() value, kept in the userdata environment
 	};
 
 
@@ -546,7 +546,7 @@ namespace websocket::lua {
 		lua_pop( L, 1 );
 
 		if ( hasTls ) {
-			error = "tls (wss) is not supported: this module speaks ws only";
+			error = "the tls option is not supported: clients use a wss:// url, servers speak ws only";
 			return false;
 		}
 
@@ -659,17 +659,13 @@ namespace websocket::lua {
 
 
 
-	// "ws://host[:port][/path][?query]" -> host, port, request target and Host header.
+	// "ws[s]://host[:port][/path][?query]" -> host, port, request target and Host header.
 	static bool ParseWsUrl( const std::string &url, core::Config &cfg, std::string &error ) {
 		const std::string lower = ToLower( url.substr( 0, 6 ) );
+		const bool secure = lower.compare( 0, 6, "wss://" ) == 0;
 
-		if ( lower.compare( 0, 6, "wss://" ) == 0 ) {
-			error = "wss:// is not supported: this module connects with ws:// only";
-			return false;
-		}
-
-		if ( lower.compare( 0, 5, "ws://" ) != 0 ) {
-			error = "url must start with ws://";
+		if ( !secure && lower.compare( 0, 5, "ws://" ) != 0 ) {
+			error = "url must start with ws:// or wss://";
 			return false;
 		}
 
@@ -685,7 +681,8 @@ namespace websocket::lua {
 			return false;
 		}
 
-		const size_t authorityStart = 5;
+		const size_t authorityStart = secure ? 6 : 5;
+		const int defaultPort = secure ? 443 : 80;
 		const size_t authorityEnd = url.find_first_of( "/?", authorityStart );
 		const std::string authority = url.substr( authorityStart, authorityEnd == std::string::npos ? std::string::npos : authorityEnd - authorityStart );
 
@@ -737,7 +734,7 @@ namespace websocket::lua {
 			return false;
 		}
 
-		int port = 80;
+		int port = defaultPort;
 
 		if ( !portText.empty() ) {
 			port = 0;
@@ -765,9 +762,10 @@ namespace websocket::lua {
 		cfg.port = port;
 		cfg.client.url = url;
 		cfg.client.target = target;
+		cfg.client.secure = secure;
 
 		const bool v6 = host.find( ':' ) != std::string::npos;
-		cfg.client.hostHeader = ( v6 ? "[" + host + "]" : host ) + ( port == 80 ? std::string() : ":" + std::to_string( port ) );
+		cfg.client.hostHeader = ( v6 ? "[" + host + "]" : host ) + ( port == defaultPort ? std::string() : ":" + std::to_string( port ) );
 
 		return true;
 	}
@@ -963,7 +961,7 @@ namespace websocket::lua {
 
 
 
-	// url, headers, protocol(s), connectTimeout, reconnect + the common options.
+	// url, rejectUnauthorized, headers, protocol(s), connectTimeout, reconnect + the common options.
 	static bool ParseClientOptions( lua_State *L, int tbl, Measure *measure, core::Context &ctx, std::string &error ) {
 		core::Config &cfg = ctx.config;
 
@@ -978,11 +976,14 @@ namespace websocket::lua {
 			return false;
 
 		if ( !present ) {
-			error = "url is required (ws://host[:port][/path])";
+			error = "url is required (ws://host[:port][/path] or wss://...)";
 			return false;
 		}
 
 		if ( !ParseWsUrl( text, cfg, error ) )
+			return false;
+
+		if ( !OptBool( L, tbl, "rejectUnauthorized", cfg.client.rejectUnauthorized, error ) )
 			return false;
 
 		if ( !OptInt( L, tbl, "connectTimeout", 100, 120000, number, present, error ) )
@@ -1398,7 +1399,7 @@ namespace websocket::lua {
 		else if ( ev.type == core::Event::OPEN ) {
 			if ( ev.conn && ctx.connRefs.find( ev.connId ) == ctx.connRefs.end() ) {
 				void *mem = lua_newuserdata( L, sizeof( ConnectionUD ) );
-				new ( mem ) ConnectionUD{ ev.conn, ctx.weak_from_this(), LUA_NOREF };
+				new ( mem ) ConnectionUD{ ev.conn, ctx.weak_from_this() };
 
 				luaL_getmetatable( L, CONNECTION_MT );
 				lua_setmetatable( L, -2 );
@@ -1720,8 +1721,9 @@ namespace websocket::lua {
 			CallHandler( L, ctx, nargs, EVENT_NAMES[ev.type] );
 		}
 
-		// Closed or failed for good (no reconnection follows): nothing else will arrive.
-		if ( ( ev.type == core::Event::CLOSE || ev.type == core::Event::SERVER_ERROR ) && !ev.retry )
+		// Closed or failed for good: nothing else will arrive. close() also ends a client
+		// whose event was queued with a reconnection pending, before the request.
+		if ( ( ev.type == core::Event::CLOSE || ev.type == core::Event::SERVER_ERROR ) && ( !ev.retry || ctx.clientClosing.load() ) )
 			StopContext( ctx );
 
 		lua_settop( L, top );
@@ -1768,16 +1770,11 @@ namespace websocket::lua {
 
 
 
-	// __gc: releases the value kept by setData()
+	// __gc: destroys the payload. The setData() value goes with the environment.
 	static int connection_gc( lua_State *L ) {
 		auto *ud = static_cast<ConnectionUD *>( lua_touserdata( L, 1 ) );
 		if ( !ud )
 			return 0;
-
-		if ( ud->refData != LUA_NOREF ) {
-			luaL_unref( L, LUA_REGISTRYINDEX, ud->refData );
-			ud->refData = LUA_NOREF;
-		}
 
 		ud->~ConnectionUD();
 		return 0;
@@ -1981,19 +1978,21 @@ namespace websocket::lua {
 
 
 	// connection:setData( value ) -> connection
-	// Keeps any Lua value with the connection (nil clears it).
+	// Keeps any Lua value with the connection (nil clears it). The value lives in the
+	// environment table of the userdata, not in the registry: a value that references
+	// the connection itself is still collected.
 	int connection_setData( lua_State *L ) {
 		ConnectionUD *ud = CheckConnection( L, 1 );
+		ud->hasData = !lua_isnoneornil( L, 2 );
 
-		if ( ud->refData != LUA_NOREF ) {
-			luaL_unref( L, LUA_REGISTRYINDEX, ud->refData );
-			ud->refData = LUA_NOREF;
-		}
+		lua_createtable( L, 1, 0 );
 
-		if ( !lua_isnoneornil( L, 2 ) ) {
+		if ( ud->hasData ) {
 			lua_pushvalue( L, 2 );
-			ud->refData = luaL_ref( L, LUA_REGISTRYINDEX );
+			lua_rawseti( L, -2, 1 );
 		}
+
+		lua_setfenv( L, 1 );
 
 		lua_pushvalue( L, 1 );
 		return 1;
@@ -2005,10 +2004,13 @@ namespace websocket::lua {
 	int connection_getData( lua_State *L ) {
 		ConnectionUD *ud = CheckConnection( L, 1 );
 
-		if ( ud->refData == LUA_NOREF )
-			lua_pushnil( L );
+		if ( ud->hasData ) {
+			lua_getfenv( L, 1 );
+			lua_rawgeti( L, -1, 1 );
+		}
+
 		else
-			lua_rawgeti( L, LUA_REGISTRYINDEX, ud->refData );
+			lua_pushnil( L );
 
 		return 1;
 	}
@@ -2051,6 +2053,7 @@ namespace websocket::lua {
 		if ( !loopback )
 			LogMsg( measure, LOG_WARNING, L"[RainJIT:WebSocket] Listening on a non-loopback address: ws is not encrypted, the traffic (and the credential) can be read on the network" );
 
+		CreateNotifyWindow( measure );
 		ctx->hNotifyWindow = GetNotifyWindow( measure );
 		ctx->measureValid = true;
 
@@ -2072,7 +2075,8 @@ namespace websocket::lua {
 
 	// websocket.connect( options ) -> client | nil, err
 	//
-	// Options: url (required, ws://host[:port][/path][?query]), headers = { Name = "value" },
+	// Options: url (required, ws[s]://host[:port][/path][?query]), rejectUnauthorized (wss, default true),
+	//   headers = { Name = "value" },
 	//   protocol | protocols, connectTimeout (ms), maxPayload, maxBackpressure, idleTimeout,
 	//   sendPings, reconnect = true | { delay, maxDelay, maxTries },
 	//   open, message, close, drain, ping, pong, error, reconnecting (callbacks)
@@ -2100,6 +2104,7 @@ namespace websocket::lua {
 			return 2;
 		}
 
+		CreateNotifyWindow( measure );
 		ctx->hNotifyWindow = GetNotifyWindow( measure );
 		ctx->measureValid = true;
 		ctx->refSelf = core::ContextRegistry::instance().registerContext( ctx );
@@ -2240,10 +2245,9 @@ namespace websocket::lua {
 
 
 
+	// The notification window is only created by the first server() or connect(), so
+	// a measure that does not use the module owns no window.
 	void RegisterModule( lua_State *L, Measure *measure ) {
-		// Create the notification window for this measure
-		CreateNotifyWindow( measure );
-
 		lua_getglobal( L, "package" );
 		lua_getfield( L, -1, "preload" );
 

@@ -15,14 +15,6 @@
 		{
 			"name": "Lua",
 			"path": "../Lua"
-		},
-		{
-			"name": "Catalog (branch)",
-			"path": "../../RainJIT-catalog"
-		},
-		{
-			"name": "Rainmeter Skins",
-			"path": "D:\\Development\\Rainmeter\\Skins"
 		}
 	],
 
@@ -90,6 +82,8 @@
 			"*.filters": "visualstudio",
 			"packages.config": "nuget",
 			"skin.ini": "liquid",
+			"*.skin.inc": "liquid",
+			"*skin.ini": "liquid",
 			"*.inc": "controller",
 			"*.depot": "deepsource"
 		},
@@ -106,14 +100,16 @@
 			"Skins/Tinta": "layout",
 			"Skins/Calendar": "layout",
 			"Skins/Feedi": "layout",
-			"Skins/Finance-Market": "layout",
+			"Skins/Investing": "layout",
 			"Skins/Network": "layout",
 			"Skins/Radio.net": "layout",
 			"Skins/Rainmeter-Forum": "layout",
 			"Skins/Shortcut": "layout",
 			"Skins/Wallpaper": "layout",
 			"Skins/Weather": "layout",
+			"Skins/Downloader": "layout",
 			"Skins/Paleta": "layout",
+			"Space-Worm": "layout",
 			"Skins/Lumina": "layout"
 		},
 

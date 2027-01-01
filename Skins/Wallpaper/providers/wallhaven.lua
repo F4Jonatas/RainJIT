@@ -1,5 +1,5 @@
 --- Wallhaven wallpaper provider.
--- Uses the official API. Settings are kept in the `wallhaven` section of the
+-- Uses the official API. Settings are kept in the `wallhaven` group of the
 -- depot.
 --
 -- @module providers.wallhaven
@@ -15,12 +15,11 @@ local menu  = require( 'menu.popupmenu' )
 
 local M = {
 	name  = 'wallhaven',
-	title = 'Wallhaven',
-	home  = 'https://wallhaven.cc'
+	title = 'Wallhaven'
 }
 
 
-local dp = depot( M.name )
+local dp = depot({ group = M.name })
 
 
 -- The entire URL string can be concatenated with the parameters,
@@ -42,10 +41,38 @@ url.query.q           = fetch.url.raw( dp:get( 'query' ))
 
 
 
+local PURITY = { sfw = 'SFW', sketchy = 'Sketchy', nsfw = 'NSFW' }
+
+
+--- Details of a wallpaper, for the tooltip of the skin.
+-- @param (table) item - Wallpaper of the API
+-- @return (table) Rows of `{ name, value }`, an empty value is not shown
+local function details( item )
+	local file = ''
+
+	if item.file_type and tonumber( item.file_size ) then
+		file = ('%s · %.1f MB'):format(
+			item.file_type:gsub( '^image/', '' ):upper(), item.file_size / 1048576
+		)
+	end
+
+	return {
+		{ 'File',      file },
+		{ 'Category',  ( tostring( item.category or '' ):gsub( '^%l', string.upper )) },
+		{ 'Purity',    PURITY[ item.purity ] or '' },
+		{ 'Views',     item.views     or '' },
+		{ 'Favorites', item.favorites or '' },
+		{ 'Date',      tostring( item.created_at or '' ):sub( 1, 10 ) }
+	}
+end
+
+
+
 --- Search wallpapers with the current filters.
 -- The API has a fixed page size, so the skin keeps only the first ones.
 --
--- @return (table|nil) List of `{ url, image, label }`, `nil` on failure
+-- @return (table|nil) List of `{ url, image, full, label, info }`, `nil` on
+--   failure
 -- @return (string) Failure reason, when the first value is `nil`
 --
 -- @usage local list, reason = wallhaven.search()
@@ -72,7 +99,9 @@ function M.search()
 		list[ #list + 1 ] = {
 			url   = item.url,
 			image = item.thumbs.large,
-			label = ( item.resolution:gsub( 'x', '×' ))
+			full  = item.path, -- original size, for the download
+			label = ( item.resolution:gsub( 'x', '×' )),
+			info  = details( item )
 		}
 	end
 

@@ -889,7 +889,10 @@ namespace lfs {
 		lua_pushcclosure( L, selectFolder, 1 );
 		lua_setfield( L, -2, "selectFolder" );
 
-		RegisterStats( L, static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) ) );
+		auto *measure = static_cast<Measure *>( lua_touserdata( L, lua_upvalueindex( 1 ) ) );
+		RegisterJobType( L );
+		RegisterStats( L, measure );
+		RegisterList( L, measure );
 
 		lua_pushliteral( L, "LuaFileSystem 1.9.0 (RainJIT)" );
 		lua_setfield( L, -2, "_VERSION" );

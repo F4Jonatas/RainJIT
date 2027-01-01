@@ -275,16 +275,19 @@ namespace trident {
 	 * <iframe> inside a trusted page could call it. Now the frame that actually performs the
 	 * call must be trusted too. A non-top frame is never trusted just because it is
 	 * about:blank: a hostile frame can create about:blank children that inherit ITS origin.
+	 *
+	 * The address is read from location.href, not from document.URL: for a local file the latter
+	 * is "file://C:\..." instead of the "file:///C:/..." form that IsUrlTrusted() validates.
 	 */
 	static bool IsWindowTrusted( Control *ctrl, IHTMLWindow2 *win ) {
 		if ( !win )
 			return false;
 
-		CComPtr<IHTMLDocument2> doc;
-		if ( FAILED( win->get_document( &doc ) ) || !doc )
+		CComPtr<IHTMLLocation> location;
+		if ( FAILED( win->get_location( &location ) ) || !location )
 			return false;
 		BSTR bUrl = nullptr;
-		if ( FAILED( doc->get_URL( &bUrl ) ) )
+		if ( FAILED( location->get_href( &bUrl ) ) )
 			return false;
 		std::string url = bUrl ? wstring_to_utf8( bUrl ) : std::string();
 		if ( bUrl )

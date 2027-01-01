@@ -842,6 +842,7 @@ namespace lua {
 		auto ctx = std::make_shared<core::FetchContext>( measure );
 		ctx->request.url = utf8_to_wstring( url );
 		ctx->request.method = L"GET";
+		CreateNotifyWindow( measure );
 		ctx->hNotifyWindow = GetNotifyWindow( measure );
 		ctx->measureValid = true;
 
@@ -1058,10 +1059,9 @@ namespace lua {
 
 
 
+	// The notification window is only created by the first asynchronous request, so a
+	// measure that does not use the module owns no window.
 	void RegisterModule( lua_State *L, Measure *measure ) {
-		// Create the notification window for this measure
-		CreateNotifyWindow( measure );
-
 		lua_getglobal( L, "package" );
 		lua_getfield( L, -1, "preload" );
 

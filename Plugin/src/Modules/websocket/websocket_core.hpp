@@ -141,7 +141,7 @@ namespace websocket::core {
 
 	/**
 	 * @struct ClientConfig
-	 * @brief What a ws:// client needs on top of Config (isClient == true)
+	 * @brief What a ws:// or wss:// client needs on top of Config (isClient == true)
 	 */
 	struct ClientConfig {
 		/// Automatic reconnection (clients only).
@@ -153,6 +153,8 @@ namespace websocket::core {
 		};
 
 		Reconnect reconnect;
+		bool secure = false; // wss://
+		bool rejectUnauthorized = true; // wss: refuse a certificate Windows does not trust
 		std::string url; // as given by Lua, for url()
 		std::string target = "/"; // request target: path + query
 		std::string hostHeader; // value of the Host header

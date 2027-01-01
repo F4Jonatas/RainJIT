@@ -1,7 +1,7 @@
 <div align="center">
 
   # WebSocket Module for RainJIT
-  ### A local WebSocket server and a ws:// client for your Rainmeter, with no external dependencies.
+  ### A local WebSocket server and a ws:// / wss:// client for your Rainmeter, with no external dependencies.
 
   <br>
   <br>
@@ -20,7 +20,7 @@ It is a self-contained **RFC 6455** implementation on plain **Winsock**: **no ex
 
 By default the server listens only on `127.0.0.1`, so only apps on the same machine can connect. Use the [`auth`](#diamond_shape_with_a_dot_inside-property-auth) option to require a password.
 
-The same engine also works as a **client**: [`websocket.connect()`](#large_orange_diamond-method-websocketconnect) connects your skin to a `ws://` server (a device on your network, a local service, …), with custom headers, subprotocols and **automatic reconnection**.
+The same engine also works as a **client**: [`websocket.connect()`](#large_orange_diamond-method-websocketconnect) connects your skin to a `ws://` or `wss://` server (a device on your network, a local service, …), with custom headers, subprotocols and **automatic reconnection**. TLS comes from Windows (Schannel): nothing to install and no certificate to create.
 
 <br>
 <br>
@@ -32,7 +32,7 @@ The same engine also works as a **client**: [`websocket.connect()`](#large_orang
 - **Password protection**: credential in a custom header, a query parameter, or the `Sec-WebSocket-Protocol` entry. Wrong or missing credentials get an HTTP `401` and the connection never opens.
 - **Several credentials**: accept any of a list of secrets (e.g. one per client, revocable).
 - **Automatic port fallback**: when the port is busy, the next ones are tried.
-- **ws:// client**: connect to any WebSocket server, with custom request headers and subprotocols.
+- **ws:// and wss:// client**: connect to any WebSocket server, with custom request headers and subprotocols. Self-signed certificates can be accepted per client.
 - **Automatic reconnection** (client): exponential backoff, optional retry limit and a `reconnecting` callback.
 - **Non‑blocking connect**: `websocket.connect()` returns at once; the result arrives as `open` or `error`.
 - **Publish / subscribe topics**: group connections and send to everyone subscribed.
@@ -290,6 +290,7 @@ It **returns immediately**: the TCP connect and the handshake run on the client 
 -- @usage websocket.connect(options)
 -- @param (table) options
 -- @field (string) url
+-- @field (boolean) [rejectUnauthorized=true]
 -- @field (table) [headers]
 -- @field (string) [protocol]
 -- @field (table) [protocols]
@@ -344,8 +345,24 @@ client:close(1000, "bye")
 ### :diamond_shape_with_a_dot_inside: Property `url`
 
 The `url` field accepts `string` and **is required**.<br>
-Format: `ws://host[:port][/path][?query]`. The default port is `80`; the host can be a name, an IPv4 address or an IPv6 address in brackets (`ws://[::1]:3000/`).<br>
-`wss://` is **not supported** (returns `nil, err`). Credentials in the URL (`user:password@`) and fragments (`#…`) are rejected: use [`headers`](#diamond_shape_with_a_dot_inside-property-headers) or the query string.
+Format: `ws://host[:port][/path][?query]`, or `wss://` for TLS. The default port is `80` (`443` for `wss`); the host can be a name, an IPv4 address or an IPv6 address in brackets (`ws://[::1]:3000/`).<br>
+Credentials in the URL (`user:password@`) and fragments (`#…`) are rejected: use [`headers`](#diamond_shape_with_a_dot_inside-property-headers) or the query string.
+
+<br>
+
+
+### :diamond_shape_with_a_dot_inside: Property `rejectUnauthorized`
+
+The `rejectUnauthorized` field accepts `boolean` and **is not required**. Only used with `wss://`.<br>
+Default: `true`: the certificate of the server must be trusted by Windows and match the host name of the `url`.<br>
+`false` accepts any certificate. Devices on the local network (TVs, bridges) usually have a self-signed one.
+
+```lua
+websocket.connect({ url = "wss://192.168.0.20:3001", rejectUnauthorized = false })
+```
+
+> [!WARNING]
+> With `false` the traffic is still encrypted, but nothing proves who is on the other side.
 
 <br>
 
@@ -420,7 +437,7 @@ How it behaves:
 | `idleTimeout`     | `0`       | Seconds of silence after which the connection is dropped (`0`–`960`). `0` (default) never drops a quiet server. |
 | `sendPings`       | `true`    | With `idleTimeout` set, ping a silent server at half of it, so a live but quiet server stays connected.         |
 
-`tls` is **not supported** (`nil, err`). `compression` is ignored, with a warning in the Rainmeter log.
+There is no `tls` option (`nil, err`): TLS is chosen by a `wss://` url. `compression` is ignored, with a warning in the Rainmeter log.
 
 <br>
 
@@ -440,7 +457,7 @@ Same rules as the server events: callbacks run on the Rainmeter thread, an error
 | `error`        | `function(client, message)`        | A connection attempt failed (see below), or the client thread failed.                  |
 | `reconnecting` | `function(client, attempt, delay)` | A new attempt is scheduled: its number and the wait in milliseconds.                   |
 
-Typical `error` messages: `Could not connect to host:port (error N)`, `Connecting to host:port timed out`, `The handshake timed out`, `The server rejected the connection: HTTP/1.1 401 Unauthorized`, `Could not resolve the host "…"`.
+Typical `error` messages: `Could not connect to host:port (error N)`, `Connecting to host:port timed out`, `The handshake timed out`, `The server rejected the connection: HTTP/1.1 401 Unauthorized`, `Could not resolve the host "…"`, `TLS failed: the certificate is not trusted (…)`.
 
 With `reconnect` enabled, `close` and `error` are followed by `reconnecting` while attempts remain. Without it (or after giving up), `close` / `error` are the **last** callback of that client.
 
@@ -571,7 +588,7 @@ Beyond the limit, new connections get `503 Service Unavailable`.
 
 | Option        | Behavior                                                               |
 | :--           | :--                                                                    |
-| `tls`         | **Not supported** (ws only). `websocket.server()` returns `nil, err`.  |
+| `tls`         | **Not supported** (servers speak ws only). `websocket.server()` returns `nil, err`. |
 | `compression` | Not supported. `true` is ignored, with a warning in the Rainmeter log. |
 
 ---
@@ -754,8 +771,8 @@ A client that does not finish the handshake within 10 seconds is dropped.
 - **A password embedded in a client app can be extracted.** Prefer one `secret` per client (using `secrets`) so a leaked one can be replaced.
 - **Always set `auth` when `host` is not loopback.** The module warns when you do not.
 - **Origin is not checked.** A web page opened in the user's browser can try to connect to `ws://127.0.0.1:<port>`. With `auth` set, it fails unless it knows the credential; without `auth`, any website could talk to your server. For `type = "header"`, browsers cannot send the header at all, which also blocks them.
-- **The client speaks ws only.** Credentials sent in `headers` or in the URL query travel in clear text unless the network path is trusted. Do not use it to reach servers over the Internet.
-- **The client does not verify who it talks to.** Anyone who can answer on that address can be the server. Only connect to addresses you trust.
+- **Prefer `wss://` when the server offers it.** With `ws://`, credentials sent in `headers` or in the URL query travel in clear text.
+- **`ws://`, and `wss://` with `rejectUnauthorized = false`, do not verify who they talk to.** Anyone who can answer on that address can be the server. Only connect to addresses you trust.
 - Other limits help against abuse: `maxPayload`, `maxConnections`, `idleTimeout`, the handshake timeout and the 8 KiB header limit.
 
 ---
@@ -780,8 +797,8 @@ A client that does not finish the handshake within 10 seconds is dropped.
 
 ## Limitations
 
-1. **ws only**<br>
-There is no `wss` (TLS), for servers or clients. To expose the server beyond the local machine, put a TLS proxy in front of it. Clients cannot connect to `wss://` endpoints.
+1. **The server is ws only**<br>
+There is no `wss` (TLS) server. To expose the server beyond the local machine, put a TLS proxy in front of it. Clients do connect to `wss://` endpoints, without client certificates.
 
 2. **No compression**<br>
 `permessage-deflate` is not supported.

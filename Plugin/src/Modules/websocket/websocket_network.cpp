@@ -1,6 +1,6 @@
 /**
  * @file websocket_network.cpp
- * @brief WebSocket server and ws:// client (RFC 6455) on plain Winsock - no external dependencies
+ * @brief WebSocket server and ws:// / wss:// client (RFC 6455) on plain Winsock - no external dependencies
  * @license GPL v2.0 License
  *
  * One thread per server (or per client) runs a WSAPoll loop. Every socket and every Peer lives on
@@ -10,9 +10,10 @@
  * WM_WEBSOCKET_EVENT).
  *
  * A client is the same engine in client mode: one peer that connects out instead of
- * accepting, masks its frames and expects unmasked ones.
+ * accepting, masks its frames and expects unmasked ones. A wss:// client also passes
+ * every byte through a TLS session (see websocket_tls.cpp).
  *
- * Not supported: TLS (ws only) and permessage-deflate.
+ * Not supported: TLS on the server (ws only) and permessage-deflate.
  */
 
 // Keep the Windows headers lean and the min / max macros out of the way.
@@ -28,6 +29,7 @@
 #include <WS2tcpip.h>
 
 #include "websocket_network.hpp"
+#include "websocket_tls.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -100,6 +102,11 @@ namespace websocket::network {
 		std::string in; // received bytes not consumed yet
 		std::string out; // bytes waiting to be sent
 		size_t outPos = 0; // already sent part of `out`
+
+		// wss only: `in` and `out` stay plain, `wire` holds what goes to the socket
+		std::unique_ptr<tls::Session> tls;
+		std::string wire;
+		size_t wirePos = 0; // already sent part of `wire`
 
 		// Client side only
 		bool isClient = false; // we opened this connection (frames are masked)
@@ -676,7 +683,17 @@ namespace websocket::network {
 	/* Peers: output, close, drop */
 
 	static size_t Pending( const Peer &p ) {
-		return p.out.size() - p.outPos;
+		return ( p.out.size() - p.outPos ) + ( p.wire.size() - p.wirePos );
+	}
+
+
+
+	// Something can be written now. With TLS the queued data waits for the handshake.
+	static bool CanSend( const Peer &p ) {
+		if ( !p.tls )
+			return Pending( p ) > 0;
+
+		return p.wire.size() > p.wirePos || ( p.tls->Ready() && p.out.size() > p.outPos );
 	}
 
 
@@ -837,14 +854,30 @@ namespace websocket::network {
 
 	// Sends what the socket accepts. Finishes the close once everything went out.
 	static void Flush( Server &s, Peer &p ) {
-		while ( !p.dead && Pending( p ) > 0 ) {
-			const size_t left = Pending( p );
+		if ( p.dead )
+			return;
+
+		if ( p.tls && p.tls->Ready() && p.out.size() > p.outPos ) {
+			if ( !p.tls->Encrypt( std::string_view( p.out ).substr( p.outPos ), p.wire ) ) {
+				DropPeer( s, p, 1006, std::string_view() );
+				return;
+			}
+
+			p.out.clear();
+			p.outPos = 0;
+		}
+
+		std::string &buffer = p.tls ? p.wire : p.out;
+		size_t &position = p.tls ? p.wirePos : p.outPos;
+
+		while ( !p.dead && buffer.size() > position ) {
+			const size_t left = buffer.size() - position;
 			const int chunk = left > 1048576 ? 1048576 : static_cast<int>( left );
 
-			const int sent = send( p.sock, p.out.data() + p.outPos, chunk, 0 );
+			const int sent = send( p.sock, buffer.data() + position, chunk, 0 );
 
 			if ( sent > 0 ) {
-				p.outPos += static_cast<size_t>( sent );
+				position += static_cast<size_t>( sent );
 				continue;
 			}
 
@@ -861,9 +894,14 @@ namespace websocket::network {
 		if ( Pending( p ) == 0 ) {
 			p.out.clear();
 			p.outPos = 0;
+			p.wire.clear();
+			p.wirePos = 0;
 
 			if ( p.out.capacity() > 1048576 )
 				std::string().swap( p.out );
+
+			if ( p.wire.capacity() > 1048576 )
+				std::string().swap( p.wire );
 
 			if ( p.needDrain ) {
 				p.needDrain = false;
@@ -880,9 +918,9 @@ namespace websocket::network {
 			}
 		}
 
-		else if ( p.outPos > 65536 ) {
-			p.out.erase( 0, p.outPos );
-			p.outPos = 0;
+		else if ( position > 65536 ) {
+			buffer.erase( 0, position );
+			position = 0;
 		}
 	}
 
@@ -1481,6 +1519,24 @@ namespace websocket::network {
 
 
 
+	// The TCP connection is up: starts TLS (wss) and queues the upgrade request, which
+	// is only sent once the TLS handshake is done.
+	static void StartSession( Server &s, Peer &p ) {
+		if ( s.cfg.client.secure ) {
+			p.tls = std::make_unique<tls::Session>();
+
+			std::string error;
+			if ( !p.tls->Open( s.cfg.host, s.cfg.client.rejectUnauthorized, p.wire, error ) ) {
+				ClientFail( s, p, error );
+				return;
+			}
+		}
+
+		SendClientHandshake( s, p );
+	}
+
+
+
 	// Starts the non-blocking TCP connect of a client. On an immediate failure the
 	// reason goes to Server::clientError and no peer is created.
 	static void StartConnect( Server &s ) {
@@ -1554,10 +1610,10 @@ namespace websocket::network {
 		peer->lastActivity = peer->connectedAt;
 		peer->connectDeadline = peer->connectedAt + cfg.client.connectTimeout;
 
-		if ( !connecting )
-			SendClientHandshake( s, *peer );
-
 		s.peers.push_back( std::move( peer ) );
+
+		if ( !connecting )
+			StartSession( s, *s.peers.back() );
 	}
 
 
@@ -1595,7 +1651,7 @@ namespace websocket::network {
 
 			p.connecting = false;
 			p.lastActivity = Now();
-			SendClientHandshake( s, p );
+			StartSession( s, p );
 		}
 	}
 
@@ -1699,7 +1755,23 @@ namespace websocket::network {
 			if ( p.closing )
 				return;
 
-			p.in.append( s.readBuffer.data(), static_cast<size_t>( n ) );
+			const std::string_view received( s.readBuffer.data(), static_cast<size_t>( n ) );
+
+			if ( p.tls ) {
+				std::string error;
+
+				if ( !p.tls->Receive( received, p.in, p.wire, error ) ) {
+					if ( p.upgraded )
+						DropPeer( s, p, 1006, std::string_view() );
+					else
+						ClientFail( s, p, error );
+
+					return;
+				}
+			}
+
+			else
+				p.in.append( received );
 
 			if ( p.upgraded )
 				ParseFrames( s, p );
@@ -1798,6 +1870,11 @@ namespace websocket::network {
 
 			// A client has one connection: Lua does not know its id (it always says 0).
 			if ( s.cfg.isClient ) {
+				// A requested close is never followed by a reconnection, even when the
+				// connection is already going away and the command itself is ignored.
+				if ( cmd.type == core::Command::CLOSE )
+					s.userClosed = true;
+
 				if ( s.byConn.empty() ) {
 					if ( cmd.type == core::Command::CLOSE )
 						BeginStop( s ); // still connecting: give up
@@ -1822,7 +1899,6 @@ namespace websocket::network {
 					break;
 
 				case core::Command::CLOSE:
-					s.userClosed = true; // a requested close is never followed by a reconnection
 					QueueClose( p, cmd.code, cmd.data );
 					break;
 
@@ -1953,7 +2029,7 @@ namespace websocket::network {
 				}
 
 				entry.fd = peer->sock;
-				entry.events = POLLRDNORM | ( Pending( *peer ) > 0 ? POLLWRNORM : 0 );
+				entry.events = POLLRDNORM | ( CanSend( *peer ) ? POLLWRNORM : 0 );
 				fds.push_back( entry );
 				polled.push_back( peer.get() );
 			}

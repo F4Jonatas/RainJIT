@@ -34,15 +34,15 @@
 
 ## Module WebSocket
 
-- [ ] Base implementation client/server
-  - [ ] Connect / disconnect
-  - [ ] Send / receive
-- [ ] Asynchronous loop integrated with Rainmeter update cycle
-- [ ] Lua callbacks:
-  - [ ] `on_message`
-  - [ ] `on_error`
-  - [ ] `on_close`
-- [ ] Automatic reconnection
+- [x] Base implementation client/server
+  - [x] Connect / disconnect
+  - [x] Send / receive
+- [x] Asynchronous loop on its own thread, delivered to Rainmeter through window messages
+- [x] Lua callbacks:
+  - [x] `message`
+  - [x] `error`
+  - [x] `close`
+- [x] Automatic reconnection
 
 ---
 

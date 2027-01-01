@@ -105,6 +105,9 @@ struct Measure {
 	/// @brief True once the fade countdown of the deferred initialization started.
 	bool initFading = false;
 
+	/// @brief Number of locked depot files that hold rain:init() back.
+	int initHolds = 0;
+
 	/// @brief Last high-resolution tick count.
 	/// @details Used for delta-time calculation.
 	LARGE_INTEGER lastTick{ 0 };
@@ -296,6 +299,25 @@ struct Measure {
 	 * @post The timer no longer fires.
 	 */
 	void cancelInit();
+
+
+
+	/**
+	 * @brief Hold rain:init() back, and with it rain:update().
+	 *
+	 * Used while a depot file waits for its password.
+	 */
+	void holdInit();
+
+
+
+	/**
+	 * @brief Release one hold.
+	 *
+	 * With the last one, rain:init() is scheduled on a timer, so it does not run
+	 * inside the caller.
+	 */
+	void releaseInit();
 
 
 

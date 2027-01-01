@@ -22,6 +22,9 @@
   - [Method `lfs.symlinkattributes()`](#large_orange_diamond-method-lfssymlinkattributes)
   - [Method `lfs.exists()`](#large_orange_diamond-method-lfsexists)
   - [Method `lfs.dir()`](#large_orange_diamond-method-lfsdir)
+  - [Method `lfs.list()`](#large_orange_diamond-method-lfslist)
+  - [Method `lfs.stats()`](#large_orange_diamond-method-lfsstats)
+  - [Method `lfs.space()`](#large_orange_diamond-method-lfsspace)
   - [Method `lfs.mkdir()`](#large_orange_diamond-method-lfsmkdir)
   - [Method `lfs.rmkdir()`](#large_orange_diamond-method-lfsrmkdir)
   - [Method `lfs.rmdir()`](#large_orange_diamond-method-lfsrmdir)
@@ -58,6 +61,8 @@ It was written for Windows and **Rainmeter**. Paths are UTF-8, so names with acc
 
 - Compatible with the [**LuaFileSystem**](https://lunarmodules.github.io/luafilesystem/) API
 - UTF-8 paths and long paths
+- Folder contents with size and dates, on another thread ([**`lfs.list()`**](#large_orange_diamond-method-lfslist))
+- Folder size by file type ([**`lfs.stats()`**](#large_orange_diamond-method-lfsstats)) and disk space ([**`lfs.space()`**](#large_orange_diamond-method-lfsspace))
 - Recursive folder creation ([**`lfs.rmkdir()`**](#large_orange_diamond-method-lfsrmkdir))
 - Windows folder selection dialog ([**`lfs.selectFolder()`**](#large_orange_diamond-method-lfsselectfolder))
 - File, folder and application icons as **PNG** ([**`lfs.icon()`**](#large_orange_diamond-method-lfsicon))
@@ -194,7 +199,7 @@ Iterate over the names inside a folder. The names `.` and `..` are included.
 > A folder that does not exist does not raise an error: the loop simply does not run.
 
 > [!WARNING]
-> The loop runs on the **Rainmeter** main thread. Walking a very large folder tree freezes the Skin.
+> The loop runs on the **Rainmeter** main thread. Walking a very large folder tree freezes the Skin: use [**`lfs.list()`**](#large_orange_diamond-method-lfslist) with a callback instead.
 
 ```lua
 -- @usage lfs.dir(path)
@@ -210,6 +215,151 @@ end
 local iterator, folder = lfs.dir("C:/Windows")
 print(folder:next())
 folder:close()
+```
+
+<br>
+
+
+### :large_orange_diamond: Method `lfs.list()`
+
+Get the contents of a folder, with the details of each item. The names `.` and `..` are not included.
+
+With a callback, the folder is read on another thread and the Skin keeps working. The items arrive in batches of up to `500`, so a large folder does not stall the Skin either.
+
+| Option       | Type    | Default | Description |
+| :---         | :---    | :--:    | :--- |
+| `subfolders` | boolean | `false` | Also list what is inside the subfolders |
+| `hidden`     | boolean | `false` | Include hidden files and folders |
+
+| Field              | Type    | Description |
+| :---               | :--:    | :--- |
+| `file`             | string  | Name with the extension |
+| `name`             | string  | Name without the extension. Folders keep the whole name |
+| `ext`              | string  | Extension, without the dot. `nil` for folders and files without one |
+| `path`             | string  | Folder that holds the item |
+| `filePath`         | string  | Full path of the item |
+| `type`             | string  | `file` or `folder` |
+| `size`             | number  | Size in bytes, `0` for folders |
+| `directory`        | boolean | `true` for folders |
+| `hidden`           | boolean | Hidden attribute |
+| `system`           | boolean | System attribute |
+| `dateCreated`      | number  | Creation time (seconds, same as `os.time()`) |
+| `dateModified`     | number  | Last change of the content |
+| `dateLastAccessed` | number  | Last access |
+
+```lua
+-- @usage lfs.list(path [, options] [, callback])
+-- @param (string) path - Folder
+-- @param (table) [options]
+-- @param (function) [callback] - function(items, done, skipped)
+
+-- Without callback:
+-- @return (table, number) Items and subfolders that could not be opened
+
+-- With callback:
+-- @return (userdata) Job, with :cancel() and :running()
+
+-- @return (nil, string) On failure: nil, message
+
+local folder = rain:var("#CURRENTPATH#")
+
+-- Now
+for _, item in ipairs(lfs.list(folder)) do
+  print(item.type, item.file, item.size)
+end
+```
+
+On another thread, keeping every batch until the last one:
+
+```lua
+local files = {}
+
+local job = lfs.list("D:/Music", { subfolders = true }, function(items, done, skipped)
+  for _, item in ipairs(items) do
+    if item.ext == "mp3" then
+      files[#files + 1] = item.filePath
+    end
+  end
+
+  if done then
+    print(#files .. " songs, " .. skipped .. " folders skipped")
+  end
+end)
+
+-- Stop it before the end
+job:cancel()
+```
+
+> [!NOTE]
+> The items are not sorted. A folder always comes before its own contents. Junctions and symbolic links are listed, but not entered. Reloading the Skin cancels the job.
+
+<br>
+
+
+### :large_orange_diamond: Method `lfs.stats()`
+
+Get the size of a folder, with all its subfolders, grouped by file extension. Junctions and symbolic links are not followed.
+
+| Option   | Type    | Default | Description |
+| :---     | :---    | :--:    | :--- |
+| `groups` | table   |         | Name of each group and its extensions: `{ "png", "jpg" }` or `{ [".png"] = true }` |
+| `hidden` | boolean | `false` | Count hidden files and folders |
+
+| Field     | Type    | Description |
+| :---      | :--:    | :--- |
+| `path`    | string  | Folder |
+| `size`    | number  | Total size in bytes |
+| `files`   | number  | Number of files |
+| `folders` | number  | Number of subfolders |
+| `skipped` | number  | Subfolders that could not be opened |
+| `done`    | boolean | `false` while the scan is running |
+| `groups`  | table   | `size` and `files` of each group that has files. Other extensions go to `unknown` |
+
+```lua
+-- @usage lfs.stats(path [, options] [, callback])
+-- @param (string) path - Folder
+-- @param (table) [options]
+-- @param (function) [callback] - function(result)
+
+-- Without callback:
+-- @return (table) Result
+
+-- With callback:
+-- @return (userdata) Job, with :cancel() and :running()
+
+-- @return (nil, string) On failure: nil, message
+
+local options = {
+  groups = {
+    images = { "png", "jpg" },
+    music  = { "mp3", "flac" }
+  }
+}
+
+lfs.stats("D:/Media", options, function(result)
+  local images = result.groups.images
+  print(result.size, images and images.size or 0, result.done)
+end)
+```
+
+> [!NOTE]
+> The callback receives partial results while the folder is scanned, and then the final one, with `done` set to `true`.
+
+<br>
+
+
+### :large_orange_diamond: Method `lfs.space()`
+
+Get the capacity of the disk that holds a folder.
+
+```lua
+-- @usage lfs.space(path)
+-- @param (string) path
+-- @return (table) total, free and used, in bytes
+-- @return (nil, string) On failure: nil, message
+
+local disk = lfs.space("C:/")
+print(disk.used / disk.total * 100)
 ```
 
 <br>
@@ -501,10 +651,10 @@ lfs.icon("::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", cache .. "pc.png")
 ## :warning: Behavior and Limits
 
 - Paths are UTF-8 and accept `/` and `\`.
-- **Windows Shell** names (`shell:...` and `::{GUID}`, such as `shell:AppsFolder` or "This PC") cannot be read, even when they point to a real folder, as `shell:Downloads` does. [**`lfs.attributes()`**](#large_orange_diamond-method-lfsattributes) returns `nil, message`, [**`lfs.exists()`**](#large_orange_diamond-method-lfsexists) returns `false` and [**`lfs.dir()`**](#large_orange_diamond-method-lfsdir) lists nothing, **without raising an error**. Use the real path of the folder. Only [**`lfs.icon()`**](#large_orange_diamond-method-lfsicon) accepts these names.
+- **Windows Shell** names (`shell:...` and `::{GUID}`, such as `shell:AppsFolder` or "This PC") cannot be read, even when they point to a real folder, as `shell:Downloads` does. [**`lfs.attributes()`**](#large_orange_diamond-method-lfsattributes) returns `nil, message`, [**`lfs.exists()`**](#large_orange_diamond-method-lfsexists) returns `false` and [**`lfs.dir()`**](#large_orange_diamond-method-lfsdir) lists nothing, **without raising an error**. [**`lfs.list()`**](#large_orange_diamond-method-lfslist) and [**`lfs.stats()`**](#large_orange_diamond-method-lfsstats) return `nil, message`. Use the real path of the folder. Only [**`lfs.icon()`**](#large_orange_diamond-method-lfsicon) accepts these names.
 - **Rainmeter** variables are not expanded. Use [**`rain:var()`**](../../README.md#large_orange_diamond-method-rainvar) or [**`rain:absPath()`**](../../README.md#large_orange_diamond-method-rainabspath).
 - Relative paths are resolved against the working directory of **Rainmeter**, not the Skin folder.
-- All functions run on the main thread: long operations freeze the Skin until they finish.
+- Functions run on the main thread, so long operations freeze the Skin until they finish. The exceptions are [**`lfs.list()`**](#large_orange_diamond-method-lfslist) and [**`lfs.stats()`**](#large_orange_diamond-method-lfsstats) with a callback.
 - Wrong argument types raise a Lua error. Failures of the operation are returned as `nil, message`.
 - The module does not create a global `lfs`: keep the value returned by `require()`.
 

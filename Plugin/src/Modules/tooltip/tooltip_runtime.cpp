@@ -42,6 +42,8 @@ namespace tooltip {
 				g_token = 0;
 				return false;
 			}
+
+			Window::installHook();
 		}
 
 		++g_references;
@@ -57,6 +59,7 @@ namespace tooltip {
 		if ( --g_references != 0 )
 			return;
 
+		Window::removeHook();
 		Window::unregisterClass();
 		TextEngine::stop();
 		Gdiplus::GdiplusShutdown( g_token );

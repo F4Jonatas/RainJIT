@@ -84,6 +84,12 @@ namespace tooltip {
 
 
 
+	ID2D1Factory *TextEngine::d2d() noexcept {
+		return g_d2d.Get();
+	}
+
+
+
 	ID2D1DCRenderTarget *TextEngine::target() noexcept {
 		if ( g_target )
 			return g_target.Get();

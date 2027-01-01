@@ -149,18 +149,52 @@ namespace tooltip {
 
 
 
+		/// @brief Reads a color number or string at @p idx (no error on mismatch).
+		bool colorAt( lua_State *L, int idx, Rgba &out ) {
+			if ( lua_type( L, idx ) == LUA_TNUMBER ) {
+				out = toRgba( lua_tonumber( L, idx ) );
+				return true;
+			}
+
+			if ( lua_type( L, idx ) != LUA_TSTRING )
+				return false;
+
+			size_t len = 0;
+			const char *s = lua_tolstring( L, idx, &len );
+
+			return parseColor( std::string_view( s, len ), out );
+		}
+
+
+
+		/// @brief Reads a color from an array slot of a table (no error on mismatch).
+		bool tableColor( lua_State *L, int tbl, int slot, Rgba &out ) {
+			lua_rawgeti( L, tbl, slot );
+			const bool ok = colorAt( L, -1, out );
+			lua_pop( L, 1 );
+			return ok;
+		}
+
+
+
+		constexpr const char *kColorForms = "0xRRGGBBAA, \"#RRGGBB[AA]\" or \"R,G,B[,A]\"";
+
+
+
 		void readColor( lua_State *L, int t, const char *key, Rgba &field, bool &flag, ParseError &err ) {
 			if ( err )
 				return;
 
 			lua_getfield( L, t, key );
-			const int type = lua_type( L, -1 );
 
-			if ( type == LUA_TNUMBER ) {
-				if ( assign( field, toRgba( lua_tonumber( L, -1 ) ) ) )
+			if ( !lua_isnil( L, -1 ) ) {
+				Rgba next = field;
+
+				if ( !colorAt( L, -1, next ) )
+					err.set( "tooltip option '%s' must be a color: %s", key, kColorForms );
+				else if ( assign( field, next ) )
 					flag = true;
-			} else if ( type != LUA_TNIL )
-				err.set( "tooltip option '%s' must be a color number (0xRRGGBBAA)", key );
+			}
 
 			lua_pop( L, 1 );
 		}
@@ -176,12 +210,16 @@ namespace tooltip {
 			const int type = lua_type( L, -1 );
 			std::optional<Rgba> next = field;
 
-			if ( type == LUA_TNUMBER )
-				next = toRgba( lua_tonumber( L, -1 ) );
-			else if ( type == LUA_TBOOLEAN && !lua_toboolean( L, -1 ) )
+			Rgba color = 0;
+
+			if ( type == LUA_TBOOLEAN && !lua_toboolean( L, -1 ) )
 				next = std::nullopt;
-			else if ( type != LUA_TNIL )
-				err.set( "tooltip option '%s' must be a color number or false", key );
+			else if ( type != LUA_TNIL ) {
+				if ( colorAt( L, -1, color ) )
+					next = color;
+				else
+					err.set( "tooltip option '%s' must be false or a color: %s", key, kColorForms );
+			}
 
 			if ( !err && next != field ) {
 				field = next;
@@ -243,7 +281,7 @@ namespace tooltip {
 
 
 
-		/// @brief Background: a color number or `{ from, to [, angle] }`.
+		/// @brief Background: a color or `{ from, to [, angle] }`.
 		void readFill( lua_State *L, int t, const char *key, Fill &field, bool &flag, ParseError &err ) {
 			if ( err )
 				return;
@@ -252,25 +290,25 @@ namespace tooltip {
 			const int type = lua_type( L, -1 );
 			Fill next = field;
 
-			if ( type == LUA_TNUMBER ) {
-				next.From = toRgba( lua_tonumber( L, -1 ) );
+			if ( type == LUA_TNUMBER || type == LUA_TSTRING ) {
+				if ( !colorAt( L, -1, next.From ) )
+					err.set( "tooltip option '%s' must be a color: %s", key, kColorForms );
+
 				next.To = next.From;
 				next.Gradient = false;
 			} else if ( type == LUA_TTABLE ) {
 				const int tbl = lua_gettop( L );
-				double from = 0.0, to = 0.0, angle = next.Angle;
+				double angle = next.Angle;
 
-				if ( !tableNumber( L, tbl, 1, from ) || !tableNumber( L, tbl, 2, to ) )
+				if ( !tableColor( L, tbl, 1, next.From ) || !tableColor( L, tbl, 2, next.To ) )
 					err.set( "tooltip option '%s' gradient must be { color1, color2 [, angle] }", key );
 				else {
 					tableNumber( L, tbl, 3, angle );
-					next.From = toRgba( from );
-					next.To = toRgba( to );
 					next.Angle = angle;
 					next.Gradient = true;
 				}
 			} else if ( type != LUA_TNIL )
-				err.set( "tooltip option '%s' must be a color number or a gradient table", key );
+				err.set( "tooltip option '%s' must be a color or a gradient table", key );
 
 			if ( !err && assign( field, next ) )
 				flag = true;
@@ -480,7 +518,158 @@ namespace tooltip {
 			lua_pop( L, 1 );
 		}
 
+		/// @brief One entry of `styles`: a color, or a table with color, fontStyle and fontSize.
+		bool styleAt( lua_State *L, int idx, TextStyle &out ) {
+			if ( !lua_istable( L, idx ) ) {
+				Rgba color = 0;
+
+				if ( !colorAt( L, idx, color ) )
+					return false;
+
+				out.Color = color;
+				return true;
+			}
+
+			bool ok = true;
+
+			lua_getfield( L, idx, "color" );
+
+			if ( !lua_isnil( L, -1 ) ) {
+				Rgba color = 0;
+
+				ok = colorAt( L, -1, color );
+				out.Color = color;
+			}
+
+			lua_pop( L, 1 );
+			lua_getfield( L, idx, "fontStyle" );
+
+			if ( !lua_isnil( L, -1 ) )
+				ok = ok && lua_type( L, -1 ) == LUA_TSTRING && parseFontStyle( lua_tostring( L, -1 ), out.Flags );
+
+			lua_pop( L, 1 );
+			lua_getfield( L, idx, "fontSize" );
+
+			if ( !lua_isnil( L, -1 ) ) {
+				ok = ok && lua_type( L, -1 ) == LUA_TNUMBER;
+				out.Size = ( std::clamp )( lua_tonumber( L, -1 ), 1.0, 512.0 );
+			}
+
+			lua_pop( L, 1 );
+			return ok;
+		}
+
+
+
+		/// @brief `styles`: the whole table is replaced, `false` clears it.
+		void readStyles( lua_State *L, int t, const char *key, Styles &field, bool &flag, ParseError &err ) {
+			if ( err )
+				return;
+
+			lua_getfield( L, t, key );
+			const int type = lua_type( L, -1 );
+			Styles next;
+
+			if ( type == LUA_TTABLE ) {
+				const int tbl = lua_gettop( L );
+
+				lua_pushnil( L );
+
+				while ( lua_next( L, tbl ) != 0 ) {
+					TextStyle style;
+
+					if ( lua_type( L, -2 ) != LUA_TSTRING )
+						err.set( "tooltip option '%s' must have names as keys", key );
+					else if ( !styleAt( L, lua_gettop( L ), style ) )
+						err.set( "tooltip style '%s' must be a color or { color, fontStyle, fontSize }", lua_tostring( L, -2 ) );
+					else
+						next.insert_or_assign( lua_tostring( L, -2 ), style );
+
+					lua_pop( L, 1 );
+
+					if ( err ) {
+						lua_pop( L, 1 );
+						break;
+					}
+				}
+			} else if ( type != LUA_TNIL && !( type == LUA_TBOOLEAN && !lua_toboolean( L, -1 ) ) )
+				err.set( "tooltip option '%s' must be a table or false", key );
+
+			if ( !err && type != LUA_TNIL && assign( field, next ) )
+				flag = true;
+
+			lua_pop( L, 1 );
+		}
+
 	} // namespace
+
+
+
+	bool parseColor( std::string_view text, Rgba &color ) noexcept {
+		while ( !text.empty() && ( text.front() == ' ' || text.front() == '\t' ) )
+			text.remove_prefix( 1 );
+
+		while ( !text.empty() && ( text.back() == ' ' || text.back() == '\t' ) )
+			text.remove_suffix( 1 );
+
+		std::uint32_t parts[4] = { 0, 0, 0, 255 };
+
+		if ( text.find( ',' ) != std::string_view::npos ) {
+			std::size_t count = 0;
+			std::uint32_t value = 0;
+			bool digits = false;
+			bool ended = false;
+
+			for ( std::size_t i = 0; i <= text.size(); ++i ) {
+				const char c = i < text.size() ? text[i] : ',';
+
+				if ( c >= '0' && c <= '9' ) {
+					value = value * 10 + static_cast<std::uint32_t>( c - '0' );
+
+					if ( ended || value > 255 )
+						return false;
+
+					digits = true;
+				} else if ( c == ' ' || c == '\t' )
+					ended = digits;
+				else if ( c == ',' && digits && count < 4 ) {
+					parts[count++] = value;
+					value = 0;
+					digits = false;
+					ended = false;
+				} else
+					return false;
+			}
+
+			if ( count < 3 )
+				return false;
+		} else {
+			if ( !text.empty() && text.front() == '#' )
+				text.remove_prefix( 1 );
+
+			if ( text.size() != 6 && text.size() != 8 )
+				return false;
+
+			for ( std::size_t i = 0; i < text.size(); ++i ) {
+				const char c = text[i];
+				std::uint32_t digit = 0;
+
+				if ( c >= '0' && c <= '9' )
+					digit = static_cast<std::uint32_t>( c - '0' );
+				else if ( c >= 'a' && c <= 'f' )
+					digit = static_cast<std::uint32_t>( c - 'a' + 10 );
+				else if ( c >= 'A' && c <= 'F' )
+					digit = static_cast<std::uint32_t>( c - 'A' + 10 );
+				else
+					return false;
+
+				parts[i / 2] = i % 2 == 0 ? digit << 4 : parts[i / 2] | digit;
+			}
+		}
+
+		color = ( parts[0] << 24 ) | ( parts[1] << 16 ) | ( parts[2] << 8 ) | parts[3];
+		return true;
+	}
 
 
 
@@ -494,11 +683,20 @@ namespace tooltip {
 		readNumber( L, index, "offsetX", OffsetX, d.Place, err, -100000.0, 100000.0 );
 		readNumber( L, index, "offsetY", OffsetY, d.Place, err, -100000.0, 100000.0 );
 
+		static const std::pair<const char *, Placement> kPlacements[] = { { "top", Placement::Top }, { "bottom", Placement::Bottom }, { "left", Placement::Left }, { "right", Placement::Right } };
+
+		const Placement byCursor = Placement::Cursor;
+		readChoice( L, index, "placement", Side, d.Place, err, kPlacements, "\"top\", \"bottom\", \"left\", \"right\" or false", &byCursor );
+		readBool( L, index, "arrow", Arrow, d.Render, err );
+		readBool( L, index, "followCursor", FollowCursor, d.Place, err );
+
 		// text
 		readString( L, index, "font", Font, d.Render, err );
 		readNumber( L, index, "fontSize", FontSize, d.Render, err, 1.0, 512.0 );
 		readStyle( L, index, "fontStyle", FontStyle, d.Render, err );
 		readColor( L, index, "textColor", TextColor, d.Render, err );
+		readBool( L, index, "markdown", Markdown, d.Render, err );
+		readStyles( L, index, "styles", TextStyles, d.Render, err );
 
 		// title + icon
 		readString( L, index, "title", Title, d.Render, err );
@@ -524,16 +722,34 @@ namespace tooltip {
 		readMargin( L, index, "margin", Padding, d.Render, err );
 		readNumber( L, index, "maxWidth", MaxWidth, d.Render, err, 0.0, 16384.0 );
 		readAlign( L, index, "align", Alignment, d.Render, err );
+		readBool( L, index, "wrap", Wrap, d.Render, err );
 
 		// window
 		readNumber( L, index, "opacity", Opacity, d.Style, err, 0.0, 255.0 );
 		readBool( L, index, "topmost", Topmost, d.Style, err );
 		readBool( L, index, "clickThrough", ClickThrough, d.Style, err );
+		readBool( L, index, "interactive", Interactive, d.Style, err );
+
+		// Remembers that the script asked for it, to warn when `interactive` overrides it
+		lua_getfield( L, index, "clickThrough" );
+
+		if ( lua_isboolean( L, -1 ) )
+			ClickThroughAsked = lua_toboolean( L, -1 ) != 0;
+
+		lua_pop( L, 1 );
+
 		readTimeout( L, index, "timeout", Timeout, d.Timer, err );
 
 		// fadeDuration is read on use (show / hide / destroy), so it needs no dirty flag
 		bool fadeChanged = false;
 		readTimeout( L, index, "fadeDuration", FadeDuration, fadeChanged, err );
+
+		bool delayChanged = false;
+		readTimeout( L, index, "delay", Delay, delayChanged, err );
+
+		// same for hideOnClick, the window takes it on every refresh
+		bool hideChanged = false;
+		readBool( L, index, "hideOnClick", HideOnClick, hideChanged, err );
 
 		// backdrop (changing any of these needs a new window attribute and a redraw,
 		// because the drawn corner radius follows the backdrop corner)
@@ -557,7 +773,7 @@ namespace tooltip {
 
 		// unknown keys are reported (not an error), so a typo like `fontName` is not silent
 		if ( unknown ) {
-			static const char *const kKnown[] = { "x", "y", "offsetX", "offsetY", "font", "fontSize", "fontStyle", "textColor", "title", "titleFont", "titleFontSize", "titleFontStyle", "titleColor", "icon", "iconSize", "iconGap", "image", "imageWidth", "imageHeight", "imageOpacity", "backgroundColor", "borderColor", "borderWidth", "radius", "margin", "maxWidth", "align", "opacity", "timeout", "fadeDuration", "topmost", "clickThrough", "backdrop", "backdropCorner", "backdropTint", "dark" };
+			static const char *const kKnown[] = { "x", "y", "offsetX", "offsetY", "placement", "arrow", "followCursor", "delay", "font", "fontSize", "fontStyle", "textColor", "title", "titleFont", "titleFontSize", "titleFontStyle", "titleColor", "icon", "iconSize", "iconGap", "image", "imageWidth", "imageHeight", "imageOpacity", "backgroundColor", "borderColor", "borderWidth", "radius", "margin", "maxWidth", "align", "opacity", "timeout", "fadeDuration", "topmost", "clickThrough", "hideOnClick", "backdrop", "backdropCorner", "backdropTint", "dark", "markdown", "styles", "interactive", "onlink", "wrap" };
 
 			lua_pushnil( L );
 

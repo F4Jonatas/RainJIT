@@ -11,6 +11,11 @@
  *   hook is needed and the timers die together with the window
  * - Fading only changes the constant alpha of the layered window
  *   (UpdateLayeredWindow without a source DC), so the bitmap is never redrawn
+ * - A mouse hook of the main thread (not a global one) hides the tooltip when
+ *   a button is pressed or the wheel turns on a window of Rainmeter
+ * - Nothing is shown or raised while a menu of Rainmeter is open
+ * - An interactive tooltip stays while the pointer is on it: hide() waits a
+ *   moment for the pointer to reach it, dismiss() does not
  *
  * @note All calls must happen on the thread that created the window
  *       (the Rainmeter main thread).
@@ -22,6 +27,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 
 #include "tooltip_options.hpp"
 #include "tooltip_surface.hpp"
@@ -92,11 +98,51 @@ namespace tooltip {
 		/// @brief Fade time used when the auto-hide timeout expires (Options::FadeDuration).
 		std::uint32_t AutoFadeMs = 0;
 
+		/// @brief Hide on a button press or wheel turn (Options::HideOnClick).
+		bool HideOnClick = true;
+
 		/// @brief Notified when the window destroyed itself after a fade-out.
 		GoneFn OnGone = nullptr;
 
-		/// @brief Argument passed to @ref OnGone.
+		/// @brief Argument passed to @ref OnGone and @ref OnPlace.
 		void *Context = nullptr;
+
+		/// @brief Asks the owner to position the window at the current cursor.
+		using PlaceFn = void ( * )( void *context );
+
+		/// @brief Called before a delayed appearance and while following the cursor.
+		PlaceFn OnPlace = nullptr;
+
+		/// @brief Wait before a hidden window appears (Options::Delay).
+		std::uint32_t DelayMs = 0;
+
+		/// @brief Move with the pointer while visible (Options::FollowCursor).
+		bool FollowCursor = false;
+
+		/// @brief Skin window: when it is hidden, the tooltip hides too.
+		HWND Skin = nullptr;
+
+		/// @brief Asks the owner to follow a link of @ref Content.
+		using LinkFn = void ( * )( void *context, const std::wstring &url );
+
+		/// @brief Called for a click on a link. It may destroy the tooltip.
+		LinkFn OnLink = nullptr;
+
+		/// @brief What is drawn, for the links under the pointer.
+		const Surface *Content = nullptr;
+
+		/// @brief Takes the mouse (Options::Interactive). Change it with setInteractive().
+		bool Interactive = false;
+
+		/// @brief True while the pointer is on an interactive tooltip.
+		bool hovered() const noexcept {
+			return Hovered;
+		}
+
+		/// @brief True while the delay before appearing runs.
+		bool pending() const noexcept {
+			return Pending;
+		}
 
 
 
@@ -113,6 +159,17 @@ namespace tooltip {
 
 		/// @brief Unregisters the window class.
 		static void unregisterClass() noexcept;
+
+		/**
+		 * @brief Watches the calling thread for HideOnClick, FollowCursor and
+		 * hidden skins.
+		 *
+		 * Without the hooks the tooltips still work, they just do not react to these.
+		 */
+		static void installHook() noexcept;
+
+		/// @brief Removes the hooks (idempotent).
+		static void removeHook() noexcept;
 
 		/// @brief Module handle that owns the window procedure.
 		static HINSTANCE module() noexcept;
@@ -149,7 +206,8 @@ namespace tooltip {
 		 * @brief Shows the window without activating it.
 		 *
 		 * Cancels a pending hide / destroy. A hidden window fades in from 0 to
-		 * @ref Level; a window that is fading out fades back in.
+		 * @ref Level; a window that is fading out fades back in. While a menu is
+		 * open a hidden window stays hidden and a visible one is not raised.
 		 *
 		 * @param fadeMs  Fade-in time. 0 shows it at once.
 		 * @param raiseIt Re-apply the topmost z-order when it is already visible.
@@ -158,9 +216,32 @@ namespace tooltip {
 
 		/**
 		 * @brief Hides the window and stops the auto-hide timer.
+		 *
+		 * An interactive tooltip that is on screen waits a moment, and stays while
+		 * the pointer is on it. show() cancels the request.
+		 * Does not cancel a pending destroy (see close()).
+		 *
 		 * @param fadeMs Fade-out time. 0 hides it at once.
 		 */
 		void hide( std::uint32_t fadeMs ) noexcept;
+
+		/// @brief Like hide(), without waiting for an interactive tooltip.
+		void dismiss( std::uint32_t fadeMs ) noexcept;
+
+		/// @brief Switches the mouse handling. The caller also sets the click-through style.
+		void setInteractive( bool interactive ) noexcept;
+
+		/// @brief The link at a point of the window, or nullptr.
+		const LinkArea *linkAt( POINT point ) const noexcept;
+
+		/// @brief The pointer moved over the window.
+		void onPointer() noexcept;
+
+		/// @brief The pointer left the window.
+		void onLeave() noexcept;
+
+		/// @brief The left button was released on the window.
+		void onClick( POINT point );
 
 		/**
 		 * @brief Destroys the window after an optional fade-out.
@@ -194,6 +275,9 @@ namespace tooltip {
 
 		/**
 		 * @brief Starts or restarts the auto-hide timer.
+		 *
+		 * While the appearance is pending the time only starts when it shows.
+		 *
 		 * @param milliseconds Delay; 0 stops the timer.
 		 */
 		void setTimeout( std::uint32_t milliseconds ) noexcept;
@@ -236,6 +320,26 @@ namespace tooltip {
 		std::uint8_t FadeTo = 0;
 		std::uint32_t FadeMs = 0;
 		ULONGLONG FadeStart = 0;
+
+		/// @brief Delayed appearance and auto-hide bookkeeping.
+		bool Pending = false;
+		std::uint32_t TimeoutMs = 0;
+
+		/// @brief Interactive bookkeeping: pointer on the window, hide waiting.
+		bool Hovered = false;
+		bool HideRequested = false;
+
+		/// @brief Forgets the pointer and the waiting hide.
+		void resetPointer() noexcept;
+
+		/// @brief Takes the window off the screen at once.
+		void conceal() noexcept;
+
+		/// @brief Stops the delay timer.
+		void cancelDelay() noexcept;
+
+		/// @brief Puts the hidden window on screen.
+		void appear( std::uint32_t fadeMs ) noexcept;
 
 		/// @brief Sets the constant alpha without touching the bitmap.
 		void applyAlpha( std::uint8_t alpha ) noexcept;
