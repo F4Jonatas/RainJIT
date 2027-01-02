@@ -18,8 +18,9 @@
  * `preview/`, its images. For links to GitHub, the license and the owner of the
  * repository are read again on every run.
  *
- * In an item, `sourceURL` is the address sent by the submitter, `link` the page
- * of its project on GitHub and `size` the bytes of the copy of the resource.
+ * In an item, `sourceURL` is the address of the resource, `link` the page where
+ * it was obtained (or its repository on GitHub) and `size` the bytes of its
+ * copy.
  *
  * Environment:
  * - `GITHUB_REPOSITORY`: `owner/name`
@@ -40,7 +41,7 @@ import { access, appendFile, mkdir, readdir, readFile, rm, stat, writeFile } fro
 import { isIP } from 'node:net';
 import { join } from 'node:path';
 
-import { findBlocked, Pending, REMOVED_TEXT, scanFile, scanImage, scanUrl } from './scan.mjs';
+import { findBlocked, Pending, REMOVED_TEXT, REMOVED_TITLE, scanFile, scanImage, scanUrl } from './scan.mjs';
 
 const SCHEMA_VERSION = 1;
 // Raised when the rules of the scan change, so every item is scanned again.
@@ -71,11 +72,12 @@ const OPTIMIZERS = {
 };
 
 // Titles of the form fields, in the order of `submit.yml`. The optional ones are
-// not in issues written by an older form.
+// not in every issue: forms changed over time.
 const FIELDS = [
-	['name', 'Resource Name'],
+	['name', 'Resource Name', true],
 	['type', 'Resource Type'],
 	['link', 'Resource Link'],
+	['page', 'Project Page (optional)', true],
 	['description', 'Description'],
 	['preview', 'Preview / Screenshot (optional)'],
 	['dependencies', 'Dependencies'],
@@ -140,7 +142,7 @@ async function fetchIssues(label) {
 				issues(first: 100, after: $cursor, states: [OPEN, CLOSED], labels: $labels) {
 					pageInfo { hasNextPage endCursor }
 					nodes {
-						number url body createdAt
+						number url title body createdAt
 						author { login }
 						labels(first: 50) { nodes { name } }
 						userContentEdits(first: 100) { nodes { editedAt editor { login } } }
@@ -781,18 +783,21 @@ function releasedFiles(issue) {
 function toItem(issue) {
 	const form = parseForm(issue.body);
 	const url = toUrl(form.link);
+	// The name is the title of the issue; older ones have it in a field.
+	const name = withoutLinks(form.name || issue.title.replace(/^\s*\[Submit\]:?/i, ''));
 
-	if (!form.name || !url)
+	if (!name || !url)
 		return null;
 
 	const dependencies = [...form.dependencies.matchAll(/^- \[[xX]\] (.+)$/gm)]
 		.map((match) => match[1].trim())
 		.filter((dependency) => !dependency.startsWith('None'));
+	const page = toUrl(form.page);
 	const project = repositoryOf(url);
 
 	const item = {
 		id: issue.number,
-		name: withoutLinks(form.name),
+		name,
 		type: TYPES[form.type] ?? 'other',
 		description: withoutLinks(form.description),
 		preview: [],
@@ -801,7 +806,7 @@ function toItem(issue) {
 		license: form.license,
 		dependencies,
 		rainmeterVersion: RAINMETER_VERSIONS[form.rainmeter] ?? null,
-		link: project && `https://github.com/${project}`,
+		link: page && isSafe(page) ? page.href : project && `https://github.com/${project}`,
 		sourceURL: url.href,
 		source: sourceOf(url),
 		directDownload: false,
@@ -813,7 +818,8 @@ function toItem(issue) {
 		updatedAt: lastChange(issue),
 	};
 
-	const text = [form.name, form.description, form.authors].join('\n');
+	// The links of these fields, the project page included, go to VirusTotal.
+	const text = [name, form.description, form.authors, form.page].join('\n');
 	const links = [...new Set(text.match(LINK) ?? [])];
 	const images = [...new Set(form.preview.match(/https?:\/\/[^\s<>"'()[\]]+/g) ?? [])];
 
@@ -878,7 +884,8 @@ for (const issue of await fetchIssues(SUBMIT_LABEL)) {
 	submissions.add(issue.number);
 
 	// The command may still be there, or `preview.mjs` has already replaced it.
-	if (findBlocked(issue.body) || issue.body.includes(REMOVED_TEXT)) {
+	if (findBlocked(`${issue.title}\n${issue.body}`) || issue.title === REMOVED_TITLE
+		|| issue.body.includes(REMOVED_TEXT)) {
 		if (!process.env.CHECK_ONLY && !hasLabel(issue, SUSPECT)) {
 			await setScanLabel(issue, SUSPECT);
 			notices.push({

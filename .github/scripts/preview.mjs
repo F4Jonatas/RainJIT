@@ -20,7 +20,7 @@
  * @license GPL v2.0 License
  */
 
-import { findBlocked, REMOVED_TEXT } from './scan.mjs';
+import { findBlocked, REMOVED_TEXT, REMOVED_TITLE } from './scan.mjs';
 
 const PREVIEW_TITLE = '### Preview / Screenshot (optional)';
 const NEXT_TITLE = '### Dependencies';
@@ -113,7 +113,7 @@ if (findBlocked(`${current.title}\n${body}`)) {
 
 	// A command split between both is only removed by replacing both.
 	if (inTitle || !inBody)
-		changes.title = 'Suspicious text removed';
+		changes.title = REMOVED_TITLE;
 
 	if (inBody || !inTitle)
 		safe = removeSuspicious(body);
