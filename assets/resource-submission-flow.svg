@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1570" viewBox="0 0 900 1570" role="img"
+	aria-labelledby="diagram-title diagram-desc">
+	<title id="diagram-title">Resource submission and moderation flow</title>
+	<desc id="diagram-desc">A submitter sends a resource to a bot, which locks and closes the issue and sends text, links, images and files to the security checks. Threats are kept out of the catalog, and a maintainer may release a flagged file so it is checked again. Clean submissions are published and can later be reported and removed.</desc>
+
+	<defs>
+		<linearGradient id="header-glow" x1="0" y1="0" x2="1" y2="1">
+			<stop offset="0" stop-color="#eaf2ff"/>
+			<stop offset="1" stop-color="#f6f8fc"/>
+		</linearGradient>
+		<filter id="card-shadow" x="-20%" y="-20%" width="140%" height="150%">
+			<feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#20304a" flood-opacity="0.09"/>
+		</filter>
+		<marker id="arrow-blue" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+			<path d="M0 0 L10 5 L0 10 Z" fill="#6684b8"/>
+		</marker>
+		<marker id="arrow-amber" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+			<path d="M0 0 L10 5 L0 10 Z" fill="#d69a37"/>
+		</marker>
+		<marker id="arrow-green" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+			<path d="M0 0 L10 5 L0 10 Z" fill="#329b73"/>
+		</marker>
+		<marker id="arrow-red" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+			<path d="M0 0 L10 5 L0 10 Z" fill="#cb6570"/>
+		</marker>
+		<style>
+			text { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+			.eyebrow { font-size: 14px; font-weight: 700; letter-spacing: 1.6px; fill: #71809a; }
+			.headline { font-size: 36px; font-weight: 750; letter-spacing: -1px; fill: #17243a; }
+			.subtitle { font-size: 18px; fill: #687790; }
+			.card { fill: #ffffff; stroke: #e1e7f0; stroke-width: 1.5; filter: url(#card-shadow); }
+			.card-title { font-size: 23px; font-weight: 720; fill: #1b2940; }
+			.card-copy { font-size: 17px; fill: #5b6a80; }
+			.chip-text { font-size: 13px; font-weight: 700; letter-spacing: .5px; }
+			.tag { font-size: 15px; font-weight: 750; letter-spacing: 1px; }
+			.blue { fill: #416fb5; }
+			.violet { fill: #6a5fb8; }
+			.amber { fill: #a87320; }
+			.green { fill: #277d5e; }
+			.red { fill: #bd5b67; }
+			.connector { fill: none; stroke: #8b9bb5; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; marker-end: url(#arrow-blue); }
+			.connector-amber { fill: none; stroke: #d69a37; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; marker-end: url(#arrow-amber); }
+			.connector-green { fill: none; stroke: #329b73; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; marker-end: url(#arrow-green); }
+			.connector-red { fill: none; stroke: #cb6570; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; marker-end: url(#arrow-red); }
+			.flow { stroke-dasharray: 9 11; animation: flow 3.2s linear infinite; }
+			.loop { stroke-dasharray: 7 10; animation: flow 4s linear infinite; }
+			.scan-pulse { transform-box: fill-box; transform-origin: center; animation: pulse 2.8s ease-in-out infinite; }
+			.soft-pulse { animation: softPulse 3.6s ease-in-out infinite; }
+			@keyframes flow { to { stroke-dashoffset: -80; } }
+			@keyframes pulse { 0%, 100% { opacity: .75; transform: scale(1); } 50% { opacity: 1; transform: scale(1.12); } }
+			@keyframes softPulse { 0%, 100% { opacity: .88; } 50% { opacity: 1; } }
+			@media (prefers-reduced-motion: reduce) {
+				.flow, .loop, .scan-pulse, .soft-pulse { animation: none !important; }
+			}
+		</style>
+	</defs>
+
+	<rect width="900" height="1570" rx="24" fill="#f6f8fc"/>
+	<path d="M0 0 H900 V135 C720 175 570 105 420 135 C260 168 120 115 0 150 Z" fill="url(#header-glow)"/>
+	<circle cx="830" cy="68" r="38" fill="#e7efff" opacity=".7"/>
+	<circle cx="852" cy="48" r="13" fill="#d8e6ff" opacity=".9"/>
+
+	<text x="40" y="52" class="eyebrow">RESOURCE CATALOG · SUBMISSION PIPELINE</text>
+	<text x="40" y="96" class="headline">From submission to catalog</text>
+	<text x="42" y="128" class="subtitle">Checked before publication, and open to reports after it goes live.</text>
+
+	<!-- Connectors come before the cards. Each one ends 4px short, so the arrow stays visible. -->
+	<path class="connector flow" d="M450 290 V336"/>
+	<path class="connector flow" d="M450 450 V496"/>
+	<path class="connector flow" d="M450 610 V646"/>
+	<path class="connector-amber flow" d="M300 720 H230 V856"/>
+	<path class="connector-green flow" d="M600 720 H670 V856"/>
+	<path class="connector-amber flow" d="M230 1030 V1066"/>
+	<path class="connector-amber flow" d="M230 1180 V1226"/>
+	<path class="connector-amber loop" d="M40 1285 H20 V555 H216"/>
+	<path class="connector-red flow" d="M670 1030 V1066"/>
+	<path class="connector-red flow" d="M670 1180 V1226"/>
+	<path class="connector-red flow" d="M670 1340 V1386"/>
+
+	<text x="265" y="706" text-anchor="middle" class="tag amber">YES</text>
+	<text x="635" y="706" text-anchor="middle" class="tag green">NO</text>
+	<text x="118" y="544" text-anchor="middle" class="chip-text amber">RE-CHECK LOOP</text>
+	<text x="246" y="1053" class="chip-text amber">optional</text>
+	<text x="686" y="1053" class="chip-text red">later</text>
+
+	<g>
+		<rect class="card" x="220" y="180" width="460" height="110" rx="18"/>
+		<rect x="220" y="180" width="8" height="110" rx="4" fill="#4d83d8"/>
+		<text x="252" y="214" class="eyebrow blue">01 · SUBMITTER</text>
+		<text x="252" y="246" class="card-title">Submit a resource</text>
+		<text x="252" y="273" class="card-copy">Fills in the submission form</text>
+	</g>
+
+	<g>
+		<rect class="card" x="220" y="340" width="460" height="110" rx="18"/>
+		<rect x="220" y="340" width="8" height="110" rx="4" fill="#7b70c7"/>
+		<text x="252" y="374" class="eyebrow violet">02 · BOT</text>
+		<text x="252" y="406" class="card-title">Lock and close the issue</text>
+		<text x="252" y="433" class="card-copy">Sends text, links, images and files to check</text>
+	</g>
+
+	<g>
+		<rect class="card" x="220" y="500" width="460" height="110" rx="18"/>
+		<rect x="220" y="500" width="8" height="110" rx="4" fill="#d69a37"/>
+		<circle class="scan-pulse" cx="636" cy="540" r="22" fill="#fff3dd"/>
+		<path d="M636 527 l12 4 v9 c0 9 -6 14 -12 17 c-6 -3 -12 -8 -12 -17 v-9 Z M630 541 l4 4 8 -9" fill="none" stroke="#c28a2e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+		<text x="252" y="534" class="eyebrow amber">03 · ANTIVIRUS</text>
+		<text x="252" y="566" class="card-title">Run security checks</text>
+		<text x="252" y="593" class="card-copy">Blocked commands · VirusTotal · ClamAV</text>
+	</g>
+
+	<g class="soft-pulse">
+		<path d="M450 650 L600 720 L450 790 L300 720 Z" fill="#ffffff" stroke="#cfd8e7" stroke-width="2" filter="url(#card-shadow)"/>
+		<text x="450" y="715" text-anchor="middle" font-size="18" font-weight="750" fill="#1b2940">Threat or blocked</text>
+		<text x="450" y="739" text-anchor="middle" font-size="18" font-weight="750" fill="#1b2940">command?</text>
+	</g>
+
+	<g>
+		<rect class="card" x="40" y="860" width="380" height="170" rx="18"/>
+		<rect x="40" y="860" width="8" height="170" rx="4" fill="#d69a37"/>
+		<rect x="68" y="878" width="132" height="26" rx="13" fill="#fff4df"/>
+		<text x="134" y="896" text-anchor="middle" class="chip-text amber">NOT PUBLISHED</text>
+		<text x="68" y="936" class="card-title">Keep it out</text>
+		<text x="68" y="964" class="card-copy">Result: <tspan font-weight="700" fill="#a87320">virus-suspect</tspan></text>
+		<text x="68" y="990" class="card-copy">A blocked text leaves the issue.</text>
+		<text x="68" y="1014" class="card-copy">A flagged file is listed with why.</text>
+	</g>
+
+	<g>
+		<rect class="card" x="40" y="1070" width="380" height="110" rx="18"/>
+		<text x="68" y="1104" class="eyebrow amber">OPTIONAL · MAINTAINER</text>
+		<text x="68" y="1136" class="card-title">Release a flagged file</text>
+		<text x="68" y="1163" class="card-copy">Only files, after a manual check</text>
+	</g>
+
+	<g>
+		<rect class="card" x="40" y="1230" width="380" height="110" rx="18"/>
+		<text x="68" y="1264" class="eyebrow amber">SECOND CHECK</text>
+		<text x="68" y="1296" class="card-title">Scan again</text>
+		<text x="68" y="1323" class="card-copy">Released files no longer block</text>
+	</g>
+
+	<g>
+		<rect class="card" x="480" y="860" width="380" height="170" rx="18"/>
+		<rect x="480" y="860" width="8" height="170" rx="4" fill="#329b73"/>
+		<rect x="508" y="878" width="104" height="26" rx="13" fill="#e8f7f0"/>
+		<text x="560" y="896" text-anchor="middle" class="chip-text green">PUBLISHED</text>
+		<text x="508" y="936" class="card-title">Add to the catalog</text>
+		<text x="508" y="964" class="card-copy">No threat recognized.</text>
+		<text x="508" y="990" class="card-copy"><tspan font-weight="700" fill="#277d5e">virus-scanned</tspan>, or <tspan font-weight="700" fill="#277d5e">not-scanned</tspan> (link)</text>
+		<text x="508" y="1014" class="card-copy">The submitter is notified.</text>
+	</g>
+
+	<g>
+		<rect class="card" x="480" y="1070" width="380" height="110" rx="18"/>
+		<text x="508" y="1104" class="eyebrow red">ANYONE</text>
+		<text x="508" y="1136" class="card-title">Submit a report</text>
+		<text x="508" y="1163" class="card-copy">With the report form</text>
+	</g>
+
+	<g>
+		<rect class="card" x="480" y="1230" width="380" height="110" rx="18"/>
+		<text x="508" y="1264" class="eyebrow red">CATALOG</text>
+		<text x="508" y="1296" class="card-title">Remove the resource</text>
+		<text x="508" y="1323" class="card-copy">At once, with no review</text>
+	</g>
+
+	<g>
+		<rect class="card" x="480" y="1390" width="380" height="110" rx="18"/>
+		<text x="508" y="1424" class="eyebrow blue">SUBMITTER</text>
+		<text x="508" y="1456" class="card-title">Get notified</text>
+		<text x="508" y="1483" class="card-copy">A comment says it was removed</text>
+	</g>
+
+	<text x="40" y="1545" class="card-copy">A clean result is not a guarantee. Download only what you trust.</text>
+</svg>

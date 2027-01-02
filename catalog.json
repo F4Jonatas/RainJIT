@@ -1,0 +1,240 @@
+{
+	"schemaVersion": 1,
+	"updatedAt": "2027-01-01T15:20:38Z",
+	"items": [
+		{
+			"id": 12,
+			"name": "X2ᴜɪ 4.0.8",
+			"type": "rmskin",
+			"description": "X2UI is a comprehensive desktop operations suite that leverages Rainmeter as its GUI, Lua and PowerShell for its underlying functionality, and HWiNFO for hardware telemetry. It transforms the Windows desktop into a fully customizable, real-time monitoring and control environment with a dynamically rendered interface. It automatically scales to fit your display, supporting resolutions from 1280×800 through ultrawide 32:9 formats, with nearly every panel offering additional manual resizing.\n\nSensor discovery is automated: detection classifies the HWiNFO Gadget registry by sensor name, unit and source chip, and populates each panel without manual index entry. All geometry is drawn procedurally rather than from bitmaps, so panels render cleanly at any size.\n\nRequires Rainmeter 4.5 or later (5.0 supported) and HWiNFO64 with Gadget reporting enabled.",
+			"preview": [
+				"https://raw.githubusercontent.com/F4Jonatas/RainJIT/catalog/files/12/preview/1.png"
+			],
+			"authors": [
+				"DigitalRain84"
+			],
+			"repositoryOwner": "DigitalRain84",
+			"license": "MIT",
+			"dependencies": [
+				"Other"
+			],
+			"rainmeterVersion": "4.5+",
+			"link": "https://github.com/DigitalRain84/X2ui",
+			"sourceURL": "https://github.com/DigitalRain84/X2ui/releases/download/4.0.8/X2ui-4.0.8.rmskin",
+			"source": "github",
+			"directDownload": true,
+			"download": "https://raw.githubusercontent.com/F4Jonatas/RainJIT/catalog/files/12/X2ui-4.0.8.rmskin",
+			"size": 14349832,
+			"submittedBy": "F4Jonatas",
+			"issue": "https://github.com/F4Jonatas/RainJIT/issues/12",
+			"createdAt": "2026-12-29T09:54:22Z",
+			"updatedAt": "2026-12-29T09:54:22Z",
+			"scan": {
+				"version": 2,
+				"result": "virus-scanned",
+				"sha256": "9ac6e67c456790f916219651774491b70add9f2ca344c058576136cc742b1132",
+				"executables": [
+					"Skins/X2ui/@Resources/Scripts/Get-DriveInfo.ps1",
+					"Skins/X2ui/@Resources/Scripts/SoundList.ps1",
+					"Skins/X2ui/@Resources/Scripts/MediaBridge.ps1",
+					"Skins/X2ui/@Resources/Scripts/GameWatch.ps1",
+					"Skins/X2ui/@Resources/Scripts/X2ui-SensorList.ps1",
+					"Skins/X2ui/@Resources/Scripts/AIBridge.ps1",
+					"Skins/X2ui/@Resources/Scripts/Get-DriveHealth.ps1",
+					"Skins/X2ui/@Resources/Scripts/X2ui-Update.ps1",
+					"Skins/X2ui/@Resources/Scripts/WeatherFetch.ps1",
+					"Skins/X2ui/@Resources/Scripts/Get-DriveList.ps1",
+					"Skins/X2ui/@Resources/Scripts/RemoveNotes.ps1",
+					"Skins/X2ui/@Resources/Scripts/BrowseFile.ps1",
+					"Skins/X2ui/@Resources/Scripts/ProcBridge.ps1",
+					"Skins/X2ui/@Resources/Scripts/X2ui-Report.ps1",
+					"Skins/X2ui/@Resources/Scripts/Add-Plugins.ps1",
+					"Skins/X2ui/@Resources/Scripts/Get-Ics.ps1",
+					"Skins/X2ui/@Resources/Scripts/RunningApps.ps1",
+					"Skins/X2ui/@Resources/Scripts/NetLink.ps1",
+					"Skins/X2ui/@Resources/SkinPlugins/FrostedGlass/x64/FrostedGlass.dll",
+					"Skins/X2ui/@Resources/SkinPlugins/FrostedGlass/x86/FrostedGlass.dll",
+					"Skins/X2ui/@Resources/SkinPlugins/AppVolume/x64/AppVolume.dll",
+					"Skins/X2ui/@Resources/SkinPlugins/AppVolume/x86/AppVolume.dll",
+					"Skins/X2ui/Skins/News/Scripts/NewsFeed.ps1",
+					"Skins/X2ui/Skins/Weather/RainViewer/ForecastDetail.ps1",
+					"Skins/X2ui/Skins/Weather/RainViewer/Set-WeatherLocation.ps1",
+					"Skins/X2ui/Skins/Weather/RainViewer/ApplyRadarAppearance.ps1",
+					"Skins/X2ui/Skins/Weather/RainViewer/WeatherAlert.ps1",
+					"Skins/X2ui/Skins/Weather/RainViewer/Set-IpLocation.ps1",
+					"Skins/X2ui/Skins/Weather/RainViewer/RenderRainViewer.ps1",
+					"Plugins/32bit/FrostedGlass.dll",
+					"Plugins/64bit/FrostedGlass.dll",
+					"Plugins/32bit/AppVolume.dll",
+					"Plugins/64bit/AppVolume.dll"
+				],
+				"commands": [
+					"RunCommand",
+					"os.execute"
+				]
+			}
+		},
+		{
+			"id": 13,
+			"name": "MaterialYou Clock",
+			"type": "rmskin",
+			"description": "MaterialYou Clock for windows",
+			"preview": [
+				"https://raw.githubusercontent.com/F4Jonatas/RainJIT/catalog/files/13/preview/1.gif"
+			],
+			"authors": [
+				"sameerasw"
+			],
+			"repositoryOwner": "sameerasw",
+			"license": "Not mine — I only shared the file",
+			"dependencies": [
+				"Other"
+			],
+			"rainmeterVersion": "4.5+",
+			"link": "https://github.com/sameerasw/materialyou-clock",
+			"sourceURL": "https://github.com/sameerasw/materialyou-clock/releases/download/1.1/MaterialYou.Clock_1.1.rmskin",
+			"source": "github",
+			"directDownload": true,
+			"download": "https://raw.githubusercontent.com/F4Jonatas/RainJIT/catalog/files/13/MaterialYou.Clock_1.1.rmskin",
+			"size": 723572,
+			"submittedBy": "F4Jonatas",
+			"issue": "https://github.com/F4Jonatas/RainJIT/issues/13",
+			"createdAt": "2026-12-31T19:38:27Z",
+			"updatedAt": "2026-12-31T20:43:35Z",
+			"scan": {
+				"version": 2,
+				"result": "virus-scanned",
+				"sha256": "409408ffbf84bcb0efdce8408267f945d7e29756988e9940a1edca4533edf725",
+				"executables": [
+					"Skins/materialyou-clock/@Resources/Plugins/32bit/SysColor.dll",
+					"Skins/materialyou-clock/@Resources/Plugins/64bit/SysColor.dll",
+					"Plugins/32bit/SysColor.dll",
+					"Plugins/64bit/SysColor.dll"
+				],
+				"commands": []
+			}
+		},
+		{
+			"id": 15,
+			"name": "SomeThing UI",
+			"type": "rmskin",
+			"description": "Nothing OS 5.0 style Translucent widgets for desktop using Rainmeter\n\nVersion 1.2 release -\n\nBefore installing the skin install the latest version of Rainmeter (5.0.0 or higher) Link -",
+			"preview": [
+				"https://raw.githubusercontent.com/F4Jonatas/RainJIT/catalog/files/15/preview/1.png"
+			],
+			"authors": [
+				"sadwarrior51"
+			],
+			"repositoryOwner": "sadwarrior51",
+			"license": "Not mine — I only shared the file",
+			"dependencies": [],
+			"rainmeterVersion": "5.0+",
+			"link": "https://github.com/sadwarrior51/Somthing-UI",
+			"sourceURL": "https://github.com/sadwarrior51/Somthing-UI/releases/download/v1.2/SomeThing-UI_1.2.rmskin",
+			"source": "github",
+			"directDownload": true,
+			"download": "https://raw.githubusercontent.com/F4Jonatas/RainJIT/catalog/files/15/SomeThing-UI_1.2.rmskin",
+			"size": 9501742,
+			"submittedBy": "F4Jonatas",
+			"issue": "https://github.com/F4Jonatas/RainJIT/issues/15",
+			"createdAt": "2027-01-01T04:46:07Z",
+			"updatedAt": "2027-01-01T04:46:07Z",
+			"scan": {
+				"version": 2,
+				"result": "virus-scanned",
+				"sha256": "89f595359996d895c7a59eb3f35635c6f3e5c6e0633da3ebd1071843e219696e",
+				"executables": [
+					"Skins/Somthing-UI/@Resources/battery.ps1",
+					"Skins/Somthing-UI/Photo/Photo 1/ChoosePhoto.ps1",
+					"Skins/Somthing-UI/Photo/Photo 2/ChoosePhoto.ps1",
+					"Skins/Somthing-UI/Photo/Photo 3/ChoosePhoto.ps1",
+					"Skins/Somthing-UI/Photo/Photo 4/ChoosePhoto.ps1"
+				],
+				"commands": [
+					"RunCommand"
+				]
+			}
+		},
+		{
+			"id": 16,
+			"name": "Kansō",
+			"type": "rmskin",
+			"description": "Kansō (簡素) is a Japanese-inspired Rainmeter skin suite for Windows. Five matching widgets form a vertical column designed for the left side of a 1440p display.",
+			"preview": [
+				"https://raw.githubusercontent.com/F4Jonatas/RainJIT/catalog/files/16/preview/1.png",
+				"https://raw.githubusercontent.com/F4Jonatas/RainJIT/catalog/files/16/preview/2.png"
+			],
+			"authors": [
+				"sidhrth98"
+			],
+			"repositoryOwner": "sidhrth98",
+			"license": "Not mine — I only shared the file",
+			"dependencies": [],
+			"rainmeterVersion": "4.5+",
+			"link": "https://github.com/sidhrth98/Kanso_skin",
+			"sourceURL": "https://github.com/sidhrth98/Kanso_skin/releases/download/v1.0.0/Kanso_1.0.0.rmskin",
+			"source": "github",
+			"directDownload": true,
+			"download": "https://raw.githubusercontent.com/F4Jonatas/RainJIT/catalog/files/16/Kanso_1.0.0.rmskin",
+			"size": 32471,
+			"submittedBy": "F4Jonatas",
+			"issue": "https://github.com/F4Jonatas/RainJIT/issues/16",
+			"createdAt": "2027-01-01T14:47:26Z",
+			"updatedAt": "2027-01-01T14:47:26Z",
+			"scan": {
+				"version": 2,
+				"result": "virus-scanned",
+				"sha256": "723ea48773b1c65d10ecff85fa0a49f4501717fa3b6dbe817e3eb35ddb7380d2",
+				"executables": [
+					"Skins/Kanso/@Resources/NowPlaying.ps1",
+					"Skins/Kanso/@Resources/Power.ps1"
+				],
+				"commands": [
+					"RunCommand"
+				]
+			}
+		},
+		{
+			"id": 17,
+			"name": "PortraitEQ",
+			"type": "rmskin",
+			"description": "PortraitEQ is a Rainmeter theme for Windows with audio visualizers, a now-playing display, and desktop widgets. The included layout stacks a dual clock, the Wave visualizer, and an app dock in a 1392-pixel-wide column.",
+			"preview": [
+				"https://raw.githubusercontent.com/F4Jonatas/RainJIT/catalog/files/17/preview/1.png",
+				"https://raw.githubusercontent.com/F4Jonatas/RainJIT/catalog/files/17/preview/2.png",
+				"https://raw.githubusercontent.com/F4Jonatas/RainJIT/catalog/files/17/preview/3.png"
+			],
+			"authors": [
+				"sidhrth98"
+			],
+			"repositoryOwner": "sidhrth98",
+			"license": "Not mine — I only shared the file",
+			"dependencies": [],
+			"rainmeterVersion": "4.5+",
+			"link": "https://github.com/sidhrth98/portraitEQ_skin",
+			"sourceURL": "https://github.com/sidhrth98/portraitEQ_skin/releases/download/v3.0/PortraitEQ_3.0.rmskin",
+			"source": "github",
+			"directDownload": true,
+			"download": "https://raw.githubusercontent.com/F4Jonatas/RainJIT/catalog/files/17/PortraitEQ_3.0.rmskin",
+			"size": 742740,
+			"submittedBy": "F4Jonatas",
+			"issue": "https://github.com/F4Jonatas/RainJIT/issues/17",
+			"createdAt": "2027-01-01T15:17:41Z",
+			"updatedAt": "2027-01-01T15:17:41Z",
+			"scan": {
+				"version": 2,
+				"result": "virus-scanned",
+				"sha256": "661838fba7b06f669a279816970c1c7cef2f6d9cc20652759c777c5b3800a6ee",
+				"executables": [
+					"Skins/PortraitEQ/@Resources/NowPlayingDaemon.ps1",
+					"Skins/PortraitEQ/@Resources/PowerConfirm.ps1",
+					"Skins/PortraitEQ/@Resources/TelemetryDaemon.ps1",
+					"Skins/PortraitEQ/@Resources/WeatherDaemon.ps1"
+				],
+				"commands": [
+					"RunCommand"
+				]
+			}
+		}
+	]
+}

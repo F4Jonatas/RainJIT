@@ -1,0 +1,24 @@
+{
+	"schemaVersion": 1,
+	"updatedAt": "2027-01-02T19:27:23Z",
+	"files": [
+		{
+			"item": 14,
+			"issue": "https://github.com/F4Jonatas/RainJIT/issues/14",
+			"file": "Anvil_LHM_2.0.0.rmskin",
+			"sha256": "1b8c59aa38bd3578060de0e24495ee9dbe7628ce2b42a10d42e89ccbf1b97ad1",
+			"reason": "4 engines of VirusTotal flag the file",
+			"released": false,
+			"report": "https://www.virustotal.com/gui/file/1b8c59aa38bd3578060de0e24495ee9dbe7628ce2b42a10d42e89ccbf1b97ad1"
+		},
+		{
+			"item": 18,
+			"issue": "https://github.com/F4Jonatas/RainJIT/issues/18",
+			"file": "Google.Calendar.Month_1.1.8.rmskin",
+			"sha256": "04871dac312017bf3cc5a32753f1dbda2ec6470f5600f1304cbd30df4faff803",
+			"reason": "8 engines of VirusTotal flag the file",
+			"released": false,
+			"report": "https://www.virustotal.com/gui/file/04871dac312017bf3cc5a32753f1dbda2ec6470f5600f1304cbd30df4faff803"
+		}
+	]
+}
